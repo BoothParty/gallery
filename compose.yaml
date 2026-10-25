@@ -80,6 +80,64 @@ services:
             timeout: 10s
             retries: 3
             start_period: 40s
+    documenso:
+        image: 'documenso/documenso:latest'
+        ports:
+            - '${FORWARD_DOCUMENSO_PORT:-3000}:3000'
+        environment:
+            PORT: 3000
+            NEXTAUTH_SECRET: sail-documenso-nextauth-secret
+            NEXT_PRIVATE_ENCRYPTION_KEY: sail-documenso-encryption-key-0000000
+            NEXT_PRIVATE_ENCRYPTION_SECONDARY_KEY: sail-documenso-encryption-key-1111111
+            NEXT_PUBLIC_WEBAPP_URL: 'http://localhost:${FORWARD_DOCUMENSO_PORT:-3000}'
+            NEXT_PRIVATE_INTERNAL_WEBAPP_URL: 'http://localhost:3000'
+            NEXT_PRIVATE_DATABASE_URL: 'postgres://documenso:password@documenso-db:5432/documenso'
+            NEXT_PRIVATE_DIRECT_DATABASE_URL: 'postgres://documenso:password@documenso-db:5432/documenso'
+            NEXT_PUBLIC_UPLOAD_TRANSPORT: database
+            NEXT_PRIVATE_SMTP_TRANSPORT: smtp-auth
+            NEXT_PRIVATE_SMTP_HOST: mailpit
+            NEXT_PRIVATE_SMTP_PORT: 1025
+            NEXT_PRIVATE_SMTP_USERNAME: sail
+            NEXT_PRIVATE_SMTP_PASSWORD: password
+            NEXT_PRIVATE_SMTP_FROM_NAME: Documenso
+            NEXT_PRIVATE_SMTP_FROM_ADDRESS: documenso@example.com
+            NEXT_PRIVATE_SIGNING_LOCAL_FILE_PATH: /opt/documenso/cert.p12
+            NEXT_PRIVATE_SIGNING_PASSPHRASE: documenso
+            DOCUMENSO_DISABLE_TELEMETRY: 'true'
+        volumes:
+            - './docker/documenso/cert.p12:/opt/documenso/cert.p12:ro'
+        networks:
+            - sail
+        depends_on:
+            documenso-db:
+                condition: service_healthy
+            mailpit:
+                condition: service_started
+    documenso-db:
+        image: 'postgres:15'
+        environment:
+            POSTGRES_USER: documenso
+            POSTGRES_PASSWORD: password
+            POSTGRES_DB: documenso
+        volumes:
+            - 'sail-documenso-db:/var/lib/postgresql/data'
+        networks:
+            - sail
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U documenso -d documenso']
+            interval: 10s
+            timeout: 5s
+            retries: 5
+    mailpit:
+        image: 'axllent/mailpit:latest'
+        ports:
+            - '${FORWARD_MAILPIT_PORT:-1025}:1025'
+            - '${FORWARD_MAILPIT_DASHBOARD_PORT:-8025}:8025'
+        environment:
+            MP_SMTP_AUTH_ACCEPT_ANY: 1
+            MP_SMTP_AUTH_ALLOW_INSECURE: 1
+        networks:
+            - sail
 networks:
     sail:
         driver: bridge
@@ -87,4 +145,6 @@ volumes:
     sail-mysql:
         driver: local
     sail-rustfs:
+        driver: local
+    sail-documenso-db:
         driver: local
