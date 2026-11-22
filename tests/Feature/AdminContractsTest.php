@@ -73,7 +73,7 @@ it('answers with a readable error when Documenso is unavailable', function () {
         'pdf' => UploadedFile::fake()->create('contrat.pdf', 10, 'application/pdf'),
     ], ['Accept' => 'application/json'])
         ->assertStatus(502)
-        ->assertJson(['message' => 'Documenso could not take this PDF. Try again in a moment.']);
+        ->assertJson(['message' => 'Documenso turned the request down (HTTP 500).']);
 
     expect(Contract::query()->count())->toBe(0);
 });
@@ -87,6 +87,69 @@ it('deletes a contract along with its envelope', function () {
 
     expect(Contract::query()->count())->toBe(0);
     Http::assertSent(fn (Request $request) => $request['envelopeId'] === 'envelope_abc');
+});
+
+it('reviews a draft as Documenso holds it', function () {
+    Http::fake(['documenso.test/api/v2/envelope/envelope_abc' => Http::response(documensoEnvelope([7 => [['type' => 'SIGNATURE']]]))]);
+    $contract = Contract::factory()->create(['documenso_envelope_id' => 'envelope_abc']);
+
+    $this->getJson(route('admin.contracts.review', $contract))
+        ->assertOk()
+        ->assertJsonPath('signers.0.fields.0.type', 'SIGNATURE')
+        ->assertJsonPath('issues', []);
+});
+
+it('answers with a readable error when Documenso is not reachable', function () {
+    Http::fake(['documenso.test/*' => Http::failedConnection()]);
+    $contract = Contract::factory()->create();
+
+    $this->getJson(route('admin.contracts.review', $contract))
+        ->assertStatus(502)
+        ->assertJson(['message' => 'Documenso is not answering. Try again in a moment.']);
+});
+
+it('sends a draft to the client', function () {
+    Http::fake([
+        'documenso.test/api/v2/envelope/envelope_abc' => Http::response(documensoEnvelope([7 => [['type' => 'SIGNATURE']]])),
+        'documenso.test/api/v2/envelope/recipient/update-many' => Http::response(['data' => []]),
+        'documenso.test/api/v2/envelope/distribute' => Http::response(['recipients' => [['id' => 7, 'token' => 'Q_Sc1-UNzzUgFDXSosf7f']]]),
+    ]);
+    $contract = Contract::factory()->create(['documenso_envelope_id' => 'envelope_abc']);
+
+    $this->postJson(route('admin.contracts.send', $contract), [
+        'signer_name' => 'Camille Martin',
+        'signer_email' => 'camille@example.com',
+    ])->assertOk()->assertJson(['status' => 'sent']);
+
+    expect($contract->fresh())
+        ->status->toBe(ContractStatus::Sent)
+        ->signer_email->toBe('camille@example.com');
+});
+
+it('asks for the client before calling Documenso', function () {
+    Http::fake();
+    $contract = Contract::factory()->create();
+
+    $this->postJson(route('admin.contracts.send', $contract), ['signer_email' => 'not-an-email'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([
+            'signer_name' => "Please provide the client's name.",
+            'signer_email' => 'The email address is not valid.',
+        ]);
+
+    Http::assertNothingSent();
+});
+
+it('refuses to send a draft the client cannot sign', function () {
+    Http::fake(['documenso.test/api/v2/envelope/envelope_abc' => Http::response(documensoEnvelope([7 => [['type' => 'SIGNATURE']], 8 => []]))]);
+    $contract = Contract::factory()->create(['documenso_envelope_id' => 'envelope_abc']);
+
+    $this->postJson(route('admin.contracts.send', $contract), [
+        'signer_name' => 'Camille Martin',
+        'signer_email' => 'camille@example.com',
+    ])->assertUnprocessable()->assertJsonValidationErrors(['contract' => 'plans 2 signers']);
+
+    expect($contract->fresh()->status)->toBe(ContractStatus::Draft);
 });
 
 it('keeps contracts away from guests', function () {

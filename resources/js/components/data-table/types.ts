@@ -11,4 +11,6 @@ export type RowAction<TRow> = {
     label: string
     variant?: "default" | "destructive"
     onClick: (row: TRow) => void
+    /** Leaves the action out of this row's menu. */
+    hidden?: (row: TRow) => boolean
 }

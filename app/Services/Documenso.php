@@ -65,6 +65,17 @@ class Documenso
         $this->request()->post('envelope/delete', ['envelopeId' => $envelopeId]);
     }
 
+    /**
+     * Where an admin places fields by hand. Only members of the token's team
+     * can open it.
+     *
+     * @param  array<string, mixed>  $envelope
+     */
+    public function editUrl(array $envelope): string
+    {
+        return rtrim((string) config('services.documenso.url'), '/')."/t/{$envelope['team']['url']}/documents/{$envelope['id']}/edit";
+    }
+
     private function request(): PendingRequest
     {
         return Http::baseUrl(rtrim((string) config('services.documenso.api_url'), '/').'/api/v2')

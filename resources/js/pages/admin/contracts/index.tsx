@@ -3,6 +3,7 @@ import { router } from "@inertiajs/react"
 
 import { AdminLayout, type SidebarData } from "@/components/admin-layout"
 import { ContractDropZone } from "@/components/contracts/contract-drop-zone"
+import { ContractReviewDialog } from "@/components/contracts/contract-review-dialog"
 import { DataTable, dataColumn, type RowAction } from "@/components/data-table"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -50,21 +51,23 @@ const columns = [
     dataColumn<ContractRow>("signed_at", "Signed", { type: "datetime" }),
 ]
 
-const rowActions: RowAction<ContractRow>[] = [
-    {
-        label: "Delete",
-        variant: "destructive",
-        onClick: (row) => {
-            if (window.confirm("Delete this contract? Its Documenso envelope is deleted too.")) {
-                router.delete(route("admin.contracts.destroy", row.id))
-            }
-        },
-    },
-]
-
 export default function ContractsIndex({ rows, ...sidebar }: PageProps) {
     const [uploading, setUploading] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
+    const [reviewId, setReviewId] = useState<number | null>(null)
+
+    const rowActions: RowAction<ContractRow>[] = [
+        { label: "Resume", hidden: (row) => row.status !== "draft", onClick: (row) => setReviewId(row.id) },
+        {
+            label: "Delete",
+            variant: "destructive",
+            onClick: (row) => {
+                if (window.confirm("Delete this contract? Its Documenso envelope is deleted too.")) {
+                    router.delete(route("admin.contracts.destroy", row.id))
+                }
+            },
+        },
+    ]
 
     const upload = async (pdf: File) => {
         setUploading(pdf.name)
@@ -84,6 +87,7 @@ export default function ContractsIndex({ rows, ...sidebar }: PageProps) {
             }
 
             router.reload({ only: ["rows"] })
+            setReviewId(json.id)
         } catch {
             setError("The contract could not be sent. Check your connection and try again.")
         } finally {
@@ -102,9 +106,11 @@ export default function ContractsIndex({ rows, ...sidebar }: PageProps) {
                 </Button>
             }
         >
-            <ContractDropZone uploading={uploading} error={error} onPick={(pdf) => void upload(pdf)} />
+            <ContractDropZone enabled={reviewId === null} uploading={uploading} error={error} onPick={(pdf) => void upload(pdf)} />
 
             <DataTable data={rows} columns={columns} emptyMessage="No contracts yet." rowActions={rowActions} />
+
+            <ContractReviewDialog contractId={reviewId} onClose={() => setReviewId(null)} />
         </AdminLayout>
     )
 }
