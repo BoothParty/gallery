@@ -34,6 +34,16 @@ class Contract extends Model
     ];
 
     /**
+     * Mirrors the column default, which a freshly created model would not
+     * see otherwise.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'status' => ContractStatus::Draft->value,
+    ];
+
+    /**
      * The signing token opens the client's signature on its own, so it stays
      * out of serialized output.
      *
