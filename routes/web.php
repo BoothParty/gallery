@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\ContractController as AdminContractController;
 use App\Http\Controllers\Admin\GalleryController as AdminGalleryController;
 use App\Http\Controllers\Admin\PartyController as AdminPartyController;
 use App\Http\Controllers\Admin\TransferController as AdminTransferController;
@@ -105,5 +106,6 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
         ->name('parties.host-token');
     Route::resource('parties', AdminPartyController::class)->except(['show', 'create', 'edit']);
     Route::resource('transfers', AdminTransferController::class)->only(['index', 'store', 'destroy']);
+    Route::resource('contracts', AdminContractController::class)->only(['index', 'store', 'destroy']);
     Route::resource('users', AdminUserController::class)->only(['index', 'store', 'update', 'destroy']);
 });

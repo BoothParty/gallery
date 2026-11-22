@@ -48,7 +48,7 @@ class ContractSignature
     {
         if ($contract->status !== ContractStatus::Draft) {
             throw ValidationException::withMessages([
-                'contract' => 'Ce contrat a déjà été envoyé.',
+                'contract' => 'This contract has already been sent.',
             ]);
         }
 
@@ -98,7 +98,7 @@ class ContractSignature
 
         if (count($recipients) !== 1) {
             throw ValidationException::withMessages([
-                'contract' => 'Le contrat doit prévoir un seul signataire, le client : '.count($recipients).' trouvé(s).',
+                'contract' => 'The contract must have a single signer, the client: '.count($recipients).' found.',
             ]);
         }
 
@@ -111,7 +111,7 @@ class ContractSignature
 
         if (! $canSign) {
             throw ValidationException::withMessages([
-                'contract' => "Aucun champ signature n'est prévu pour le client.",
+                'contract' => 'The client has no signature field.',
             ]);
         }
 
