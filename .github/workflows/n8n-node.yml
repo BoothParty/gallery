@@ -1,0 +1,42 @@
+name: n8n node
+
+# Quand une fusion sur main change le descriptif OpenAPI de l'API, il part
+# dans le dépôt du nœud n8n : ce push y reconstruit et publie le nœud.
+# OpenApiDocumentTest garantit que openapi.json suit l'API.
+on:
+  push:
+    branches: ["main"]
+    paths: ["openapi.json"]
+  workflow_dispatch:
+
+jobs:
+  sync:
+    name: Envoie openapi.json au dépôt du nœud
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          path: gallery
+
+      # Jeton à grain fin limité au dépôt du nœud (Contents: read & write) :
+      # un push fait avec GITHUB_TOKEN n'y déclencherait pas le build.
+      - name: Checkout du dépôt du nœud
+        uses: actions/checkout@v7
+        with:
+          repository: BoothParty/n8n-boothparty-gallery-node
+          token: ${{ secrets.N8N_NODE_REPO_TOKEN }}
+          path: node
+
+      - name: Commit du descriptif
+        working-directory: node
+        run: |
+          cp ../gallery/openapi.json openapi.json
+          if git diff --quiet; then
+            echo "openapi.json est déjà à jour."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "chore: openapi.json de BoothParty/gallery@${GITHUB_SHA::7}"
+          git push
