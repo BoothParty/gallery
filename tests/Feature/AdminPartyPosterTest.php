@@ -27,17 +27,20 @@ it('draws the qr code inside the template card', function () {
 
     $poster = imagecreatefromstring(app(PartyPosterGenerator::class)->generate($party));
 
-    $blackPixels = 0;
+    $darkPixels = 0;
 
+    // Dark rather than pure black: the GD bundled with PHP draws the modules in #040204.
     for ($x = 2300; $x < 3300; $x += 25) {
         for ($y = 730; $y < 1730; $y += 25) {
-            if (imagecolorat($poster, $x, $y) === 0) {
-                $blackPixels++;
+            $color = imagecolorat($poster, $x, $y);
+
+            if ((($color >> 16) & 0xFF) < 64 && (($color >> 8) & 0xFF) < 64 && ($color & 0xFF) < 64) {
+                $darkPixels++;
             }
         }
     }
 
-    expect($blackPixels)->toBeGreaterThan(100);
+    expect($darkPixels)->toBeGreaterThan(100);
 });
 
 it('keeps the largest font size for a short address', function () {
