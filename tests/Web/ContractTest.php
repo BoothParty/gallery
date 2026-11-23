@@ -32,3 +32,22 @@ it('confirms the signature without the instructions', function () {
         ->assertMissing('[data-contract-signature]')
         ->assertNoJavaScriptErrors();
 });
+
+it('confirms the signature as soon as the embed reports it', function () {
+    $contract = Contract::factory()->sent()->create();
+
+    $page = browserPage(fn () => visit(route('contracts.show', $contract->uuid)));
+
+    $page->assertSee('En attente de votre signature')
+        ->click('Lire le contrat')
+        // A page of another origin cannot speak for Documenso.
+        ->script("window.dispatchEvent(new MessageEvent('message', { origin: 'http://elsewhere.test', data: { action: 'document-completed' } }))");
+
+    $page->assertSee('En attente de votre signature')
+        ->script("window.dispatchEvent(new MessageEvent('message', { origin: 'http://127.0.0.1:9', data: { action: 'document-completed' } }))");
+
+    $page->assertSee("Merci, c'est signé")
+        ->assertMissing('[data-contract-signature]')
+        ->assertNoJavaScriptErrors();
+});
+

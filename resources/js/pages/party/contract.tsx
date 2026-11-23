@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import ContractHelp from '@/components/party/contract-help';
 import PartyLayout from '@/layouts/party-layout';
@@ -18,8 +18,33 @@ interface Props {
 const SIGNED_DATE = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 
 export default function ContractPage({ contract }: Props) {
-    const signed = contract.signed_at !== null;
+    const [signedAt, setSignedAt] = useState(contract.signed_at);
+    const signed = signedAt !== null;
     const [helpOpen, setHelpOpen] = useState(!signed);
+
+    /**
+     * The embed tells its parent page when the client completes it. The
+     * webhook only reaches the server once Documenso has sealed the PDF, a
+     * moment later: the page shows the signature at once rather than reload
+     * too early, and the next visit reads it from the server.
+     */
+    useEffect(() => {
+        if (contract.signing_url === null) {
+            return;
+        }
+
+        const documensoOrigin = new URL(contract.signing_url).origin;
+        const onMessage = (event: MessageEvent) => {
+            if (event.origin === documensoOrigin && event.data?.action === 'document-completed') {
+                setSignedAt(new Date().toISOString());
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        };
+
+        window.addEventListener('message', onMessage);
+
+        return () => window.removeEventListener('message', onMessage);
+    }, [contract.signing_url]);
 
     return (
         <PartyLayout>
@@ -40,7 +65,7 @@ export default function ContractPage({ contract }: Props) {
                 <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5">
                     <div data-contract-status className="flex items-center gap-2.5 text-[11px] tracking-[0.16em] text-muted uppercase">
                         <span className={`size-[7px] rounded-full ${signed ? 'bg-signed' : 'bg-pending'}`} />
-                        {signed ? `Signé le ${SIGNED_DATE.format(new Date(contract.signed_at!))}` : 'En attente de votre signature'}
+                        {signed ? `Signé le ${SIGNED_DATE.format(new Date(signedAt!))}` : 'En attente de votre signature'}
                     </div>
                     <button
                         type="button"
@@ -77,7 +102,7 @@ export default function ContractPage({ contract }: Props) {
                     </div>
                 )}
 
-                {contract.signing_url && (
+                {contract.signing_url && !signed && (
                     <div
                         data-contract-signature
                         className="h-[clamp(560px,78vh,900px)] overflow-hidden rounded border border-ink/12 bg-cream"
