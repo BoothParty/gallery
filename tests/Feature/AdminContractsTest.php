@@ -30,9 +30,11 @@ it('lists contracts newest first, with their signer and status', function () {
             ->where('rows.0.title', 'Contrat Martin')
             ->where('rows.0.status', 'draft')
             ->where('rows.0.signer_name', null)
+            ->where('rows.0.signing_page_url', null)
             ->where('rows.1.id', $older->id)
             ->where('rows.1.status', 'signed')
             ->where('rows.1.signer_email', $older->signer_email)
+            ->where('rows.1.signing_page_url', route('contracts.show', $older->uuid))
             ->missing('rows.1.signing_token')
             ->has('parties')
         );

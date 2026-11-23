@@ -16,6 +16,7 @@ it('lists contracts with their signer and status', function () {
     $page->assertSeeIn('table tbody tr:first-child', 'Contrat Martin')
         ->assertSeeIn('table tbody tr:first-child', 'Camille Martin')
         ->assertSeeIn('table tbody tr:first-child', 'Awaiting signature')
+        ->assertSeeIn('table tbody tr:first-child', 'Copy link')
         ->assertNoJavaScriptErrors();
 });
 

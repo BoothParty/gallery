@@ -1,20 +1,43 @@
 <?php
 
-it('renders the contract awaiting signature', function () {
-    $this->get(route('contract.demo'))
+use App\Enums\ContractStatus;
+use App\Models\Contract;
+
+beforeEach(fn () => config(['services.documenso.url' => 'https://sign.example.test']));
+
+it('frames the Documenso signing screen for the client', function () {
+    $contract = Contract::factory()->sent()->create(['title' => 'Contrat Martin']);
+
+    $this->get(route('contracts.show', $contract->uuid))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('party/contract')
+            ->where('contract.title', 'Contrat Martin')
             ->where('contract.signed_at', null)
-            ->has('contract.recap', 2)
+            ->where('contract.signing_url', "https://sign.example.test/embed/sign/{$contract->signing_token}")
+            ->etc()
         );
 });
 
-it('renders the signed contract', function () {
-    $this->get(route('contract.demo.signed'))
+it('confirms a signed contract without the signing screen', function () {
+    $contract = Contract::factory()->signed()->create();
+
+    $this->get(route('contracts.show', $contract->uuid))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->component('party/contract')
-            ->whereNot('contract.signed_at', null)
+            ->where('contract.signed_at', $contract->signed_at->toIso8601String())
+            ->where('contract.signing_url', null)
         );
+});
+
+it('hides contracts that are not the client\'s to sign', function (ContractStatus $status) {
+    $contract = Contract::factory()->sent()->create(['status' => $status]);
+
+    $this->get(route('contracts.show', $contract->uuid))->assertNotFound();
+})->with([ContractStatus::Draft, ContractStatus::Rejected]);
+
+it('is reached through the uuid only', function () {
+    $contract = Contract::factory()->sent()->create();
+
+    $this->get("/contrat/{$contract->id}")->assertNotFound();
 });
