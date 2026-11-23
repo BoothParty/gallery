@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\DocumensoException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SendContractRequest;
 use App\Http\Requests\StoreContractRequest;
@@ -23,8 +24,8 @@ class ContractController extends Controller
     /**
      * Drafts the PDF in Documenso and answers with what it detected, the
      * same review the admin sees. Given the client too, the contract goes
-     * straight out; should the PDF not allow it, the draft stays, to be fixed
-     * in Documenso then sent through `send`.
+     * straight out; should the PDF not allow it, or Documenso fail midway,
+     * the draft stays and comes back in `data`, to be sent through `send`.
      */
     public function store(StoreContractRequest $request, ContractSignature $contractSignature): JsonResponse
     {
@@ -37,8 +38,14 @@ class ContractController extends Controller
                 return response()->json([
                     'message' => $exception->getMessage(),
                     'errors' => $exception->errors(),
-                    'data' => ContractResource::make($contract)->resolve(),
+                    'data' => ContractResource::make($contract->refresh())->resolve(),
                 ], 422);
+            } catch (DocumensoException $exception) {
+                // The draft exists by now: the caller gets it, to send it again rather than drop a duplicate.
+                return response()->json([
+                    'message' => $exception->getMessage(),
+                    'data' => ContractResource::make($contract->refresh())->resolve(),
+                ], 502);
             }
         }
 

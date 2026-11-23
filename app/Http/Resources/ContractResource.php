@@ -26,7 +26,10 @@ class ContractResource extends JsonResource
             'status' => $this->status->value,
             'signer_name' => $this->signer_name,
             'signer_email' => $this->signer_email,
-            'signing_page_url' => $this->status === ContractStatus::Draft ? null : route('contracts.show', $this->uuid),
+            // The page answers 404 for a draft or a rejected contract.
+            'signing_page_url' => in_array($this->status, [ContractStatus::Sent, ContractStatus::Signed], true)
+                ? route('contracts.show', $this->uuid)
+                : null,
             'created_at' => $this->created_at?->toIso8601String(),
             'sent_at' => $this->sent_at?->toIso8601String(),
             'signed_at' => $this->signed_at?->toIso8601String(),

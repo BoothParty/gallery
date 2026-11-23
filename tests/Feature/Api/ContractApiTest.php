@@ -175,6 +175,47 @@ it('deletes a contract along with its envelope', function () {
     Http::assertSent(fn (Request $request) => ($request['envelopeId'] ?? null) === 'envelope_abc');
 });
 
+it('hands back the draft when Documenso fails while sending it', function () {
+    Sanctum::actingAs(User::factory()->create());
+    Http::fake([
+        'documenso.test/api/v2/envelope/create' => Http::response(['id' => 'envelope_abc']),
+        'documenso.test/api/v2/envelope/envelope_abc' => Http::response(documensoEnvelope([7 => [['type' => 'SIGNATURE']]])),
+        'documenso.test/api/v2/envelope/recipient/update-many' => Http::response([], 500),
+    ]);
+
+    $this->postJson(route('api.contracts.store'), [
+        'pdf' => UploadedFile::fake()->create('contrat.pdf', 120, 'application/pdf'),
+        'signer_name' => 'Camille Martin',
+        'signer_email' => 'camille@example.com',
+    ])
+        ->assertStatus(502)
+        ->assertJsonPath('message', 'Documenso turned the request down (HTTP 500).')
+        ->assertJsonPath('data.id', Contract::query()->sole()->id)
+        ->assertJsonPath('data.status', 'draft');
+});
+
+it('gives no signing page link once the client has turned the contract down', function () {
+    Sanctum::actingAs(User::factory()->create());
+    $contract = Contract::factory()->sent()->create(['status' => ContractStatus::Rejected]);
+
+    $this->getJson(route('api.contracts.show', $contract))
+        ->assertOk()
+        ->assertJsonPath('data.status', 'rejected')
+        ->assertJsonPath('data.signing_page_url', null);
+});
+
+it('refuses to delete a signed contract', function () {
+    Sanctum::actingAs(User::factory()->create());
+    Http::fake();
+    $contract = Contract::factory()->signed()->create();
+
+    $this->deleteJson(route('api.contracts.destroy', $contract))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['contract' => 'cannot be deleted']);
+
+    Http::assertNothingSent();
+});
+
 it('answers with a readable error when Documenso is not reachable', function () {
     Sanctum::actingAs(User::factory()->create());
     Http::fake(['documenso.test/*' => Http::failedConnection()]);
