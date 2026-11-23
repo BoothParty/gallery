@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\DocumensoWebhookController;
 use App\Http\Controllers\Api\PartyController;
 use App\Http\Controllers\Api\PartyStateController;
 use App\Http\Controllers\Api\PictureController;
@@ -43,3 +44,7 @@ Route::middleware('auth:sanctum')->group(function () {
 Route::get('parties/{party}/state', PartyStateController::class)
     ->middleware('throttle:party-state')
     ->name('api.parties.state');
+
+Route::post('webhooks/documenso', DocumensoWebhookController::class)
+    ->middleware('throttle:60,1')
+    ->name('api.webhooks.documenso');

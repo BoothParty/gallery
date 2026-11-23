@@ -104,6 +104,7 @@ services:
             NEXT_PRIVATE_SIGNING_LOCAL_FILE_PATH: /opt/documenso/cert.p12
             NEXT_PRIVATE_SIGNING_PASSPHRASE: documenso
             DOCUMENSO_DISABLE_TELEMETRY: 'true'
+            NEXT_PRIVATE_WEBHOOK_SSRF_BYPASS_HOSTS: laravel.test
         volumes:
             - './docker/documenso/cert.p12:/opt/documenso/cert.p12:ro'
         networks:

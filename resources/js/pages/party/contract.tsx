@@ -71,8 +71,7 @@ export default function ContractPage({ contract }: Props) {
                         <div className="flex min-w-0 flex-1 flex-col gap-1.75">
                             <span className="text-[11px] tracking-[0.16em] text-signed uppercase">Contrat signé</span>
                             <p className="max-w-[60ch] text-sm leading-relaxed text-body text-pretty">
-                                Une copie signée vous a été envoyée par e-mail. Le studio reçoit le contrat en même temps et vous
-                                recontacte pour la suite de l'organisation.
+                                Le studio a bien reçu votre contrat signé et vous recontacte pour la suite de l'organisation.
                             </p>
                         </div>
                     </div>
@@ -93,8 +92,7 @@ export default function ContractPage({ contract }: Props) {
                 )}
 
                 <p className="max-w-[70ch] text-[13px] leading-[1.7] text-subtle text-pretty">
-                    La signature électronique est opérée par Documenso. Elle a la même valeur qu'une signature manuscrite, et une
-                    copie signée vous est envoyée par e-mail.
+                    La signature électronique est opérée par Documenso. Elle a la même valeur qu'une signature manuscrite.
                 </p>
             </main>
 

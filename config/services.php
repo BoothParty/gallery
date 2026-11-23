@@ -36,6 +36,7 @@ return [
         'url' => env('DOCUMENSO_URL'),
         'api_url' => env('DOCUMENSO_API_URL', env('DOCUMENSO_URL')),
         'token' => env('DOCUMENSO_API_TOKEN'),
+        'webhook_secret' => env('DOCUMENSO_WEBHOOK_SECRET'),
     ],
 
     'notion' => [
