@@ -93,6 +93,11 @@ env:
     UMAMI_SCRIPT_URL: https://umami.boothparty.fr/script.js
     UMAMI_WEBSITE_ID: 00000000-0000-0000-0000-000000000000
     
+    # Documenso : le navigateur du client charge l'embed par l'adresse publique,
+    # l'application passe par le réseau "kamal" pour l'API.
+    DOCUMENSO_URL: https://sign.boothparty.fr
+    DOCUMENSO_API_URL: http://boothparty-gallery-documenso:3000
+
     ZOHO_REDIRECT_URI: https://boothparty.fr/auth/zoho/callback
     OAUTH_ALLOWED_DOMAINS: boothparty.fr
 
@@ -106,6 +111,8 @@ env:
     - ZOHO_CLIENT_SECRET
     - UMAMI_USERNAME
     - UMAMI_PASSWORD
+    - DOCUMENSO_API_TOKEN
+    - DOCUMENSO_WEBHOOK_SECRET
 
 aliases:
   shell: app exec --interactive --reuse "bash"
@@ -185,3 +192,60 @@ accessories:
       ssl: true
       healthcheck:
         path: /api/heartbeat
+
+  # Signature électronique des contrats. L'application n'y garde aucun PDF :
+  # Documenso les stocke dans sa propre base.
+  documenso-db:
+    image: postgres:15.6
+    host: 141.145.198.30
+    env:
+      clear:
+        POSTGRES_DB: documenso
+        POSTGRES_USER: documenso
+        POSTGRES_PASSWORD: documenso
+    directories:
+      - data:/var/lib/postgresql/data
+  documenso:
+    image: documenso/documenso:v2.21.0
+    host: 141.145.198.30
+    env:
+      clear:
+        PORT: "3000"
+        NEXT_PUBLIC_WEBAPP_URL: https://sign.boothparty.fr
+        NEXT_PRIVATE_INTERNAL_WEBAPP_URL: http://localhost:3000
+        NEXT_PRIVATE_DATABASE_URL: postgres://documenso:documenso@boothparty-gallery-documenso-db:5432/documenso
+        NEXT_PUBLIC_UPLOAD_TRANSPORT: database
+        # Connexion par Zoho seulement, réservée aux adresses boothparty.fr : ni
+        # mot de passe, ni inscription ouverte au public.
+        NEXT_PRIVATE_OIDC_WELL_KNOWN: https://accounts.zoho.eu/.well-known/openid-configuration
+        NEXT_PRIVATE_OIDC_PROVIDER_LABEL: Zoho
+        NEXT_PUBLIC_DISABLE_EMAIL_PASSWORD_SIGNIN: "true"
+        NEXT_PUBLIC_DISABLE_EMAIL_PASSWORD_SIGNUP: "true"
+        NEXT_PRIVATE_ALLOWED_SIGNUP_DOMAINS: boothparty.fr
+        NEXT_PRIVATE_SMTP_TRANSPORT: smtp-auth
+        NEXT_PRIVATE_SMTP_HOST: smtp.zoho.eu
+        NEXT_PRIVATE_SMTP_PORT: "465"
+        NEXT_PRIVATE_SMTP_SECURE: "true"
+        NEXT_PRIVATE_SMTP_FROM_NAME: BoothParty
+        DOCUMENSO_DISABLE_TELEMETRY: "true"
+      # Le certificat de signature arrive en base64 : pas de fichier à poser sur l'hôte.
+      secret:
+        - NEXTAUTH_SECRET:DOCUMENSO_NEXTAUTH_SECRET
+        - NEXT_PRIVATE_ENCRYPTION_KEY:DOCUMENSO_ENCRYPTION_KEY
+        - NEXT_PRIVATE_ENCRYPTION_SECONDARY_KEY:DOCUMENSO_ENCRYPTION_SECONDARY_KEY
+        - NEXT_PRIVATE_SIGNING_LOCAL_FILE_CONTENTS:DOCUMENSO_SIGNING_CERT
+        - NEXT_PRIVATE_SIGNING_PASSPHRASE:DOCUMENSO_SIGNING_PASSPHRASE
+        - NEXT_PRIVATE_SMTP_USERNAME:ZOHO_SMTP_USERNAME
+        - NEXT_PRIVATE_SMTP_PASSWORD:ZOHO_SMTP_PASSWORD
+        - NEXT_PRIVATE_SMTP_FROM_ADDRESS:ZOHO_SMTP_USERNAME
+        # Le client Zoho de l'application, avec le retour de Documenso en plus :
+        # https://<documenso>/api/auth/callback/oidc
+        - NEXT_PRIVATE_OIDC_CLIENT_ID:ZOHO_CLIENT_ID
+        - NEXT_PRIVATE_OIDC_CLIENT_SECRET:ZOHO_CLIENT_SECRET
+    proxy:
+      host: sign.boothparty.fr
+      app_port: 3000
+      ssl: true
+      # Vérifie aussi la base et le certificat de signature.
+      healthcheck:
+        path: /api/health
