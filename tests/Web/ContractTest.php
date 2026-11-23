@@ -50,4 +50,3 @@ it('confirms the signature as soon as the embed reports it', function () {
         ->assertMissing('[data-contract-signature]')
         ->assertNoJavaScriptErrors();
 });
-
