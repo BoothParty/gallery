@@ -5,8 +5,6 @@ use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -36,21 +34,4 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request): bool => $request->is('api/*') || $request->expectsJson(),
         );
-
-        /*
-         * Documenso is the only service the app calls through the HTTP client:
-         * its failures reach JSON callers as a readable 502 rather than a 500.
-         * They are still reported.
-         */
-        $exceptions->render(function (RequestException|ConnectionException $exception, Request $request) {
-            if (! $request->expectsJson()) {
-                return null;
-            }
-
-            return response()->json([
-                'message' => $exception instanceof RequestException
-                    ? "Documenso turned the request down (HTTP {$exception->response->status()})."
-                    : 'Documenso is not answering. Try again in a moment.',
-            ], 502);
-        });
     })->create();

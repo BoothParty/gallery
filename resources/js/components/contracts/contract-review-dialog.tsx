@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ComponentType } from "react"
+import { useCallback, useEffect, useRef, useState, type ComponentType } from "react"
 import { router } from "@inertiajs/react"
 import {
     CalendarIcon,
@@ -87,13 +87,20 @@ export function ContractReviewDialog({ contractId, onClose }: ContractReviewDial
     const [email, setEmail] = useState("")
     const [errors, setErrors] = useState<Errors>({})
     const [sending, setSending] = useState(false)
+    // Only the latest read may land: an older one, for this draft or the previous one, is dropped.
+    const latestLoad = useRef(0)
 
     const load = useCallback(async (id: number) => {
+        const ticket = ++latestLoad.current
         setRefreshing(true)
 
         try {
             const response = await fetch(route("admin.contracts.review", id), { headers: xsrfHeaders() })
             const json = await response.json().catch(() => null)
+
+            if (ticket !== latestLoad.current) {
+                return
+            }
 
             if (!response.ok) {
                 setLoadError(json?.message ?? `HTTP ${response.status}`)
@@ -107,9 +114,13 @@ export function ContractReviewDialog({ contractId, onClose }: ContractReviewDial
             setName((current) => current || json.signers[0]?.name || "")
             setEmail((current) => current || json.signers[0]?.email || "")
         } catch {
-            setLoadError("The draft could not be read. Check your connection and try again.")
+            if (ticket === latestLoad.current) {
+                setLoadError("The draft could not be read. Check your connection and try again.")
+            }
         } finally {
-            setRefreshing(false)
+            if (ticket === latestLoad.current) {
+                setRefreshing(false)
+            }
         }
     }, [])
 
@@ -119,6 +130,7 @@ export function ContractReviewDialog({ contractId, onClose }: ContractReviewDial
         setName("")
         setEmail("")
         setErrors({})
+        latestLoad.current++
 
         if (contractId === null) {
             return

@@ -89,6 +89,18 @@ it('deletes a contract along with its envelope', function () {
     Http::assertSent(fn (Request $request) => $request['envelopeId'] === 'envelope_abc');
 });
 
+it('keeps a signed contract and its envelope', function () {
+    Http::fake();
+    $contract = Contract::factory()->signed()->create();
+
+    $this->from(route('admin.contracts.index'))
+        ->delete(route('admin.contracts.destroy', $contract))
+        ->assertSessionHasErrors('contract');
+
+    expect($contract->fresh())->not->toBeNull();
+    Http::assertNothingSent();
+});
+
 it('reviews a draft as Documenso holds it', function () {
     Http::fake(['documenso.test/api/v2/envelope/envelope_abc' => Http::response(documensoEnvelope([7 => [['type' => 'SIGNATURE']]]))]);
     $contract = Contract::factory()->create(['documenso_envelope_id' => 'envelope_abc']);

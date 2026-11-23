@@ -3,9 +3,9 @@
 namespace App\Services;
 
 use App\Enums\ContractStatus;
+use App\Exceptions\DocumensoException;
 use App\Models\Contract;
 use App\Models\User;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
 
@@ -108,13 +108,15 @@ class ContractSignature
         $this->documenso->updateRecipient($envelopeId, $recipientId, $signerName, $signerEmail);
 
         $sent = collect($this->documenso->distribute($envelopeId))->firstWhere('id', $recipientId);
+        // The envelope is out already: should the answer lack the token, it is read back rather than left behind.
+        $token = $sent['token'] ?? collect($this->documenso->envelope($envelopeId)['recipients'])->firstWhere('id', $recipientId)['token'];
 
         $contract->update([
             'status' => ContractStatus::Sent,
             'documenso_recipient_id' => $recipientId,
             'signer_name' => $signerName,
             'signer_email' => $signerEmail,
-            'signing_token' => $sent['token'],
+            'signing_token' => $token,
             'sent_at' => now(),
         ]);
     }
@@ -122,13 +124,22 @@ class ContractSignature
     /**
      * Drop the contract along with its envelope. An envelope already gone
      * from Documenso does not hold the contract back.
+     *
+     * @throws ValidationException when the contract is signed: Documenso
+     *                             holds the only copy of the signed PDF.
      */
     public function discard(Contract $contract): void
     {
+        if ($contract->status === ContractStatus::Signed) {
+            throw ValidationException::withMessages([
+                'contract' => 'A signed contract cannot be deleted: Documenso holds its only copy.',
+            ]);
+        }
+
         try {
             $this->documenso->deleteEnvelope($contract->documenso_envelope_id);
-        } catch (RequestException $exception) {
-            if ($exception->response->notFound() === false) {
+        } catch (DocumensoException $exception) {
+            if ($exception->status !== 404) {
                 throw $exception;
             }
         }

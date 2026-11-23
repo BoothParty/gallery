@@ -61,6 +61,8 @@ export default function ContractsIndex({ rows, ...sidebar }: PageProps) {
         {
             label: "Delete",
             variant: "destructive",
+            // Documenso holds the only copy of a signed contract.
+            hidden: (row) => row.status === "signed",
             onClick: (row) => {
                 if (window.confirm("Delete this contract? Its Documenso envelope is deleted too.")) {
                     router.delete(route("admin.contracts.destroy", row.id))

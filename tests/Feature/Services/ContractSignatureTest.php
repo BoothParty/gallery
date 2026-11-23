@@ -1,11 +1,11 @@
 <?php
 
 use App\Enums\ContractStatus;
+use App\Exceptions\DocumensoException;
 use App\Models\Contract;
 use App\Models\User;
 use App\Services\ContractSignature;
 use Illuminate\Http\Client\Request;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
@@ -44,7 +44,7 @@ it('records nothing when Documenso refuses the PDF', function () {
     Http::fake([DOCUMENSO_API.'envelope/create' => Http::response(['message' => 'Invalid PDF'], 400)]);
 
     expect(fn () => app(ContractSignature::class)->draft(UploadedFile::fake()->create('contrat.pdf', 10), null))
-        ->toThrow(RequestException::class);
+        ->toThrow(DocumensoException::class);
 
     expect(Contract::query()->count())->toBe(0);
 });
@@ -172,7 +172,35 @@ it('keeps the contract when Documenso fails to delete its envelope', function ()
     Http::fake([DOCUMENSO_API.'envelope/delete' => Http::response([], 500)]);
     $contract = Contract::factory()->create();
 
-    expect(fn () => app(ContractSignature::class)->discard($contract))->toThrow(RequestException::class);
+    expect(fn () => app(ContractSignature::class)->discard($contract))->toThrow(DocumensoException::class);
 
     expect(Contract::query()->count())->toBe(1);
+});
+
+it('never deletes a signed contract, whose only copy Documenso holds', function () {
+    Http::fake();
+    $contract = Contract::factory()->signed()->create();
+
+    expect(fn () => app(ContractSignature::class)->discard($contract))->toThrow(ValidationException::class);
+
+    expect(Contract::query()->count())->toBe(1);
+    Http::assertNothingSent();
+});
+
+it('reads the signing token back when the send answers without it', function () {
+    $envelope = documensoEnvelope([7 => [['type' => 'SIGNATURE']]]);
+    Http::fake([
+        DOCUMENSO_API.'envelope/envelope_abc' => Http::sequence()
+            ->push($envelope)
+            ->push([...$envelope, 'recipients' => [['id' => 7, 'token' => 'Q_Sc1-UNzzUgFDXSosf7f', 'email' => 'camille@example.com']]]),
+        DOCUMENSO_API.'envelope/recipient/update-many' => Http::response(['data' => []]),
+        DOCUMENSO_API.'envelope/distribute' => Http::response(['success' => true, 'recipients' => []]),
+    ]);
+    $contract = Contract::factory()->create(['documenso_envelope_id' => 'envelope_abc']);
+
+    app(ContractSignature::class)->send($contract, 'Camille Martin', 'camille@example.com');
+
+    expect($contract->fresh())
+        ->status->toBe(ContractStatus::Sent)
+        ->signing_token->toBe('Q_Sc1-UNzzUgFDXSosf7f');
 });

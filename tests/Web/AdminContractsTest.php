@@ -62,6 +62,19 @@ it('drafts a dropped PDF, lists it and opens its review', function () {
         ->assertNoJavaScriptErrors();
 
     expect(Contract::query()->sole()->documenso_envelope_id)->toBe('envelope_abc');
+
+    // A second PDF dropped over the open review is refused, not opened by the browser in place of the page.
+    $accepted = $page->script(<<<'JS'
+        () => {
+            const files = new DataTransfer()
+            files.items.add(new File(['%PDF-1.4'], 'autre.pdf', { type: 'application/pdf' }))
+            return document.body.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: files }))
+        }
+    JS);
+
+    expect($accepted)->toBeFalse()
+        ->and(Contract::query()->count())->toBe(1);
+    $page->assertSeeIn('[data-contract-review]', 'Send for signature');
 });
 
 it('shows why Documenso turned a dropped PDF down', function () {
@@ -141,6 +154,16 @@ it('offers no resume on a sent contract', function () {
     $page->click('table tbody tr:first-child [aria-haspopup=menu]')
         ->assertSee('Delete')
         ->assertDontSee('Resume')
+        ->assertNoJavaScriptErrors();
+});
+
+it('offers no action on a signed contract, whose only copy Documenso holds', function () {
+    Contract::factory()->signed()->create();
+
+    $page = browserPage(fn () => visit(route('admin.contracts.index')));
+
+    $page->assertSeeIn('table tbody tr:first-child', 'Signed')
+        ->assertMissing('table tbody tr:first-child [aria-haspopup=menu]')
         ->assertNoJavaScriptErrors();
 });
 
