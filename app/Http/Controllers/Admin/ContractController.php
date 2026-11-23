@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Enums\ContractStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SendContractRequest;
 use App\Http\Requests\StoreContractRequest;
+use App\Http\Resources\ContractResource;
 use App\Models\Contract;
 use App\Services\AdminDashboardDataService;
 use App\Services\ContractSignature;
@@ -20,23 +20,7 @@ class ContractController extends Controller
     {
         return Inertia::render('admin/contracts/index', [
             ...$adminDashboardDataService->sidebarData(),
-            'rows' => Contract::query()
-                ->latest()
-                ->latest('id')
-                ->get()
-                ->map(fn (Contract $contract): array => [
-                    'id' => $contract->id,
-                    'title' => $contract->title,
-                    'status' => $contract->status->value,
-                    'signer_name' => $contract->signer_name,
-                    'signer_email' => $contract->signer_email,
-                    'created_at' => $contract->created_at?->toIso8601String(),
-                    'sent_at' => $contract->sent_at?->toIso8601String(),
-                    'signed_at' => $contract->signed_at?->toIso8601String(),
-                    'signing_page_url' => $contract->status === ContractStatus::Draft
-                        ? null
-                        : route('contracts.show', $contract->uuid),
-                ]),
+            'rows' => ContractResource::collection(Contract::query()->latest()->latest('id')->get())->resolve(),
         ]);
     }
 

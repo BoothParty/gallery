@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\ContractController;
 use App\Http\Controllers\Api\DocumensoWebhookController;
 use App\Http\Controllers\Api\PartyController;
 use App\Http\Controllers\Api\PartyStateController;
@@ -22,6 +23,15 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('parties/{party}/pictures', PictureController::class)
         ->only(['index', 'store', 'show', 'destroy'])
         ->scoped();
+
+    /**
+     * Named under `api.` because `contracts.show` is the client's signing
+     * page in `web.php`.
+     */
+    Route::post('contracts/{contract}/send', [ContractController::class, 'send'])->name('api.contracts.send');
+    Route::apiResource('contracts', ContractController::class)
+        ->except(['update'])
+        ->names('api.contracts');
 
     Route::get('parties/{party}/print-jobs', [PrintJobController::class, 'index'])
         ->name('print-jobs.index');
