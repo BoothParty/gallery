@@ -21,6 +21,8 @@ env:
     AWS_BROWSER_ENDPOINT: https://preprod-s3.boothparty.fr
     UMAMI_SCRIPT_URL: https://preprod-umami.boothparty.fr/script.js
     ZOHO_REDIRECT_URI: https://preprod.boothparty.fr/auth/zoho/callback
+    DOCUMENSO_URL: https://preprod-sign.boothparty.fr
+    DOCUMENSO_API_URL: http://boothparty-gallery-preprod-documenso:3000
     # Les affiches imprimées depuis la preprod ne doivent pas viser la prod.
     PARTY_DOMAIN: preprod.boothparty.fr
 
@@ -45,4 +47,12 @@ accessories:
         DATABASE_URL: postgresql://umami:umami@boothparty-gallery-preprod-umami-db:5432/umami
     proxy:
       host: preprod-umami.boothparty.fr
+      ssl: false
+  documenso:
+    env:
+      clear:
+        NEXT_PUBLIC_WEBAPP_URL: https://preprod-sign.boothparty.fr
+        NEXT_PRIVATE_DATABASE_URL: postgres://documenso:documenso@boothparty-gallery-preprod-documenso-db:5432/documenso
+    proxy:
+      host: preprod-sign.boothparty.fr
       ssl: false
