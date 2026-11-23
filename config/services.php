@@ -28,6 +28,16 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    /**
+     * `url` is the address browsers reach, for the signing embed and the
+     * editor link. The API may sit elsewhere, such as the Sail network.
+     */
+    'documenso' => [
+        'url' => env('DOCUMENSO_URL'),
+        'api_url' => env('DOCUMENSO_API_URL', env('DOCUMENSO_URL')),
+        'token' => env('DOCUMENSO_API_TOKEN'),
+    ],
+
     'notion' => [
         'token' => env('NOTION_API_TOKEN'),
         'database_id' => env('NOTION_DATABASE_ID'),
