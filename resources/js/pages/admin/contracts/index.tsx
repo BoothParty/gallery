@@ -1,0 +1,110 @@
+import { useState } from "react"
+import { router } from "@inertiajs/react"
+
+import { AdminLayout, type SidebarData } from "@/components/admin-layout"
+import { ContractDropZone } from "@/components/contracts/contract-drop-zone"
+import { DataTable, dataColumn, type RowAction } from "@/components/data-table"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { xsrfHeaders } from "@/lib/upload-queue"
+
+type ContractStatus = "draft" | "sent" | "signed" | "rejected"
+
+type ContractRow = {
+    id: number
+    title: string
+    status: ContractStatus
+    signer_name: string | null
+    signer_email: string | null
+    created_at: string | null
+    sent_at: string | null
+    signed_at: string | null
+}
+
+type PageProps = SidebarData & { rows: ContractRow[] }
+
+const STATUSES = {
+    draft: { label: "Draft", variant: "faded" },
+    sent: { label: "Awaiting signature", variant: "neutral" },
+    signed: { label: "Signed", variant: "success" },
+    rejected: { label: "Rejected", variant: "warning" },
+} as const
+
+const columns = [
+    dataColumn<ContractRow>("title", "Contract", {
+        cell: (contract) => (
+            <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="max-w-[320px] truncate font-medium" title={contract.title}>{contract.title}</span>
+                <span className="max-w-[320px] truncate text-[13px] text-muted-foreground">
+                    {contract.signer_name ? `${contract.signer_name} · ${contract.signer_email}` : "No signer yet"}
+                </span>
+            </div>
+        ),
+    }),
+    dataColumn<ContractRow>("status", "Status", {
+        cell: (contract) => <Badge variant={STATUSES[contract.status].variant}>{STATUSES[contract.status].label}</Badge>,
+        value: (contract) => STATUSES[contract.status].label,
+    }),
+    dataColumn<ContractRow>("created_at", "Added", { type: "datetime" }),
+    dataColumn<ContractRow>("sent_at", "Sent", { type: "datetime" }),
+    dataColumn<ContractRow>("signed_at", "Signed", { type: "datetime" }),
+]
+
+const rowActions: RowAction<ContractRow>[] = [
+    {
+        label: "Delete",
+        variant: "destructive",
+        onClick: (row) => {
+            if (window.confirm("Delete this contract? Its Documenso envelope is deleted too.")) {
+                router.delete(route("admin.contracts.destroy", row.id))
+            }
+        },
+    },
+]
+
+export default function ContractsIndex({ rows, ...sidebar }: PageProps) {
+    const [uploading, setUploading] = useState<string | null>(null)
+    const [error, setError] = useState<string | null>(null)
+
+    const upload = async (pdf: File) => {
+        setUploading(pdf.name)
+        setError(null)
+
+        const body = new FormData()
+        body.append("pdf", pdf)
+
+        try {
+            const response = await fetch(route("admin.contracts.store"), { method: "POST", headers: xsrfHeaders(), body })
+            const json = await response.json().catch(() => null)
+
+            if (!response.ok) {
+                setError(json?.errors?.pdf?.[0] ?? json?.message ?? `HTTP ${response.status}`)
+
+                return
+            }
+
+            router.reload({ only: ["rows"] })
+        } catch {
+            setError("The contract could not be sent. Check your connection and try again.")
+        } finally {
+            setUploading(null)
+        }
+    }
+
+    return (
+        <AdminLayout
+            title="Administration / Contracts"
+            sidebar={sidebar}
+            description="Rental contracts put up for signature. Documenso keeps the PDF, the client signs on our page."
+            actions={
+                <Button disabled={uploading !== null} onClick={() => document.getElementById("contract-pdf")?.click()}>
+                    New contract
+                </Button>
+            }
+        >
+            <ContractDropZone uploading={uploading} error={error} onPick={(pdf) => void upload(pdf)} />
+
+            <DataTable data={rows} columns={columns} emptyMessage="No contracts yet." rowActions={rowActions} />
+        </AdminLayout>
+    )
+}

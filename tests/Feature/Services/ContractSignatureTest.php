@@ -107,9 +107,9 @@ it('refuses to send an envelope that has no single client to sign it', function 
     expect($contract->fresh()->status)->toBe(ContractStatus::Draft);
     Http::assertNotSent(fn (Request $request) => str_ends_with($request->url(), 'envelope/distribute'));
 })->with([
-    'no recipient' => [envelopeWith([], []), '0 trouvé(s)'],
-    'two recipients' => [envelopeWith([7, 8], [['type' => 'SIGNATURE', 'recipientId' => 7]]), '2 trouvé(s)'],
-    'no signature field' => [envelopeWith([7], [['type' => 'NAME', 'recipientId' => 7]]), 'Aucun champ signature'],
+    'no recipient' => [envelopeWith([], []), '0 found'],
+    'two recipients' => [envelopeWith([7, 8], [['type' => 'SIGNATURE', 'recipientId' => 7]]), '2 found'],
+    'no signature field' => [envelopeWith([7], [['type' => 'NAME', 'recipientId' => 7]]), 'no signature field'],
 ]);
 
 it('refuses to send a contract twice', function () {
@@ -117,7 +117,7 @@ it('refuses to send a contract twice', function () {
     $contract = Contract::factory()->sent()->create();
 
     expect(fn () => app(ContractSignature::class)->send($contract, 'Camille Martin', 'camille@example.com'))
-        ->toThrow(ValidationException::class, 'déjà été envoyé');
+        ->toThrow(ValidationException::class, 'already been sent');
 
     Http::assertNothingSent();
 });

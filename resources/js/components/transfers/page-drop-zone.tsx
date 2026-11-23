@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { FolderUpIcon } from "lucide-react"
 
+import { DropVeil } from "@/components/drop-veil"
+import { useWindowFileDrop } from "@/hooks/use-window-file-drop"
 import { collectFromDataTransfer, collectFromInput, type CollectedFolder } from "@/lib/folder-drop"
 import { cn } from "@/lib/utils"
 
@@ -10,71 +12,17 @@ type PageDropZoneProps = {
     onPick: (collected: CollectedFolder) => void
 }
 
-const carriesFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes("Files")
-
 /**
  * The zone under the heading, and a veil over the whole window while files
  * are dragged over it: a folder dropped anywhere opens the new transfer.
  */
 export function PageDropZone({ enabled, onPick }: PageDropZoneProps) {
-    const [dragging, setDragging] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const inputRef = useRef<HTMLInputElement>(null)
-    // Read through a ref so the window listeners need not be swapped on every render.
-    const onPickRef = useRef(onPick)
-
-    useEffect(() => {
-        onPickRef.current = onPick
+    const dragging = useWindowFileDrop(enabled, (dataTransfer) => {
+        setError(null)
+        collectFromDataTransfer(dataTransfer).then(onPick, (reason: Error) => setError(reason.message))
     })
-
-    useEffect(() => {
-        if (!enabled) {
-            return
-        }
-
-        // dragenter and dragleave fire for every child crossed: only the
-        // outermost pair means the files entered or left the window.
-        let depth = 0
-
-        const enter = (event: DragEvent) => {
-            if (carriesFiles(event)) {
-                event.preventDefault()
-                depth++
-                setDragging(true)
-            }
-        }
-        const over = (event: DragEvent) => carriesFiles(event) && event.preventDefault()
-        const leave = (event: DragEvent) => {
-            if (carriesFiles(event) && --depth <= 0) {
-                depth = 0
-                setDragging(false)
-            }
-        }
-        const drop = (event: DragEvent) => {
-            if (!carriesFiles(event) || !event.dataTransfer) {
-                return
-            }
-
-            event.preventDefault()
-            depth = 0
-            setDragging(false)
-            setError(null)
-            collectFromDataTransfer(event.dataTransfer).then((collected) => onPickRef.current(collected), (reason: Error) => setError(reason.message))
-        }
-
-        window.addEventListener("dragenter", enter)
-        window.addEventListener("dragover", over)
-        window.addEventListener("dragleave", leave)
-        window.addEventListener("drop", drop)
-
-        return () => {
-            window.removeEventListener("dragenter", enter)
-            window.removeEventListener("dragover", over)
-            window.removeEventListener("dragleave", leave)
-            window.removeEventListener("drop", drop)
-            setDragging(false)
-        }
-    }, [enabled])
 
     return (
         <>
@@ -115,19 +63,7 @@ export function PageDropZone({ enabled, onPick }: PageDropZoneProps) {
                 }}
             />
 
-            <div
-                aria-hidden={!dragging}
-                data-dragging={dragging}
-                className={cn(
-                    "pointer-events-none fixed inset-0 z-70 flex items-center justify-center bg-[rgb(20_18_15/0.72)] opacity-0 backdrop-blur-[3px] transition-opacity duration-150",
-                    dragging && "opacity-100",
-                )}
-            >
-                <div className="flex flex-col items-center gap-2 rounded-[10px] border-[1.5px] border-dashed border-white/60 px-15 py-11.5 text-center text-[#fdfcfa]">
-                    <span className="font-heading text-[34px] leading-tight">Drop to create a transfer</span>
-                    <span className="text-[13px] text-white/65">Name it, and the upload starts</span>
-                </div>
-            </div>
+            <DropVeil visible={dragging} title="Drop to create a transfer" hint="Name it, and the upload starts" />
         </>
     )
 }
