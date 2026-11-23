@@ -2,13 +2,18 @@
 
 namespace App\Services;
 
+use App\Exceptions\DocumensoException;
+use Closure;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Thin client over Documenso's v2 envelope API. Every call throws on an
- * error response.
+ * Thin client over Documenso's v2 envelope API. Every call throws a
+ * DocumensoException on an error response, or when Documenso does not answer.
  */
 class Documenso
 {
@@ -19,11 +24,11 @@ class Documenso
      */
     public function createEnvelope(UploadedFile $pdf, string $title): string
     {
-        return $this->request()
+        return $this->call(fn (PendingRequest $request) => $request
             ->attach('files', fopen($pdf->getRealPath(), 'r'), $pdf->getClientOriginalName(), ['Content-Type' => 'application/pdf'])
             ->post('envelope/create', [
                 'payload' => json_encode(['type' => 'DOCUMENT', 'title' => $title]),
-            ])
+            ]))
             ->json('id');
     }
 
@@ -35,15 +40,15 @@ class Documenso
      */
     public function envelope(string $envelopeId): array
     {
-        return $this->request()->get("envelope/{$envelopeId}")->json();
+        return $this->call(fn (PendingRequest $request) => $request->get("envelope/{$envelopeId}"))->json();
     }
 
     public function updateRecipient(string $envelopeId, int $recipientId, string $name, string $email): void
     {
-        $this->request()->post('envelope/recipient/update-many', [
+        $this->call(fn (PendingRequest $request) => $request->post('envelope/recipient/update-many', [
             'envelopeId' => $envelopeId,
             'data' => [['id' => $recipientId, 'name' => $name, 'email' => $email]],
-        ]);
+        ]));
     }
 
     /**
@@ -54,22 +59,42 @@ class Documenso
      */
     public function distribute(string $envelopeId): array
     {
-        return $this->request()->post('envelope/distribute', [
+        return $this->call(fn (PendingRequest $request) => $request->post('envelope/distribute', [
             'envelopeId' => $envelopeId,
             'meta' => ['distributionMethod' => 'NONE'],
-        ])->json('recipients');
+        ]))->json('recipients');
     }
 
     public function deleteEnvelope(string $envelopeId): void
     {
-        $this->request()->post('envelope/delete', ['envelopeId' => $envelopeId]);
+        $this->call(fn (PendingRequest $request) => $request->post('envelope/delete', ['envelopeId' => $envelopeId]));
     }
 
-    private function request(): PendingRequest
+    /**
+     * Where an admin places fields by hand. Only members of the token's team
+     * can open it.
+     *
+     * @param  array<string, mixed>  $envelope
+     */
+    public function editUrl(array $envelope): string
     {
-        return Http::baseUrl(rtrim((string) config('services.documenso.api_url'), '/').'/api/v2')
+        return rtrim((string) config('services.documenso.url'), '/')."/t/{$envelope['team']['url']}/documents/{$envelope['id']}/edit";
+    }
+
+    /**
+     * @param  Closure(PendingRequest): Response  $send
+     */
+    private function call(Closure $send): Response
+    {
+        $request = Http::baseUrl(rtrim((string) config('services.documenso.api_url'), '/').'/api/v2')
             ->withHeaders(['Authorization' => config('services.documenso.token')])
             ->acceptJson()
             ->throw();
+
+        try {
+            return $send($request);
+        } catch (RequestException|ConnectionException $exception) {
+            throw DocumensoException::from($exception);
+        }
     }
 }

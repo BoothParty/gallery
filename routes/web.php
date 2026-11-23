@@ -106,6 +106,8 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
         ->name('parties.host-token');
     Route::resource('parties', AdminPartyController::class)->except(['show', 'create', 'edit']);
     Route::resource('transfers', AdminTransferController::class)->only(['index', 'store', 'destroy']);
+    Route::get('contracts/{contract}/review', [AdminContractController::class, 'review'])->name('contracts.review');
+    Route::post('contracts/{contract}/send', [AdminContractController::class, 'send'])->name('contracts.send');
     Route::resource('contracts', AdminContractController::class)->only(['index', 'store', 'destroy']);
     Route::resource('users', AdminUserController::class)->only(['index', 'store', 'update', 'destroy']);
 });

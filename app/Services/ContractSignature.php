@@ -3,9 +3,9 @@
 namespace App\Services;
 
 use App\Enums\ContractStatus;
+use App\Exceptions\DocumensoException;
 use App\Models\Contract;
 use App\Models\User;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
 
@@ -22,6 +22,9 @@ class ContractSignature
      */
     private const SIGNATURE_FIELDS = ['SIGNATURE', 'FREE_SIGNATURE'];
 
+    /** The address Documenso gives the recipients it creates from `rN` placeholders. */
+    private const PLACEHOLDER_EMAIL = '/^recipient\.\d+@documenso\.com$/';
+
     public function __construct(
         private readonly Documenso $documenso,
     ) {}
@@ -35,6 +38,46 @@ class ContractSignature
             'title' => $title,
             'documenso_envelope_id' => $this->documenso->createEnvelope($pdf, $title),
         ]);
+    }
+
+    /**
+     * What the draft holds, for the admin to check before sending: its
+     * signers with their fields in reading order, and whatever stands in the
+     * way of the send.
+     *
+     * @return array{
+     *     title: string,
+     *     edit_url: string,
+     *     signers: list<array{id: int, name: ?string, email: ?string, fields: list<array{type: string, label: ?string, page: int, required: bool, read_only: bool}>}>,
+     *     issues: list<string>,
+     * }
+     */
+    public function review(Contract $contract): array
+    {
+        $envelope = $this->documenso->envelope($contract->documenso_envelope_id);
+        $fields = collect($envelope['fields'])->sortBy([['page', 'asc'], ['positionY', 'asc'], ['positionX', 'asc']]);
+
+        return [
+            'title' => $contract->title,
+            'edit_url' => $this->documenso->editUrl($envelope),
+            'signers' => collect($envelope['recipients'])->map(function (array $recipient) use ($fields): array {
+                $placeholder = preg_match(self::PLACEHOLDER_EMAIL, $recipient['email']) === 1;
+
+                return [
+                    'id' => $recipient['id'],
+                    'name' => $placeholder ? null : $recipient['name'],
+                    'email' => $placeholder ? null : $recipient['email'],
+                    'fields' => $fields->where('recipientId', $recipient['id'])->map(fn (array $field): array => [
+                        'type' => $field['type'],
+                        'label' => $field['fieldMeta']['label'] ?? null,
+                        'page' => $field['page'],
+                        'required' => (bool) ($field['fieldMeta']['required'] ?? false),
+                        'read_only' => (bool) ($field['fieldMeta']['readOnly'] ?? false),
+                    ])->values()->all(),
+                ];
+            })->values()->all(),
+            'issues' => $this->issues($envelope),
+        ];
     }
 
     /**
@@ -53,18 +96,27 @@ class ContractSignature
         }
 
         $envelopeId = $contract->documenso_envelope_id;
-        $recipient = $this->soleSigner($this->documenso->envelope($envelopeId));
+        $envelope = $this->documenso->envelope($envelopeId);
+        $issues = $this->issues($envelope);
 
-        $this->documenso->updateRecipient($envelopeId, $recipient['id'], $signerName, $signerEmail);
+        if ($issues !== []) {
+            throw ValidationException::withMessages(['contract' => $issues]);
+        }
 
-        $sent = collect($this->documenso->distribute($envelopeId))->firstWhere('id', $recipient['id']);
+        $recipientId = $envelope['recipients'][0]['id'];
+
+        $this->documenso->updateRecipient($envelopeId, $recipientId, $signerName, $signerEmail);
+
+        $sent = collect($this->documenso->distribute($envelopeId))->firstWhere('id', $recipientId);
+        // The envelope is out already: should the answer lack the token, it is read back rather than left behind.
+        $token = $sent['token'] ?? collect($this->documenso->envelope($envelopeId)['recipients'])->firstWhere('id', $recipientId)['token'];
 
         $contract->update([
             'status' => ContractStatus::Sent,
-            'documenso_recipient_id' => $recipient['id'],
+            'documenso_recipient_id' => $recipientId,
             'signer_name' => $signerName,
             'signer_email' => $signerEmail,
-            'signing_token' => $sent['token'],
+            'signing_token' => $token,
             'sent_at' => now(),
         ]);
     }
@@ -72,13 +124,22 @@ class ContractSignature
     /**
      * Drop the contract along with its envelope. An envelope already gone
      * from Documenso does not hold the contract back.
+     *
+     * @throws ValidationException when the contract is signed: Documenso
+     *                             holds the only copy of the signed PDF.
      */
     public function discard(Contract $contract): void
     {
+        if ($contract->status === ContractStatus::Signed) {
+            throw ValidationException::withMessages([
+                'contract' => 'A signed contract cannot be deleted: Documenso holds its only copy.',
+            ]);
+        }
+
         try {
             $this->documenso->deleteEnvelope($contract->documenso_envelope_id);
-        } catch (RequestException $exception) {
-            if ($exception->response->notFound() === false) {
+        } catch (DocumensoException $exception) {
+            if ($exception->status !== 404) {
                 throw $exception;
             }
         }
@@ -87,34 +148,29 @@ class ContractSignature
     }
 
     /**
-     * @param  array<string, mixed>  $envelope
-     * @return array{id: int}
+     * What keeps the envelope from going to the client: only the client
+     * signs, so it needs exactly one signer, with a signature field.
      *
-     * @throws ValidationException
+     * @param  array<string, mixed>  $envelope
+     * @return list<string>
      */
-    private function soleSigner(array $envelope): array
+    private function issues(array $envelope): array
     {
         $recipients = $envelope['recipients'];
 
-        if (count($recipients) !== 1) {
-            throw ValidationException::withMessages([
-                'contract' => 'The contract must have a single signer, the client: '.count($recipients).' found.',
-            ]);
+        if ($recipients === []) {
+            return ['No placeholder was found in the PDF: place the client\'s fields in Documenso.'];
         }
 
-        $recipient = $recipients[0];
+        if (count($recipients) > 1) {
+            return ['The PDF plans '.count($recipients).' signers, but only the client signs: remove the others in Documenso.'];
+        }
 
         $canSign = collect($envelope['fields'])->contains(
-            fn (array $field): bool => $field['recipientId'] === $recipient['id']
+            fn (array $field): bool => $field['recipientId'] === $recipients[0]['id']
                 && in_array($field['type'], self::SIGNATURE_FIELDS, true),
         );
 
-        if (! $canSign) {
-            throw ValidationException::withMessages([
-                'contract' => 'The client has no signature field.',
-            ]);
-        }
-
-        return $recipient;
+        return $canSign ? [] : ['The client has no signature field: add one in Documenso.'];
     }
 }

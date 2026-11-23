@@ -89,3 +89,35 @@ function hostSession(Party $party): array
 {
     return ['party_host' => [$party->id => true]];
 }
+
+/**
+ * A draft envelope as Documenso's API returns it, trimmed to what the app
+ * reads. Each signer is the placeholder recipient Documenso creates from an
+ * `rN` placeholder, holding the fields given for it.
+ *
+ * @param  array<int, list<array<string, mixed>>>  $fieldsBySigner  signer id => fields
+ * @return array<string, mixed>
+ */
+function documensoEnvelope(array $fieldsBySigner): array
+{
+    $position = 1;
+
+    return [
+        'id' => 'envelope_abc',
+        'status' => 'DRAFT',
+        'team' => ['id' => 3, 'url' => 'boothparty'],
+        'recipients' => collect(array_keys($fieldsBySigner))->values()->map(fn (int $id, int $index) => [
+            'id' => $id,
+            'name' => 'Recipient '.($index + 1),
+            'email' => 'recipient.'.($index + 1).'@documenso.com',
+        ])->all(),
+        'fields' => collect($fieldsBySigner)->flatMap(fn (array $fields, int $id) => array_map(fn (array $field) => [
+            'recipientId' => $id,
+            'page' => 1,
+            'positionX' => 20,
+            'positionY' => $position++ * 3,
+            'fieldMeta' => [],
+            ...$field,
+        ], $fields))->values()->all(),
+    ];
+}

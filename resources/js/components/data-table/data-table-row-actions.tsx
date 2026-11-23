@@ -10,7 +10,9 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
-export function DataTableRowActions<TRow>({ row, actions }: { row: Row<TRow>, actions: RowAction<TRow>[] }) {
+export function DataTableRowActions<TRow>({ row, actions: allActions }: { row: Row<TRow>, actions: RowAction<TRow>[] }) {
+    const actions = allActions.filter((action) => !action.hidden?.(row.original))
+
     if (actions.length === 0) {
         return null
     }

@@ -6,6 +6,8 @@ import { useWindowFileDrop } from "@/hooks/use-window-file-drop"
 import { cn } from "@/lib/utils"
 
 type ContractDropZoneProps = {
+    /** Off while the review dialog is open. */
+    enabled: boolean
     /** The file going out to Documenso, if any: the zone is off meanwhile. */
     uploading: string | null
     error: string | null
@@ -18,10 +20,10 @@ const isPdf = (file: File) => file.type === "application/pdf" || file.name.toLow
  * The zone under the heading, and a veil over the whole window while a file
  * is dragged over it: a PDF dropped anywhere goes to Documenso as a draft.
  */
-export function ContractDropZone({ uploading, error, onPick }: ContractDropZoneProps) {
+export function ContractDropZone({ enabled: allowed, uploading, error, onPick }: ContractDropZoneProps) {
     const [dropError, setDropError] = useState<string | null>(null)
     const inputRef = useRef<HTMLInputElement>(null)
-    const enabled = uploading === null
+    const enabled = allowed && uploading === null
 
     const pick = (files: FileList) => {
         if (files.length !== 1 || !isPdf(files[0])) {

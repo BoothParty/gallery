@@ -37,8 +37,11 @@ it('turns down a dropped file that is not a PDF', function () {
         ->assertNoJavaScriptErrors();
 });
 
-it('drafts a dropped PDF and lists it', function () {
-    Http::fake(['*/api/v2/envelope/create' => Http::response(['id' => 'envelope_abc'])]);
+it('drafts a dropped PDF, lists it and opens its review', function () {
+    Http::fake([
+        '*/api/v2/envelope/create' => Http::response(['id' => 'envelope_abc']),
+        '*/api/v2/envelope/envelope_abc' => Http::response(documensoEnvelope([7 => [['type' => 'SIGNATURE']]])),
+    ]);
 
     $page = browserPage(fn () => visit(route('admin.contracts.index')));
 
@@ -52,12 +55,26 @@ it('drafts a dropped PDF and lists it', function () {
             }
         JS);
 
-    $page->assertSeeIn('table tbody tr:first-child', 'contrat-martin')
+    $page->assertSeeIn('[data-contract-review]', 'Send for signature')
+        ->assertSeeIn('[data-contract-fields]', 'Signature')
+        ->assertSeeIn('table tbody tr:first-child', 'contrat-martin')
         ->assertSeeIn('table tbody tr:first-child', 'Draft')
-        ->assertSee('Drop a contract PDF here')
         ->assertNoJavaScriptErrors();
 
     expect(Contract::query()->sole()->documenso_envelope_id)->toBe('envelope_abc');
+
+    // A second PDF dropped over the open review is refused, not opened by the browser in place of the page.
+    $accepted = $page->script(<<<'JS'
+        () => {
+            const files = new DataTransfer()
+            files.items.add(new File(['%PDF-1.4'], 'autre.pdf', { type: 'application/pdf' }))
+            return document.body.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: files }))
+        }
+    JS);
+
+    expect($accepted)->toBeFalse()
+        ->and(Contract::query()->count())->toBe(1);
+    $page->assertSeeIn('[data-contract-review]', 'Send for signature');
 });
 
 it('shows why Documenso turned a dropped PDF down', function () {
@@ -75,8 +92,78 @@ it('shows why Documenso turned a dropped PDF down', function () {
             }
         JS);
 
-    $page->assertSee('Documenso could not take this PDF. Try again in a moment.')
+    $page->assertSee('Documenso turned the request down (HTTP 400).')
         ->assertSee('No contracts yet.')
+        ->assertNoJavaScriptErrors();
+});
+
+function fakeSendableDraft(): void
+{
+    Http::fake([
+        '*/api/v2/envelope/envelope_abc' => Http::response(documensoEnvelope([7 => [
+            ['type' => 'NAME'],
+            ['type' => 'TEXT', 'fieldMeta' => ['label' => 'Téléphone', 'required' => true]],
+            ['type' => 'SIGNATURE', 'page' => 2],
+        ]])),
+        '*/api/v2/envelope/recipient/update-many' => Http::response(['data' => []]),
+        '*/api/v2/envelope/distribute' => Http::response(['recipients' => [['id' => 7, 'token' => 'Q_Sc1-UNzzUgFDXSosf7f']]]),
+    ]);
+}
+
+it('sends a draft once the client is named', function () {
+    fakeSendableDraft();
+    Contract::factory()->create(['title' => 'contrat-martin', 'documenso_envelope_id' => 'envelope_abc']);
+
+    $page = browserPage(fn () => visit(route('admin.contracts.index')));
+
+    $page->click('table tbody tr:first-child [aria-haspopup=menu]')
+        ->click('Resume')
+        ->assertSeeIn('[data-contract-fields]', 'Text · Téléphone')
+        ->assertSeeIn('[data-contract-fields]', 'Page 2')
+        ->assertButtonDisabled('Send to client')
+        ->type('#signer-name', 'Camille Martin')
+        ->type('#signer-email', 'camille@example.com')
+        ->click('Send to client')
+        ->assertMissing('[data-contract-review]')
+        ->assertSeeIn('table tbody tr:first-child', 'Awaiting signature')
+        ->assertSeeIn('table tbody tr:first-child', 'Camille Martin')
+        ->assertNoJavaScriptErrors();
+});
+
+it('holds the send back while the client cannot sign', function () {
+    Http::fake(['*/api/v2/envelope/envelope_abc' => Http::response(documensoEnvelope([7 => [['type' => 'SIGNATURE']], 8 => [['type' => 'SIGNATURE']]]))]);
+    Contract::factory()->create(['documenso_envelope_id' => 'envelope_abc']);
+
+    $page = browserPage(fn () => visit(route('admin.contracts.index')));
+
+    $page->click('table tbody tr:first-child [aria-haspopup=menu]')
+        ->click('Resume')
+        ->assertSeeIn('[data-contract-issues]', 'The PDF plans 2 signers')
+        ->assertSee('Open in Documenso')
+        ->type('#signer-name', 'Camille Martin')
+        ->type('#signer-email', 'camille@example.com')
+        ->assertButtonDisabled('Send to client')
+        ->assertNoJavaScriptErrors();
+});
+
+it('offers no resume on a sent contract', function () {
+    Contract::factory()->sent()->create();
+
+    $page = browserPage(fn () => visit(route('admin.contracts.index')));
+
+    $page->click('table tbody tr:first-child [aria-haspopup=menu]')
+        ->assertSee('Delete')
+        ->assertDontSee('Resume')
+        ->assertNoJavaScriptErrors();
+});
+
+it('offers no action on a signed contract, whose only copy Documenso holds', function () {
+    Contract::factory()->signed()->create();
+
+    $page = browserPage(fn () => visit(route('admin.contracts.index')));
+
+    $page->assertSeeIn('table tbody tr:first-child', 'Signed')
+        ->assertMissing('table tbody tr:first-child [aria-haspopup=menu]')
         ->assertNoJavaScriptErrors();
 });
 
