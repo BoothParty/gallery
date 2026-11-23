@@ -5,6 +5,9 @@ const carriesFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types 
 /**
  * Listens for files dragged anywhere over the window and hands over what is
  * dropped. Answers whether files are being dragged right now, for the veil.
+ *
+ * Disabled, it still keeps the browser from opening a dropped file in place
+ * of the page, and refuses the drop instead.
  */
 export function useWindowFileDrop(enabled: boolean, onDrop: (dataTransfer: DataTransfer) => void): boolean {
     const [dragging, setDragging] = useState(false)
@@ -17,7 +20,20 @@ export function useWindowFileDrop(enabled: boolean, onDrop: (dataTransfer: DataT
 
     useEffect(() => {
         if (!enabled) {
-            return
+            const refuse = (event: DragEvent) => {
+                if (carriesFiles(event) && event.dataTransfer) {
+                    event.preventDefault()
+                    event.dataTransfer.dropEffect = "none"
+                }
+            }
+
+            window.addEventListener("dragover", refuse)
+            window.addEventListener("drop", refuse)
+
+            return () => {
+                window.removeEventListener("dragover", refuse)
+                window.removeEventListener("drop", refuse)
+            }
         }
 
         // dragenter and dragleave fire for every child crossed: only the
