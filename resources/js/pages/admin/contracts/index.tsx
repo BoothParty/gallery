@@ -4,6 +4,7 @@ import { router } from "@inertiajs/react"
 import { AdminLayout, type SidebarData } from "@/components/admin-layout"
 import { ContractDropZone } from "@/components/contracts/contract-drop-zone"
 import { ContractReviewDialog } from "@/components/contracts/contract-review-dialog"
+import { CopyButton } from "@/components/copy-button"
 import { DataTable, dataColumn, type RowAction } from "@/components/data-table"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -20,6 +21,8 @@ type ContractRow = {
     created_at: string | null
     sent_at: string | null
     signed_at: string | null
+    /** The client's signing page, once the contract is sent. */
+    signing_page_url: string | null
 }
 
 type PageProps = SidebarData & { rows: ContractRow[] }
@@ -45,6 +48,9 @@ const columns = [
     dataColumn<ContractRow>("status", "Status", {
         cell: (contract) => <Badge variant={STATUSES[contract.status].variant}>{STATUSES[contract.status].label}</Badge>,
         value: (contract) => STATUSES[contract.status].label,
+    }),
+    dataColumn<ContractRow>("signing_page_url", "Client link", {
+        cell: (contract) => contract.signing_page_url && <CopyButton value={contract.signing_page_url} label="Copy link" size="sm" />,
     }),
     dataColumn<ContractRow>("created_at", "Added", { type: "datetime" }),
     dataColumn<ContractRow>("sent_at", "Sent", { type: "datetime" }),

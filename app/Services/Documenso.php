@@ -82,6 +82,14 @@ class Documenso
     }
 
     /**
+     * The client's signing screen, framed in our own page.
+     */
+    public function signingUrl(string $token): string
+    {
+        return rtrim((string) config('services.documenso.url'), '/')."/embed/sign/{$token}";
+    }
+
+    /**
      * @param  Closure(PendingRequest): Response  $send
      */
     private function call(Closure $send): Response
