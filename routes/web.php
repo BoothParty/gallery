@@ -36,6 +36,27 @@ Route::get('transfers/{party}', [PartyController::class, 'show'])
     ->middleware(ResolvePartyHost::class)
     ->name('transfers.show');
 
+/**
+ * Mockup of the rental contract signature, on fixed data until contracts
+ * exist. Declared ahead of the `{party}` group for the same reason.
+ */
+$demoContract = [
+    'event_line' => 'Camille & Antoine · 12 juin 2026 · Domaine des Oliviers',
+    'booth' => ['name' => 'Borne Miroir', 'description' => 'Miroir pleine hauteur animé, pour les réceptions.'],
+    'recap' => [
+        ['label' => 'Formule', 'value' => 'Avec impression', 'detail' => '400 tirages 10 × 15 inclus'],
+        ['label' => 'Options', 'value' => "Galerie en ligne · Livre d'or audio", 'detail' => null],
+    ],
+    'signed_at' => null,
+    'download_url' => null,
+    'signing_url' => null,
+];
+
+Route::inertia('contrat', 'party/contract', ['contract' => $demoContract])->name('contract.demo');
+Route::inertia('contrat/signe', 'party/contract', [
+    'contract' => [...$demoContract, 'signed_at' => '2026-06-01T10:00:00+02:00'],
+])->name('contract.demo.signed');
+
 Route::prefix('{party}')->name('party.')->group(function () {
     Route::get('/', [PartyController::class, 'show'])
         ->middleware(ResolvePartyHost::class)

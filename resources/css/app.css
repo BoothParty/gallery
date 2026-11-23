@@ -30,6 +30,10 @@
     --color-line: rgba(23, 21, 18, 0.09);
     --color-placeholder: #e8e5df;
     --color-shade: #14120f;
+    --color-body: #6b665e;
+    --color-link: #6b5a44;
+    --color-signed: #4f6b4a;
+    --color-pending: #a8452c;
 }
 
 body {
