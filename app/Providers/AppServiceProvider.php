@@ -2,13 +2,19 @@
 
 namespace App\Providers;
 
+use Dedoc\Scramble\Scramble;
+use Dedoc\Scramble\Support\Generator\OpenApi;
+use Dedoc\Scramble\Support\Generator\SecurityScheme;
+use Dedoc\Scramble\Support\Generator\Server;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Psr7\HttpFactory;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Notion\Notion;
 use SocialiteProviders\Manager\SocialiteWasCalled;
 use SocialiteProviders\Zoho\Provider as ZohoProvider;
@@ -92,5 +98,21 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(600)->by($request->ip().':'.$party);
         });
+
+        /**
+         * The API as the n8n nodes consume it, exported to openapi.json (see
+         * OpenApiDocumentTest): the token-authenticated routes only, since the
+         * Documenso webhook and the gallery's probe answer other callers. The
+         * title and server are fixed so the export reads the same everywhere.
+         */
+        Scramble::configure()
+            ->routes(fn (Route $route): bool => Str::startsWith($route->uri, 'api/')
+                && $route->uri !== 'api/user'
+                && in_array('auth:sanctum', $route->gatherMiddleware(), true))
+            ->withDocumentTransformers(function (OpenApi $openApi): void {
+                $openApi->info->title = 'BoothParty API';
+                $openApi->servers = [new Server('/api')];
+                $openApi->secure(SecurityScheme::http('bearer'));
+            });
     }
 }
