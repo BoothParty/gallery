@@ -15,8 +15,8 @@ const STEPS = [
         body: "Cliquez sur le champ « Signer ici », puis dessinez ou tapez votre signature. Elle a la même valeur qu'une signature manuscrite.",
     },
     {
-        title: 'Recevez votre copie',
-        body: 'Le contrat signé arrive par e-mail dans la minute. Votre date est alors bloquée au planning du studio.',
+        title: 'Le studio reçoit le contrat',
+        body: 'Votre contrat signé lui parvient dans la minute. Votre date est alors bloquée au planning du studio.',
     },
 ] as const;
 
