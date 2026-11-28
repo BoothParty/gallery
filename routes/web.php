@@ -98,6 +98,7 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::resource('transfers', AdminTransferController::class)->only(['index', 'store', 'destroy']);
     Route::get('contracts/{contract}/review', [AdminContractController::class, 'review'])->name('contracts.review');
     Route::post('contracts/{contract}/send', [AdminContractController::class, 'send'])->name('contracts.send');
+    Route::put('contracts/{contract}/notion-page', [AdminNotionPageController::class, 'contract'])->name('contracts.notion-page');
     Route::resource('contracts', AdminContractController::class)->only(['index', 'store', 'destroy']);
     Route::resource('users', AdminUserController::class)->only(['index', 'store', 'update', 'destroy']);
 });

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ContractStatus;
+use App\Models\Concerns\HasNotionPage;
 use Database\Factories\ContractFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -17,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Contract extends Model
 {
     /** @use HasFactory<ContractFactory> */
-    use HasFactory, HasUuids;
+    use HasFactory, HasNotionPage, HasUuids;
 
     /** @var list<string> */
     protected $fillable = [
@@ -79,5 +80,15 @@ class Contract extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function notionLinkTitle(): string
+    {
+        return $this->title;
+    }
+
+    public function notionLinkDescription(): string
+    {
+        return "Link the contract “{$this->title}” to its page in the Notion rentals database.";
     }
 }

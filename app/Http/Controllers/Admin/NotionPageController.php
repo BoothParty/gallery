@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Concerns\ResolvesNotionPages;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\UpdateNotionPageRequest;
+use App\Models\Contract;
 use App\Models\Party;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
@@ -23,8 +24,13 @@ class NotionPageController extends Controller
         return $this->link($request, $party);
     }
 
+    public function contract(UpdateNotionPageRequest $request, Contract $contract): RedirectResponse
+    {
+        return $this->link($request, $contract);
+    }
+
     /**
-     * @param  Party  $notionable
+     * @param  Party|Contract  $notionable
      */
     private function link(UpdateNotionPageRequest $request, Model $notionable): RedirectResponse
     {

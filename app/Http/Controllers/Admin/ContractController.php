@@ -20,7 +20,13 @@ class ContractController extends Controller
     {
         return Inertia::render('admin/contracts/index', [
             ...$adminDashboardDataService->sidebarData(),
-            'rows' => ContractResource::collection(Contract::query()->latest()->latest('id')->get())->resolve(),
+            // The Notion link stays out of ContractResource, which the public API shares.
+            'rows' => Contract::query()->with('notionLink')->latest()->latest('id')->get()
+                ->map(fn (Contract $contract): array => [
+                    ...ContractResource::make($contract)->resolve(),
+                    'notion_link' => $contract->notionLinkData(),
+                ]),
+            'notion_enabled' => filled(config('services.notion.token')),
         ]);
     }
 

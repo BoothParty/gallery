@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { router } from "@inertiajs/react"
 
 import { AdminLayout, type SidebarData } from "@/components/admin-layout"
@@ -6,6 +6,8 @@ import { ContractDropZone } from "@/components/contracts/contract-drop-zone"
 import { ContractReviewDialog } from "@/components/contracts/contract-review-dialog"
 import { CopyButton } from "@/components/copy-button"
 import { DataTable, dataColumn, type RowAction } from "@/components/data-table"
+import { NotionLinkDialog, type NotionLinkData } from "@/components/notion-link-dialog"
+import { notionPageColumn, notionRowActions } from "@/components/notion-page-column"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { xsrfHeaders } from "@/lib/upload-queue"
@@ -23,9 +25,10 @@ type ContractRow = {
     signed_at: string | null
     /** The client's signing page, once the contract is sent. */
     signing_page_url: string | null
+    notion_link: NotionLinkData
 }
 
-type PageProps = SidebarData & { rows: ContractRow[] }
+type PageProps = SidebarData & { rows: ContractRow[], notion_enabled: boolean }
 
 const STATUSES = {
     draft: { label: "Draft", variant: "faded" },
@@ -34,7 +37,7 @@ const STATUSES = {
     rejected: { label: "Rejected", variant: "warning" },
 } as const
 
-const columns = [
+const buildColumns = (notionEnabled: boolean, onLinkNotion: (contract: ContractRow) => void) => [
     dataColumn<ContractRow>("title", "Contract", {
         cell: (contract) => (
             <div className="flex min-w-0 flex-col gap-0.5">
@@ -52,18 +55,22 @@ const columns = [
     dataColumn<ContractRow>("signing_page_url", "Client link", {
         cell: (contract) => contract.signing_page_url && <CopyButton value={contract.signing_page_url} label="Copy link" size="sm" />,
     }),
+    ...(notionEnabled ? [notionPageColumn<ContractRow>(onLinkNotion)] : []),
     dataColumn<ContractRow>("created_at", "Added", { type: "datetime" }),
     dataColumn<ContractRow>("sent_at", "Sent", { type: "datetime" }),
     dataColumn<ContractRow>("signed_at", "Signed", { type: "datetime" }),
 ]
 
-export default function ContractsIndex({ rows, ...sidebar }: PageProps) {
+export default function ContractsIndex({ rows, notion_enabled: notionEnabled, ...sidebar }: PageProps) {
     const [uploading, setUploading] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
     const [reviewId, setReviewId] = useState<number | null>(null)
+    const [notionContract, setNotionContract] = useState<ContractRow | null>(null)
+    const columns = useMemo(() => buildColumns(notionEnabled, setNotionContract), [notionEnabled])
 
     const rowActions: RowAction<ContractRow>[] = [
         { label: "Resume", hidden: (row) => row.status !== "draft", onClick: (row) => setReviewId(row.id) },
+        ...(notionEnabled ? notionRowActions<ContractRow>(setNotionContract) : []),
         {
             label: "Delete",
             variant: "destructive",
@@ -119,6 +126,14 @@ export default function ContractsIndex({ rows, ...sidebar }: PageProps) {
             <DataTable data={rows} columns={columns} emptyMessage="No contracts yet." rowActions={rowActions} />
 
             <ContractReviewDialog contractId={reviewId} onClose={() => setReviewId(null)} />
+
+            <NotionLinkDialog
+                target={notionContract && {
+                    link: notionContract.notion_link,
+                    updateUrl: route("admin.contracts.notion-page", notionContract.id),
+                }}
+                onClose={() => setNotionContract(null)}
+            />
         </AdminLayout>
     )
 }

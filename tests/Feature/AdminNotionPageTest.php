@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Contract;
 use App\Models\Party;
 use App\Models\User;
 use App\Services\Notion\NotionPage;
@@ -38,6 +39,7 @@ it('hides the notion routes without a token', function () {
 
     $this->getJson(route('admin.notion.pages'))->assertNotFound();
     $this->put(route('admin.parties.notion-page', $transfer), ['page_id' => null])->assertNotFound();
+    $this->put(route('admin.contracts.notion-page', Contract::factory()->create()), ['page_id' => null])->assertNotFound();
 });
 
 it('links a transfer to the page found in notion', function () {
@@ -153,4 +155,48 @@ it('creates the transfer unlinked without a notion token', function () {
         ->assertCreated();
 
     expect(Party::sole()->notionLink)->toBeNull();
+});
+
+it('links a contract to the page found in notion, signed or not', function () {
+    $this->mock(NotionPages::class, fn ($mock) => $mock->shouldReceive('find')->with('p1')->andReturn(pinelPage()));
+    $contract = Contract::factory()->signed()->create();
+
+    $this->from(route('admin.contracts.index'))
+        ->put(route('admin.contracts.notion-page', $contract), ['page_id' => 'p1'])
+        ->assertRedirect(route('admin.contracts.index'));
+
+    expect($contract->fresh()->notionLink->page_id)->toBe('p1');
+});
+
+it('unlinks a contract', function () {
+    $contract = Contract::factory()->create();
+    $contract->linkNotionPage(pinelPage());
+
+    $this->put(route('admin.contracts.notion-page', $contract), ['page_id' => null])->assertRedirect();
+
+    expect($contract->fresh()->notionLink)->toBeNull();
+});
+
+it('exposes the notion link of each contract row, but not through the api', function () {
+    $contract = Contract::factory()->create(['title' => 'Contrat Pinel']);
+    $contract->linkNotionPage(pinelPage());
+
+    $this->get(route('admin.contracts.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('rows.0.notion_link.title', 'Contrat Pinel')
+            ->where('rows.0.notion_link.description', 'Link the contract “Contrat Pinel” to its page in the Notion rentals database.')
+            ->where('rows.0.notion_link.page.title', 'Mariage Pinel')
+            ->where('notion_enabled', true)
+        );
+
+    $this->getJson(route('api.contracts.show', $contract))->assertJsonMissingPath('data.notion_link');
+});
+
+it('drops the notion link of a deleted contract', function () {
+    $contract = Contract::factory()->create();
+    $contract->linkNotionPage(pinelPage());
+
+    $contract->delete();
+
+    $this->assertDatabaseMissing('notion_links', ['notionable_id' => $contract->id, 'notionable_type' => $contract->getMorphClass()]);
 });
