@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Admin\ContractController as AdminContractController;
 use App\Http\Controllers\Admin\GalleryController as AdminGalleryController;
+use App\Http\Controllers\Admin\NotionPageController as AdminNotionPageController;
+use App\Http\Controllers\Admin\NotionPageSearchController as AdminNotionPageSearchController;
 use App\Http\Controllers\Admin\PartyController as AdminPartyController;
 use App\Http\Controllers\Admin\TransferController as AdminTransferController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
@@ -91,6 +93,8 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::post('parties/{party}/host-token', [AdminPartyController::class, 'regenerateHostToken'])
         ->name('parties.host-token');
     Route::resource('parties', AdminPartyController::class)->except(['show', 'create', 'edit']);
+    Route::get('notion/pages', AdminNotionPageSearchController::class)->name('notion.pages');
+    Route::put('parties/{party}/notion-page', [AdminNotionPageController::class, 'party'])->name('parties.notion-page');
     Route::resource('transfers', AdminTransferController::class)->only(['index', 'store', 'destroy']);
     Route::get('contracts/{contract}/review', [AdminContractController::class, 'review'])->name('contracts.review');
     Route::post('contracts/{contract}/send', [AdminContractController::class, 'send'])->name('contracts.send');

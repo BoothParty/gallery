@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\PartyActivityType;
 use App\Enums\PartyKind;
+use App\Models\Concerns\HasNotionPage;
 use App\Services\SignedStorageUrl;
 use Database\Factories\PartyFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,7 +19,7 @@ use Illuminate\Support\Str;
 class Party extends Model
 {
     /** @use HasFactory<PartyFactory> */
-    use HasFactory;
+    use HasFactory, HasNotionPage;
 
     /** @var list<string> */
     protected $fillable = [
@@ -194,6 +195,18 @@ class Party extends Model
     public function isTransfer(): bool
     {
         return $this->kind === PartyKind::Transfer;
+    }
+
+    public function notionLinkTitle(): string
+    {
+        return $this->displayTitle();
+    }
+
+    public function notionLinkDescription(): string
+    {
+        $kind = $this->isTransfer() ? 'transfer' : 'party';
+
+        return "Link the {$kind} “{$this->displayTitle()}” to its page in the Notion rentals database.";
     }
 
     /**
