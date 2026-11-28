@@ -2,23 +2,19 @@ import * as React from "react"
 import {
     type ColumnDef,
     flexRender,
-    getCoreRowModel,
-    getFilteredRowModel,
-    getPaginationRowModel,
-    getSortedRowModel,
-    useReactTable,
-    getFacetedRowModel,
-    getFacetedUniqueValues,
+    useTable,
     type ColumnFiltersState,
+    type RowData,
+    type RowSelectionState,
     type SortingState,
-    type VisibilityState,
+    type ColumnVisibilityState,
 } from "@tanstack/react-table"
 
 import { selectColumn } from "@/components/data-table/columns"
 import { DataTablePagination } from "@/components/data-table/data-table-pagination"
 import { DataTableRowActions } from "@/components/data-table/data-table-row-actions"
 import { DataTableToolbar } from "@/components/data-table/data-table-toolbar"
-import type { RowAction } from "@/components/data-table/types"
+import { dataTableFeatures, type DataTableFeatures, type RowAction } from "@/components/data-table/types"
 import { cn } from "@/lib/utils"
 import {
     Table,
@@ -29,16 +25,16 @@ import {
     TableRow,
 } from "@/components/ui/table"
 
-interface DataTableProps<TRow> {
+interface DataTableProps<TRow extends RowData> {
     data: TRow[]
-    columns: ColumnDef<TRow>[]
+    columns: ColumnDef<DataTableFeatures, TRow>[]
     emptyMessage: string
     toolbarAction?: React.ReactNode
     onRowClick?: (row: TRow) => void
     rowActions?: RowAction<TRow>[]
 }
 
-export function DataTable<TRow>({
+export function DataTable<TRow extends RowData>({
     data,
     columns: dataColumns,
     emptyMessage,
@@ -46,12 +42,12 @@ export function DataTable<TRow>({
     onRowClick,
     rowActions = [],
 }: DataTableProps<TRow>) {
-    const [rowSelection, setRowSelection] = React.useState({})
-    const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({})
+    const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({})
+    const [columnVisibility, setColumnVisibility] = React.useState<ColumnVisibilityState>({})
     const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([])
     const [sorting, setSorting] = React.useState<SortingState>([])
     const [globalFilter, setGlobalFilter] = React.useState("")
-    const columns = React.useMemo<ColumnDef<TRow>[]>(() => {
+    const columns = React.useMemo<ColumnDef<DataTableFeatures, TRow>[]>(() => {
         const baseColumns = [selectColumn<TRow>(), ...dataColumns]
 
         if (rowActions.length === 0) {
@@ -74,7 +70,8 @@ export function DataTable<TRow>({
         ]
     }, [dataColumns, rowActions])
 
-    const table = useReactTable({
+    const table = useTable({
+        features: dataTableFeatures,
         data,
         columns,
         state: {
@@ -86,6 +83,7 @@ export function DataTable<TRow>({
         },
         initialState: {
             pagination: {
+                pageIndex: 0,
                 pageSize: 10,
             },
         },
@@ -96,12 +94,6 @@ export function DataTable<TRow>({
         onColumnVisibilityChange: setColumnVisibility,
         onGlobalFilterChange: setGlobalFilter,
         globalFilterFn: "includesString",
-        getCoreRowModel: getCoreRowModel(),
-        getFilteredRowModel: getFilteredRowModel(),
-        getFacetedRowModel: getFacetedRowModel(),
-        getFacetedUniqueValues: getFacetedUniqueValues(),
-        getPaginationRowModel: getPaginationRowModel(),
-        getSortedRowModel: getSortedRowModel(),
     })
 
     return (

@@ -1,7 +1,7 @@
-import { type Row } from "@tanstack/react-table"
+import { type Row, type RowData } from "@tanstack/react-table"
 import { MoreHorizontal } from "lucide-react"
 
-import type { RowAction } from "@/components/data-table/types"
+import type { DataTableFeatures, RowAction } from "@/components/data-table/types"
 import { Button } from "@/components/ui/button"
 import {
     DropdownMenu,
@@ -10,7 +10,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
-export function DataTableRowActions<TRow>({ row, actions: allActions }: { row: Row<TRow>, actions: RowAction<TRow>[] }) {
+export function DataTableRowActions<TRow extends RowData>({ row, actions: allActions }: { row: Row<DataTableFeatures, TRow>, actions: RowAction<TRow>[] }) {
     const actions = allActions.filter((action) => !action.hidden?.(row.original))
 
     if (actions.length === 0) {
