@@ -74,19 +74,17 @@ class PartyController extends Controller
         return to_route('admin.parties.index');
     }
 
-    public function bulkStore(BulkStorePartiesRequest $request): RedirectResponse
+    public function bulkStore(BulkStorePartiesRequest $request, PartySourceManager $partySourceManager): RedirectResponse
     {
         $parties = $request->validated('parties');
 
-        DB::transaction(function () use ($parties): void {
+        DB::transaction(function () use ($parties, $partySourceManager): void {
             foreach ($parties as $party) {
-                $sourceEventId = $party['source_event_id'] ?? null;
+                $createdParty = Party::query()->create(['name' => $party['name']]);
 
-                Party::query()->create([
-                    'name' => $party['name'],
-                    'source_key' => $sourceEventId === null ? null : Str::before($sourceEventId, ':'),
-                    'source_event_id' => $sourceEventId,
-                ]);
+                if (isset($party['source_event_id'])) {
+                    $partySourceManager->linkImportedParty($createdParty, $party['source_event_id']);
+                }
             }
         });
 

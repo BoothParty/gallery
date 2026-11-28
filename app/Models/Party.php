@@ -32,8 +32,6 @@ class Party extends Model
         'banner_zoom',
         'user_id',
         'expire_at',
-        'source_key',
-        'source_event_id',
     ];
 
     /**

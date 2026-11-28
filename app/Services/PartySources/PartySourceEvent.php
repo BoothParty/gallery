@@ -11,6 +11,7 @@ class PartySourceEvent
         public readonly string $name,
         public readonly ?CarbonImmutable $startsAt = null,
         public readonly ?string $galleryName = null,
+        public readonly ?string $url = null,
     ) {}
 
     /**
@@ -19,6 +20,7 @@ class PartySourceEvent
      *     name: string,
      *     starts_at: string|null,
      *     gallery_name: string|null,
+     *     url: string|null,
      *     source_key: string,
      *     source_label: string,
      * }
@@ -30,6 +32,7 @@ class PartySourceEvent
             'name' => $this->name,
             'starts_at' => $this->startsAt?->toIso8601String(),
             'gallery_name' => $this->galleryName,
+            'url' => $this->url,
             'source_key' => $source->key(),
             'source_label' => $source->label(),
         ];

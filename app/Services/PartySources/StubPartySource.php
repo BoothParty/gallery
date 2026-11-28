@@ -2,6 +2,7 @@
 
 namespace App\Services\PartySources;
 
+use App\Models\Party;
 use Carbon\CarbonImmutable;
 
 class StubPartySource implements PartySource
@@ -49,5 +50,23 @@ class StubPartySource implements PartySource
                 startsAt: $today->subDays(9)->setTime(19, 0),
             ),
         ];
+    }
+
+    /**
+     * The stub events are not stored anywhere, so a party keeps no trace of
+     * the one it was created from.
+     */
+    public function link(Party $party, string $eventId, string $name, ?string $url): void
+    {
+        //
+    }
+
+    /**
+     * @param  list<string>  $eventIds
+     * @return array<string, string>
+     */
+    public function importedParties(array $eventIds): array
+    {
+        return [];
     }
 }

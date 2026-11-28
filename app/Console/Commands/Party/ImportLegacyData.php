@@ -34,11 +34,6 @@ class ImportLegacyData extends Command
     protected $description = 'Import parties and pictures from the legacy BoothParty database';
 
     /**
-     * Value written to `parties.source_key` for everything this import creates.
-     */
-    public const SOURCE_KEY = 'legacy';
-
-    /**
      * Absolute path to the copied `public/` directory of the legacy project.
      */
     private string $filesRoot = '';
@@ -109,22 +104,19 @@ class ImportLegacyData extends Command
 
     /**
      * Create the target party for a legacy one, or return the party a previous
-     * run already created for it. The source couple is the whole idempotency
-     * key: no run state is persisted anywhere.
+     * run already created for it. The unique name is the whole idempotency
+     * key, which holds because the import runs against an empty database: no
+     * run state is persisted anywhere.
      */
     private function importParty(object $legacyParty): Party
     {
-        $party = Party::firstOrNew([
-            'source_key' => self::SOURCE_KEY,
-            'source_event_id' => (string) $legacyParty->id,
-        ]);
+        $party = Party::firstOrNew(['name' => $legacyParty->name]);
 
         if ($party->exists) {
             return $party;
         }
 
         $party->fill([
-            'name' => $legacyParty->name,
             'display_name' => $legacyParty->title,
             'description' => $legacyParty->description,
             'expire_at' => $legacyParty->hide_pictures_date,

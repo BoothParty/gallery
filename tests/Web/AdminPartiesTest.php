@@ -3,6 +3,9 @@
 use App\Models\Party;
 use App\Models\Picture;
 use App\Models\User;
+use App\Services\Notion\NotionPage;
+use App\Services\PartySources\NotionPartySource;
+use Illuminate\Support\Facades\Cache;
 
 beforeEach(function () {
     $this->actingAs(User::factory()->create());
@@ -140,9 +143,19 @@ it('reloads the upcoming events from the bulk create dialog', function () {
 });
 
 it('marks the events already turned into a party', function () {
+    config()->set('party.sources', ['notion' => NotionPartySource::class]);
+    Cache::put('party-sources.upcoming-events', [[
+        'id' => 'notion:page-1',
+        'name' => 'Mariage Domaine des Tilleuls',
+        'starts_at' => null,
+        'gallery_name' => null,
+        'url' => null,
+        'source_key' => 'notion',
+        'source_label' => 'Notion',
+    ]], now()->addMinutes(10));
     Party::factory()
-        ->fromSourceEvent('stub:stub-domaine-des-tilleuls')
-        ->create(['name' => 'mariage-domaine-des-tilleuls']);
+        ->create(['name' => 'mariage-domaine-des-tilleuls'])
+        ->linkNotionPage(new NotionPage('page-1', 'Mariage Domaine des Tilleuls', 'https://www.notion.so/page1'));
 
     $page = browserPage(fn () => visit(route('admin.parties.index')));
 

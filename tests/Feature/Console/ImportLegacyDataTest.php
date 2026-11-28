@@ -104,17 +104,16 @@ function legacyParty(array $attributes = []): int
 }
 
 it('maps every legacy party column onto the new schema', function () {
-    $legacyId = legacyParty();
+    legacyParty();
 
     $this->artisan('party:import-legacy', ['--files' => legacyFilesRoot()])
         ->assertSuccessful();
 
-    $party = Party::where('source_key', 'legacy')->sole();
+    $party = Party::where('name', 'retro-night')->sole();
 
     expect($party->name)->toBe('retro-night')
         ->and($party->display_name)->toBe('Retro Night')
         ->and($party->description)->toBe('Une soirée à paillettes')
-        ->and($party->source_event_id)->toBe((string) $legacyId)
         ->and($party->user_id)->toBeNull()
         ->and($party->host_token)->not->toBeNull()
         ->and($party->expire_at->toDateTimeString())->toBe('2024-07-01 00:00:00')
