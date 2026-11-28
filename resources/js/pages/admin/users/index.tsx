@@ -91,7 +91,7 @@ export default function UsersIndex({ rows, ...sidebar }: PageProps) {
             />
 
             <Dialog open={dialog !== null} onOpenChange={(open) => !open && setDialog(null)}>
-                <DialogContent className="max-w-xl">
+                <DialogContent>
                     <DialogHeader>
                         <DialogTitle>{editedUser ? "User details" : "Create user"}</DialogTitle>
                         <DialogDescription>
@@ -99,7 +99,7 @@ export default function UsersIndex({ rows, ...sidebar }: PageProps) {
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={submit} className="mt-4 space-y-4">
+                    <form onSubmit={submit} className="space-y-5">
                         <FormField id={`${idPrefix}-name`} label="Name" error={form.errors.name}>
                             <Input
                                 id={`${idPrefix}-name`}

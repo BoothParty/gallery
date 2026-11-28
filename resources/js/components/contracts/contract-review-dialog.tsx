@@ -189,7 +189,7 @@ export function ContractReviewDialog({ contractId, onClose }: ContractReviewDial
 
     return (
         <Dialog open={contractId !== null} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent data-contract-review className="max-h-[88vh] gap-5 overflow-y-auto sm:max-w-[560px]">
+            <DialogContent data-contract-review className="sm:max-w-[560px]">
                 <DialogHeader>
                     <DialogTitle>Send for signature</DialogTitle>
                     <DialogDescription>

@@ -22,7 +22,7 @@ export function NotionLinkDialog({ target, onClose }: { target: NotionLinkTarget
 
     return (
         <Dialog open={target !== null} onOpenChange={(isOpen) => !isOpen && onClose()}>
-            <DialogContent className="gap-5 sm:max-w-[540px]">
+            <DialogContent>
                 {shown && <NotionLinkForm target={shown} onClose={onClose} />}
             </DialogContent>
         </Dialog>

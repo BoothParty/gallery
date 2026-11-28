@@ -214,7 +214,7 @@ export default function TransfersIndex({ rows, notion_enabled: notionEnabled, ..
             />
 
             <Dialog open={isOpen} onOpenChange={setIsOpen}>
-                <DialogContent className="max-h-[88vh] gap-5 overflow-y-auto sm:max-w-[540px]">
+                <DialogContent>
                     <DialogHeader>
                         {createdUrl && (
                             <span className="mb-1 flex size-10 items-center justify-center rounded-full bg-success/14 text-success">

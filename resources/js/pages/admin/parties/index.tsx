@@ -229,7 +229,7 @@ export default function PartiesIndex({
             />
 
             <Dialog open={dialog !== null} onOpenChange={(open) => !open && setDialog(null)}>
-                <DialogContent className="max-h-[85vh] max-w-xl overflow-y-auto">
+                <DialogContent>
                     <DialogHeader>
                         <DialogTitle>{editedParty ? "Party details" : "Create party"}</DialogTitle>
                         <DialogDescription>
@@ -237,7 +237,7 @@ export default function PartiesIndex({
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={submit} className="mt-4 space-y-4">
+                    <form onSubmit={submit} className="space-y-5">
                         <FormField id={`${idPrefix}-name`} label="Name" error={form.errors.name}>
                             <Input
                                 id={`${idPrefix}-name`}
@@ -331,7 +331,7 @@ export default function PartiesIndex({
                                 value={form.data.user_id === null ? "none" : String(form.data.user_id)}
                                 onValueChange={(value) => form.setData("user_id", value === "none" ? null : Number(value))}
                             >
-                                <SelectTrigger id={`${idPrefix}-owner`} className="h-10 w-full">
+                                <SelectTrigger id={`${idPrefix}-owner`} className="w-full">
                                     <SelectValue placeholder="No owner" />
                                 </SelectTrigger>
                                 <SelectContent>
