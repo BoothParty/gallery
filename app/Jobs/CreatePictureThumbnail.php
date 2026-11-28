@@ -8,6 +8,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Intervention\Image\Drivers\Gd\Driver;
+use Intervention\Image\Encoders\JpegEncoder;
 use Intervention\Image\ImageManager;
 use Throwable;
 
@@ -52,10 +53,10 @@ class CreatePictureThumbnail implements ShouldQueue
         $fileName = pathinfo($this->picture->path, PATHINFO_FILENAME);
         $thumbnailPath = "pictures/{$this->picture->party_id}/{$fileName}_thumb.jpg";
 
-        $image = (new ImageManager(new Driver))->read($disk->get($this->picture->path));
+        $image = (new ImageManager(new Driver))->decode($disk->get($this->picture->path));
         $image->scaleDown(width: self::MAX_EDGE, height: self::MAX_EDGE);
 
-        $disk->put($thumbnailPath, $image->toJpeg(quality: 80));
+        $disk->put($thumbnailPath, $image->encode(new JpegEncoder(quality: 80)));
 
         $this->picture->update(['thumbnail_path' => $thumbnailPath]);
     }

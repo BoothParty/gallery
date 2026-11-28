@@ -29,7 +29,7 @@ it('creates a thumbnail for a given picture', function () {
 
     Storage::disk('s3')->assertExists($picture->thumbnail_path);
 
-    $image = (new ImageManager(new Driver))->read(
+    $image = (new ImageManager(new Driver))->decode(
         Storage::disk('s3')->get($picture->thumbnail_path)
     );
 
@@ -50,7 +50,7 @@ it('never scales a thumbnail beyond the configured max edge', function () {
 
     (new CreatePictureThumbnail($picture))->handle();
 
-    $image = (new ImageManager(new Driver))->read(
+    $image = (new ImageManager(new Driver))->decode(
         Storage::disk('s3')->get($picture->refresh()->thumbnail_path)
     );
 
@@ -70,7 +70,7 @@ it('does not upscale a picture smaller than the max edge', function () {
 
     (new CreatePictureThumbnail($picture))->handle();
 
-    $image = (new ImageManager(new Driver))->read(
+    $image = (new ImageManager(new Driver))->decode(
         Storage::disk('s3')->get($picture->refresh()->thumbnail_path)
     );
 

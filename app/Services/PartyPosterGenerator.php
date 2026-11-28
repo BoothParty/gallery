@@ -8,6 +8,7 @@ use Endroid\QrCode\ErrorCorrectionLevel;
 use Endroid\QrCode\RoundBlockSizeMode;
 use Endroid\QrCode\Writer\PngWriter;
 use Intervention\Image\Drivers\Gd\Driver;
+use Intervention\Image\Encoders\PngEncoder;
 use Intervention\Image\ImageManager;
 use Intervention\Image\Typography\FontFactory;
 use RuntimeException;
@@ -49,12 +50,11 @@ class PartyPosterGenerator
     {
         $manager = new ImageManager(new Driver);
 
-        $poster = $manager->read($this->templatePath());
-        $qrCode = $manager->read($this->qrCode($party->posterUrl()));
+        $poster = $manager->decode($this->templatePath());
+        $qrCode = $manager->decode($this->qrCode($party->posterUrl()));
 
-        $poster->place(
+        $poster->insert(
             $qrCode,
-            'top-left',
             self::QR_X + intdiv(self::QR_SIZE - $qrCode->width(), 2),
             self::QR_Y + intdiv(self::QR_SIZE - $qrCode->height(), 2),
         );
@@ -66,11 +66,10 @@ class PartyPosterGenerator
             $font->filename($this->fontPath());
             $font->size($fontSize);
             $font->color('#000000');
-            $font->align('center');
-            $font->valign('middle');
+            $font->align('center', 'center');
         });
 
-        return (string) $poster->toPng();
+        return (string) $poster->encode(new PngEncoder);
     }
 
     /**
