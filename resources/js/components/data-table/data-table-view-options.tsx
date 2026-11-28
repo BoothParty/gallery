@@ -1,6 +1,8 @@
-import { type Table } from "@tanstack/react-table"
+import { type RowData, type Table } from "@tanstack/react-table"
+
 import { Settings2 } from "lucide-react"
 
+import { type DataTableFeatures } from "@/components/data-table/types"
 import { Button } from "@/components/ui/button"
 import {
     DropdownMenu,
@@ -11,7 +13,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
-export function DataTableViewOptions<TData>({ table }: { table: Table<TData> }) {
+export function DataTableViewOptions<TData extends RowData>({ table }: { table: Table<DataTableFeatures, TData> }) {
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>

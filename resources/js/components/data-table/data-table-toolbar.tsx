@@ -1,15 +1,16 @@
 import * as React from "react"
-import { type Table } from "@tanstack/react-table"
+import { type ReactTable, type RowData } from "@tanstack/react-table"
 import { X } from "lucide-react"
 
 import { normalizeFacetValue } from "@/components/data-table/columns"
 import { DataTableFacetedFilter } from "@/components/data-table/data-table-faceted-filter"
 import { DataTableViewOptions } from "@/components/data-table/data-table-view-options"
+import { type DataTableFeatures } from "@/components/data-table/types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
-interface DataTableToolbarProps<TData> {
-    table: Table<TData>
+interface DataTableToolbarProps<TData extends RowData> {
+    table: ReactTable<DataTableFeatures, TData>
     toolbarAction?: React.ReactNode
 }
 
@@ -21,9 +22,9 @@ function facetLabel(value: unknown): string {
     return String(value)
 }
 
-export function DataTableToolbar<TData>({ table, toolbarAction }: DataTableToolbarProps<TData>) {
+export function DataTableToolbar<TData extends RowData>({ table, toolbarAction }: DataTableToolbarProps<TData>) {
     const [showAllFacets, setShowAllFacets] = React.useState(false)
-    const isFiltered = table.getState().columnFilters.length > 0 || Boolean(table.getState().globalFilter)
+    const isFiltered = table.state.columnFilters.length > 0 || Boolean(table.state.globalFilter)
     const maxVisibleFacets = 3
     const facetedColumns = table
         .getAllLeafColumns()
@@ -77,7 +78,7 @@ export function DataTableToolbar<TData>({ table, toolbarAction }: DataTableToolb
             <div className="flex min-w-0 flex-1 items-center gap-2">
                 <Input
                     placeholder="Search all columns..."
-                    value={(table.getState().globalFilter as string) ?? ""}
+                    value={(table.state.globalFilter as string) ?? ""}
                     onChange={(event) => table.setGlobalFilter(event.target.value)}
                     className="h-8 w-[180px] bg-background lg:w-[280px]"
                 />

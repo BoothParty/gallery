@@ -1,16 +1,17 @@
-import { type Table } from "@tanstack/react-table"
+import { type ReactTable, type RowData } from "@tanstack/react-table"
 
+import { type DataTableFeatures } from "@/components/data-table/types"
 import { Button } from "@/components/ui/button"
 
-interface DataTablePaginationProps<TData> {
-    table: Table<TData>
+interface DataTablePaginationProps<TData extends RowData> {
+    table: ReactTable<DataTableFeatures, TData>
 }
 
 /**
  * "1–10 of 42" and Previous / Next, or the selection count while rows are ticked.
  */
-export function DataTablePagination<TData>({ table }: DataTablePaginationProps<TData>) {
-    const { pageIndex, pageSize } = table.getState().pagination
+export function DataTablePagination<TData extends RowData>({ table }: DataTablePaginationProps<TData>) {
+    const { pageIndex, pageSize } = table.state.pagination
     const total = table.getFilteredRowModel().rows.length
     const selected = table.getFilteredSelectedRowModel().rows.length
     const first = Math.min(total, pageIndex * pageSize + 1)

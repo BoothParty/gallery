@@ -1,7 +1,8 @@
 import * as React from "react"
-import { type ColumnDef } from "@tanstack/react-table"
+import { type ColumnDef, type RowData } from "@tanstack/react-table"
 
 import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header"
+import { type DataTableFeatures } from "@/components/data-table/types"
 import { Checkbox } from "@/components/ui/checkbox"
 import { formatShortDate } from "@/lib/datetime"
 
@@ -45,7 +46,7 @@ export function normalizeFacetValue(value: unknown): string {
  * A sortable, filterable column bound to one key of the row. The cell shows the
  * formatted value unless the page renders its own.
  */
-export function dataColumn<TRow>(
+export function dataColumn<TRow extends RowData>(
     key: keyof TRow & string,
     label: string,
     options: {
@@ -54,7 +55,7 @@ export function dataColumn<TRow>(
         /** What the column sorts, searches and filters on, when not the raw key. */
         value?: (row: TRow) => unknown
     } = {},
-): ColumnDef<TRow> {
+): ColumnDef<DataTableFeatures, TRow> {
     const type = options.type ?? "text"
 
     return {
@@ -84,7 +85,7 @@ export function dataColumn<TRow>(
     }
 }
 
-export function selectColumn<TRow>(): ColumnDef<TRow> {
+export function selectColumn<TRow extends RowData>(): ColumnDef<DataTableFeatures, TRow> {
     return {
         id: "select",
         header: ({ table }) => (
