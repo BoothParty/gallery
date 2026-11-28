@@ -30,7 +30,7 @@ it('scales a banner down to the max width', function () {
 
     $this->storage->store($party, UploadedFile::fake()->image('cover.jpg', 4000, 2000));
 
-    $image = (new ImageManager(new Driver))->read(
+    $image = (new ImageManager(new Driver))->decode(
         Storage::disk('s3')->get($party->refresh()->banner_path)
     );
 
@@ -43,7 +43,7 @@ it('does not upscale a banner narrower than the max width', function () {
 
     $this->storage->store($party, UploadedFile::fake()->image('cover.jpg', 900, 450));
 
-    $image = (new ImageManager(new Driver))->read(
+    $image = (new ImageManager(new Driver))->decode(
         Storage::disk('s3')->get($party->refresh()->banner_path)
     );
 

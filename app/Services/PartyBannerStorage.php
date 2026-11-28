@@ -7,6 +7,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Intervention\Image\Drivers\Gd\Driver;
+use Intervention\Image\Encoders\JpegEncoder;
 use Intervention\Image\ImageManager;
 
 class PartyBannerStorage
@@ -28,12 +29,12 @@ class PartyBannerStorage
      */
     public function store(Party $party, UploadedFile $file): void
     {
-        $image = (new ImageManager(new Driver))->read($file->getPathname());
+        $image = (new ImageManager(new Driver))->decode($file->getPathname());
         $image->scaleDown(width: self::MAX_WIDTH);
 
         $path = "banners/{$party->id}/".Str::uuid().'.jpg';
 
-        Storage::disk('s3')->put($path, $image->toJpeg(quality: 82));
+        Storage::disk('s3')->put($path, $image->encode(new JpegEncoder(quality: 82)));
 
         $previousPath = $party->banner_path;
 
