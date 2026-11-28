@@ -3,6 +3,8 @@
 use App\Enums\ContractStatus;
 use App\Models\Contract;
 use App\Models\User;
+use App\Services\Notion\NotionPage;
+use App\Services\Notion\NotionPages;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -225,4 +227,51 @@ it('answers with a readable error when Documenso is not reachable', function () 
     ])
         ->assertStatus(502)
         ->assertJson(['message' => 'Documenso is not answering. Try again in a moment.']);
+});
+
+describe('notion page', function () {
+    beforeEach(function () {
+        config()->set('services.notion.token', 'secret_test');
+        Sanctum::actingAs(User::factory()->create());
+    });
+
+    it('creates the contract linked to its notion page', function () {
+        fakeDocumensoForApi();
+        $this->mock(NotionPages::class, fn ($mock) => $mock->shouldReceive('find')->with('p1')
+            ->andReturn(new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1')));
+
+        $this->postJson(route('api.contracts.store'), [
+            'pdf' => UploadedFile::fake()->create('contrat-pinel.pdf', 120, 'application/pdf'),
+            'notion_page_id' => 'p1',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.notion_page', ['id' => 'p1', 'title' => 'Mariage Pinel', 'url' => 'https://notion.so/p1']);
+
+        expect(Contract::sole()->notionLink->page_id)->toBe('p1');
+    });
+
+    it('creates nothing when the notion page cannot be found', function () {
+        Http::fake();
+        $this->mock(NotionPages::class, fn ($mock) => $mock->shouldReceive('find')->andThrow(new RuntimeException('gone')));
+
+        $this->postJson(route('api.contracts.store'), [
+            'pdf' => UploadedFile::fake()->create('contrat-pinel.pdf', 120, 'application/pdf'),
+            'notion_page_id' => 'p1',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['notion_page_id' => 'This Notion page could not be found.']);
+
+        expect(Contract::count())->toBe(0);
+        Http::assertNothingSent();
+    });
+
+    it('shows the notion page of a contract, or null', function () {
+        $linked = Contract::factory()->create(['created_at' => now()->subDay()]);
+        $linked->linkNotionPage(new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1'));
+        Contract::factory()->create();
+
+        $this->getJson(route('api.contracts.index'))
+            ->assertJsonPath('data.0.notion_page', null)
+            ->assertJsonPath('data.1.notion_page.title', 'Mariage Pinel');
+    });
 });

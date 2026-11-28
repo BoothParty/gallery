@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Exceptions\DocumensoException;
+use App\Http\Controllers\Concerns\ResolvesNotionPages;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SendContractRequest;
 use App\Http\Requests\StoreContractRequest;
@@ -16,9 +17,11 @@ use Illuminate\Validation\ValidationException;
 
 class ContractController extends Controller
 {
+    use ResolvesNotionPages;
+
     public function index(): AnonymousResourceCollection
     {
-        return ContractResource::collection(Contract::query()->latest()->latest('id')->get());
+        return ContractResource::collection(Contract::query()->with('notionLink')->latest()->latest('id')->get());
     }
 
     /**
@@ -26,10 +29,19 @@ class ContractController extends Controller
      * same review the admin sees. Given the client too, the contract goes
      * straight out; should the PDF not allow it, or Documenso fail midway,
      * the draft stays and comes back in `data`, to be sent through `send`.
+     *
+     * The Notion page is read before Documenso is called, so a page that
+     * cannot be found leaves nothing behind.
      */
     public function store(StoreContractRequest $request, ContractSignature $contractSignature): JsonResponse
     {
+        $notionPage = $this->resolveNotionPage($request->validated('notion_page_id'), 'notion_page_id');
+
         $contract = $contractSignature->draft($request->file('pdf'), $request->user());
+
+        if ($notionPage !== null) {
+            $contract->linkNotionPage($notionPage);
+        }
 
         if ($request->filled('signer_email')) {
             try {
