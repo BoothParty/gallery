@@ -82,6 +82,37 @@ it('links a regular party as well', function () {
     expect($party->fresh()->notionLink->page_id)->toBe('p1');
 });
 
+it('exposes the notion link of each party row', function () {
+    $party = Party::factory()->create(['display_name' => 'Mariage Lemoine']);
+    $party->linkNotionPage(pinelPage());
+
+    $this->get(route('admin.parties.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('rows.0.notion_link.title', 'Mariage Lemoine')
+            ->where('rows.0.notion_link.description', 'Link the party “Mariage Lemoine” to its page in the Notion rentals database.')
+            ->where('rows.0.notion_link.page.title', 'Mariage Pinel')
+            ->where('notion_enabled', true)
+        );
+});
+
+it('creates a party linked to the chosen notion page', function () {
+    $this->mock(NotionPages::class, fn ($mock) => $mock->shouldReceive('find')->with('p1')->andReturn(pinelPage()));
+
+    $this->post(route('admin.parties.store'), ['name' => 'mariage-pinel', 'notion_page_id' => 'p1'])
+        ->assertRedirect(route('admin.parties.index'));
+
+    expect(Party::sole()->notionLink->page_id)->toBe('p1');
+});
+
+it('creates no party when the chosen notion page cannot be found', function () {
+    $this->mock(NotionPages::class, fn ($mock) => $mock->shouldReceive('find')->andThrow(new RuntimeException('gone')));
+
+    $this->post(route('admin.parties.store'), ['name' => 'mariage-pinel', 'notion_page_id' => 'p1'])
+        ->assertSessionHasErrors(['notion_page_id' => 'This Notion page could not be found.']);
+
+    expect(Party::count())->toBe(0);
+});
+
 it('exposes the notion link of each transfer row', function () {
     $transfer = Party::factory()->transfer()->create(['display_name' => 'Pinel']);
     $transfer->linkNotionPage(pinelPage());

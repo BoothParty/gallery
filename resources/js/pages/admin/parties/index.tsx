@@ -6,6 +6,9 @@ import { AdminLayout, type SidebarData } from "@/components/admin-layout"
 import { CopyButton } from "@/components/copy-button"
 import { DataTable, dataColumn, type RowAction } from "@/components/data-table"
 import { ExpiryBadge, StateBadge } from "@/components/expiry-badges"
+import { NotionLinkDialog, type NotionLinkData } from "@/components/notion-link-dialog"
+import { notionPageColumn, notionRowActions } from "@/components/notion-page-column"
+import { NotionPagePicker, type NotionPage } from "@/components/notion-page-picker"
 import { PartySummary } from "@/components/party-summary"
 import { FormField } from "@/components/form-field"
 import {
@@ -47,6 +50,7 @@ type PartyRow = {
     created_at: string | null
     banner_url: string | null
     host_edit_url: string
+    notion_link: NotionLinkData
     /** Derived from expire_at on the page, so the table can filter on it. */
     state: "Online" | "Expired"
 }
@@ -56,9 +60,10 @@ type PageProps = SidebarData & {
     users: { id: number, name: string }[]
     partyDomain: string
     upcomingSourceEvents?: PartySourceEvent[]
+    notion_enabled: boolean
 }
 
-const columns = [
+const buildColumns = (notionEnabled: boolean, onLinkNotion: (party: PartyRow) => void) => [
     dataColumn<PartyRow>("name", "Name", {
         value: (party) => [party.display_name, party.name].filter(Boolean).join(" "),
         cell: (party) => (
@@ -77,6 +82,7 @@ const columns = [
     dataColumn<PartyRow>("state", "State", { cell: (party) => <StateBadge state={party.state} /> }),
     dataColumn<PartyRow>("expire_at", "Expires", { cell: (party) => <ExpiryBadge expireAt={party.expire_at} /> }),
     dataColumn<PartyRow>("created_at", "Created", { type: "datetime" }),
+    ...(notionEnabled ? [notionPageColumn(onLinkNotion)] : []),
 ]
 
 /**
@@ -89,9 +95,12 @@ export default function PartiesIndex({
     users,
     partyDomain,
     upcomingSourceEvents,
+    notion_enabled: notionEnabled,
     ...sidebar
 }: PageProps) {
     const [dialog, setDialog] = useState<DialogState>(null)
+    const [notionParty, setNotionParty] = useState<PartyRow | null>(null)
+    const [newNotionPage, setNewNotionPage] = useState<NotionPage | null>(null)
     const [isBulkCreateModalOpen, setBulkCreateModalOpen] = useState(false)
     const [bannerPreview, setBannerPreview] = useState<string | null>(null)
     const form = useForm({
@@ -119,6 +128,7 @@ export default function PartiesIndex({
             remove_banner: false,
         })
         setBannerPreview(null)
+        setNewNotionPage(null)
         setDialog({ party })
     }
 
@@ -132,6 +142,7 @@ export default function PartiesIndex({
                 name,
                 user_id,
                 expire_at: fromDateTimeLocalValue(expire_at),
+                notion_page_id: newNotionPage?.id ?? null,
             }))
             form.post(route("admin.parties.store"), options)
 
@@ -168,8 +179,13 @@ export default function PartiesIndex({
                 window.location.href = route("admin.parties.poster", party.name)
             },
         },
+        ...(notionEnabled ? notionRowActions<PartyRow>(setNotionParty) : []),
         { label: "Delete", variant: "destructive", onClick: deleteParty },
     ]
+
+    const columns = useMemo(() => buildColumns(notionEnabled, setNotionParty), [notionEnabled])
+    // Sent through the transform, so not one of the form's own fields.
+    const notionPageError = (form.errors as Record<string, string>).notion_page_id
 
     const bannerUrl = bannerPreview ?? editedParty?.banner_url
     const tableRows = useMemo((): PartyRow[] => withOnlineState(rows), [rows])
@@ -204,6 +220,14 @@ export default function PartiesIndex({
                 upcomingSourceEvents={upcomingSourceEvents}
             />
 
+            <NotionLinkDialog
+                target={notionParty && {
+                    link: notionParty.notion_link,
+                    updateUrl: route("admin.parties.notion-page", notionParty.name),
+                }}
+                onClose={() => setNotionParty(null)}
+            />
+
             <Dialog open={dialog !== null} onOpenChange={(open) => !open && setDialog(null)}>
                 <DialogContent className="max-h-[85vh] max-w-xl overflow-y-auto">
                     <DialogHeader>
@@ -222,6 +246,16 @@ export default function PartiesIndex({
                                 required
                             />
                         </FormField>
+
+                        {!editedParty && notionEnabled && (
+                            <div className="space-y-2">
+                                <p className="text-sm font-medium">
+                                    Notion page <span className="font-normal text-muted-foreground">(optional)</span>
+                                </p>
+                                <NotionPagePicker value={newNotionPage} onChange={setNewNotionPage} />
+                                {notionPageError && <p className="text-sm text-destructive">{notionPageError}</p>}
+                            </div>
+                        )}
 
                         {editedParty && (
                             <>
