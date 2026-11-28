@@ -3,6 +3,9 @@
 use App\Models\Party;
 use App\Models\Picture;
 use App\Models\User;
+use App\Services\Notion\NotionPage;
+use App\Services\Notion\NotionPages;
+use Carbon\CarbonImmutable;
 
 beforeEach(function () {
     $this->actingAs(User::factory()->create());
@@ -256,6 +259,84 @@ it('creates a single transfer when create is clicked twice', function () {
     $page->assertSee('Transfer created');
 
     expect(Party::query()->where('kind', 'transfer')->count())->toBe(1);
+});
+
+it('links, changes and unlinks the notion page of a transfer', function () {
+    config()->set('services.notion.token', 'secret_test');
+    $pinel = new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1', CarbonImmutable::parse('2026-10-10'), 'Livrée');
+    $lemoine = new NotionPage('p2', 'Mariage Lemoine', 'https://notion.so/p2');
+    $this->mock(NotionPages::class, function ($mock) use ($pinel, $lemoine) {
+        $mock->shouldReceive('search')->andReturn([$pinel, $lemoine]);
+        $mock->shouldReceive('find')->with('p1')->andReturn($pinel);
+        $mock->shouldReceive('find')->with('p2')->andReturn($lemoine);
+    });
+    $transfer = Party::factory()->transfer()->create(['display_name' => 'Pinel']);
+
+    $page = browserPage(fn () => visit(route('admin.transfers.index')));
+
+    $page->click('table tbody tr:first-child >> text=Link a Notion page')
+        ->type('input[placeholder^="Client"]', 'Pinel')
+        ->assertSee('2 pages found in Notion')
+        ->click('Mariage Pinel')
+        ->assertPresent('a[aria-label="Open in Notion"][target=_blank]')
+        ->click('Save')
+        ->assertPresent('table tbody tr:first-child a[href="https://notion.so/p1"]');
+
+    expect($transfer->fresh()->notionLink->page_id)->toBe('p1');
+
+    $page->click('table tbody tr:first-child >> text=Open menu')
+        ->click('Change Notion page')
+        ->click('[aria-label="Remove page"]')
+        ->click('Link a Notion page…')
+        ->type('input[placeholder^="Client"]', 'Lemoine')
+        ->assertSee('2 pages found in Notion')
+        ->click('Mariage Lemoine')
+        ->click('Save')
+        ->assertSeeIn('table tbody tr:first-child', 'Mariage Lemoine');
+
+    expect($transfer->fresh()->notionLink->page_id)->toBe('p2');
+
+    $page->click('table tbody tr:first-child >> text=Open menu')
+        ->click('Change Notion page')
+        ->click('[aria-label="Remove page"]')
+        ->click('Save without page')
+        ->assertMissing('[role=dialog]')
+        ->assertSeeIn('table tbody tr:first-child', 'Link a Notion page')
+        ->assertNoJavaScriptErrors();
+
+    expect($transfer->fresh()->notionLink)->toBeNull();
+});
+
+it('shows the error in the modal when the notion page cannot be found', function () {
+    config()->set('services.notion.token', 'secret_test');
+    $pinel = new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1');
+    $this->mock(NotionPages::class, function ($mock) use ($pinel) {
+        $mock->shouldReceive('search')->andReturn([$pinel]);
+        $mock->shouldReceive('find')->with('p1')->andThrow(new RuntimeException('gone'));
+    });
+    $transfer = Party::factory()->transfer()->create(['display_name' => 'Pinel']);
+
+    $page = browserPage(fn () => visit(route('admin.transfers.index')));
+
+    $page->click('table tbody tr:first-child >> text=Link a Notion page')
+        ->type('input[placeholder^="Client"]', 'Pinel')
+        ->click('Mariage Pinel')
+        ->click('Save')
+        ->assertSeeIn('[role=dialog]', 'This Notion page could not be found.')
+        ->assertNoJavaScriptErrors();
+
+    expect($transfer->fresh()->notionLink)->toBeNull();
+});
+
+it('hides the notion link without a token', function () {
+    config()->set('services.notion.token', null);
+    Party::factory()->transfer()->create(['display_name' => 'Pinel']);
+
+    $page = browserPage(fn () => visit(route('admin.transfers.index')));
+
+    $page->assertSee('Pinel')
+        ->assertDontSee('Link a Notion page')
+        ->assertNoJavaScriptErrors();
 });
 
 /**

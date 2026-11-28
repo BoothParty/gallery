@@ -81,3 +81,45 @@ it('links a regular party as well', function () {
 
     expect($party->fresh()->notionLink->page_id)->toBe('p1');
 });
+
+it('exposes the notion link of each transfer row', function () {
+    $transfer = Party::factory()->transfer()->create(['display_name' => 'Pinel']);
+    $transfer->linkNotionPage(pinelPage());
+
+    $this->get(route('admin.transfers.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('rows.0.notion_link.title', 'Pinel')
+            ->where('rows.0.notion_link.description', 'Link the transfer “Pinel” to its page in the Notion rentals database.')
+            ->where('rows.0.notion_link.page.title', 'Mariage Pinel')
+            ->where('notion_enabled', true)
+        );
+});
+
+it('creates a transfer linked to the chosen notion page', function () {
+    $this->mock(NotionPages::class, fn ($mock) => $mock->shouldReceive('find')->with('p1')->andReturn(pinelPage()));
+
+    $this->postJson(route('admin.transfers.store'), ['display_name' => 'Pinel', 'notion_page_id' => 'p1'])
+        ->assertCreated();
+
+    expect(Party::sole()->notionLink->only('page_id', 'title'))->toBe(['page_id' => 'p1', 'title' => 'Mariage Pinel']);
+});
+
+it('creates nothing when the chosen notion page cannot be found', function () {
+    $this->mock(NotionPages::class, fn ($mock) => $mock->shouldReceive('find')->andThrow(new RuntimeException('gone')));
+
+    $this->postJson(route('admin.transfers.store'), ['display_name' => 'Pinel', 'notion_page_id' => 'p1'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['notion_page_id' => 'This Notion page could not be found.']);
+
+    expect(Party::count())->toBe(0);
+});
+
+it('creates the transfer unlinked without a notion token', function () {
+    config()->set('services.notion.token', null);
+    $this->mock(NotionPages::class, fn ($mock) => $mock->shouldNotReceive('find'));
+
+    $this->postJson(route('admin.transfers.store'), ['display_name' => 'Pinel', 'notion_page_id' => 'p1'])
+        ->assertCreated();
+
+    expect(Party::sole()->notionLink)->toBeNull();
+});
