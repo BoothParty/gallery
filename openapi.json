@@ -18,6 +18,7 @@
         "/contracts/{contract}/send": {
             "post": {
                 "operationId": "contracts.send",
+                "summary": "Sends a draft to its client. A Notion page given along is read first and\nlinked once the contract is out; without one, the current link stays",
                 "tags": [
                     "Contract"
                 ],
@@ -1176,6 +1177,14 @@
                         "type": "string",
                         "format": "email",
                         "maxLength": 255
+                    },
+                    "notion_page_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "The rental's row in the Notion \u00ab Locations \u00bb database, its id dashed or not.",
+                        "maxLength": 64
                     }
                 },
                 "required": [
@@ -1214,7 +1223,7 @@
                             "string",
                             "null"
                         ],
-                        "description": "The rental's row in the Notion « Locations » database, its id dashed or not.",
+                        "description": "The rental's row in the Notion \u00ab Locations \u00bb database, its id dashed or not.",
                         "maxLength": 64
                     }
                 },

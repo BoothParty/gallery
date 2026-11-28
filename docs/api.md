@@ -61,7 +61,7 @@ l'identifiant « BoothParty Gallery API » (URL de l'app + jeton).
 
 ## Lier à une fiche Notion
 
-Les contrats acceptent, à la création, `notion_page_id` : l'id de la ligne
+Les contrats acceptent `notion_page_id`, à la création comme à l'envoi : l'id de la ligne
 dans la base Notion « Locations », avec ou sans tirets (le déclencheur Notion
 de n8n le donne dans `id`). Les soirées, elles, ne se lient que depuis l'admin.
 
@@ -72,8 +72,9 @@ de n8n le donne dans `id`). Les soirées, elles, ne se lient que depuis l'admin.
 - Le lien garde une copie du titre et de l'URL de la fiche, renvoyée dans
   `notion_page` (`{ id, title, url }`, ou `null`).
 - Sans `NOTION_API_TOKEN` côté app, le champ est ignoré.
-- Le lien se change ensuite dans l'admin (colonne « Notion page », menu ⋯), pas
-  par l'API.
+- À l'envoi (`POST /api/contracts/{id}/send`), la fiche donnée remplace celle
+  du contrat, liée une fois le contrat parti ; sans `notion_page_id`, le lien
+  existant reste. Pour retirer un lien : l'admin (colonne « Notion page »).
 
 ## Parcours d'un contrat
 
@@ -95,7 +96,7 @@ de n8n le donne dans `id`). Les soirées, elles, ne se lient que depuis l'admin.
    d'en créer un second.
 
 2. **Envoi** : `POST /api/contracts/{id}/send` avec `signer_name` et
-   `signer_email`. Le contrat passe `sent` et gagne `signing_page_url`, la page
+   `signer_email` (et `notion_page_id` si le brouillon n'a pas encore sa fiche). Le contrat passe `sent` et gagne `signing_page_url`, la page
    où le client signe (aucun e-mail n'est envoyé par Documenso : c'est à n8n de
    transmettre ce lien).
 

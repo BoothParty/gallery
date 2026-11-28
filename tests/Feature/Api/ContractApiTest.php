@@ -265,6 +265,33 @@ describe('notion page', function () {
         Http::assertNothingSent();
     });
 
+    it('links the notion page given when sending', function () {
+        fakeDocumensoForApi();
+        $this->mock(NotionPages::class, fn ($mock) => $mock->shouldReceive('find')->with('p1')
+            ->andReturn(new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1')));
+        $contract = Contract::factory()->create(['documenso_envelope_id' => 'envelope_abc']);
+
+        $this->postJson(route('api.contracts.send', $contract), [
+            'signer_name' => 'Camille Martin',
+            'signer_email' => 'camille@example.com',
+            'notion_page_id' => 'p1',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'sent')
+            ->assertJsonPath('data.notion_page.id', 'p1');
+    });
+
+    it('keeps the notion page when sending without one', function () {
+        fakeDocumensoForApi();
+        $contract = Contract::factory()->create(['documenso_envelope_id' => 'envelope_abc']);
+        $contract->linkNotionPage(new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1'));
+
+        $this->postJson(route('api.contracts.send', $contract), [
+            'signer_name' => 'Camille Martin',
+            'signer_email' => 'camille@example.com',
+        ])->assertOk()->assertJsonPath('data.notion_page.id', 'p1');
+    });
+
     it('shows the notion page of a contract, or null', function () {
         $linked = Contract::factory()->create(['created_at' => now()->subDay()]);
         $linked->linkNotionPage(new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1'));
