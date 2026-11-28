@@ -12,12 +12,6 @@ beforeEach(function () {
 });
 
 /*
- * The expiry input is a datetime-local field, so its value is the browser's
- * local time while the database stores an absolute instant. These tests assert
- * round-trips rather than literal instants, so they hold in any timezone.
- */
-
-/*
  * The row is asserted before it is clicked because navigate() hands the page
  * back while the navigation is still in flight, and a click sent during it is
  * interrupted.
@@ -69,29 +63,52 @@ it('sums up each party under its name, with a link to its pictures', function ()
 
 // ── Create dialog ─────────────────────────────────────────────────────────────
 
-it('offers an expiry date field in the create dialog', function () {
+it('offers the expiry durations in the create dialog', function () {
     $page = browserPage(fn () => visit(route('admin.parties.index')));
 
     $page->click('Create party')
-        ->assertVisible('#create-party-expire-at')
-        ->assertAttribute('#create-party-expire-at', 'type', 'datetime-local')
-        ->assertValue('#create-party-expire-at', '')
+        ->assertSee('Available for')
+        ->assertAttribute('button[aria-pressed="true"]', 'aria-pressed', 'true')
+        ->assertSeeIn('button[aria-pressed="true"]', 'No expiry')
+        ->assertSee('The link stays available with no time limit.')
+        ->assertSee('Custom date')
         ->assertNoJavaScriptErrors();
 });
 
-it('round-trips an expiry date entered in the create dialog', function () {
+it('creates a party expiring on a custom date picked in the calendar', function () {
+    $page = browserPage(fn () => visit(route('admin.parties.index')));
+
+    $page->click('Create party')
+        ->fill('#create-party-name', 'Custom Party')
+        ->click('Custom date')
+        ->click('button[aria-label="Go to the Next Month"]')
+        ->click('[data-slot=popover-content] td:not([data-outside]) button >> text="15"')
+        ->assertSee('The link will expire on')
+        ->click('Save party')
+        ->assertNoJavaScriptErrors();
+
+    $day = now()->addMonthNoOverflow()->day(15);
+    $expireAt = Party::query()->where('name', 'Custom Party')->sole()->expire_at;
+
+    // The end of the chosen day in the browser's timezone, which may spill over in UTC.
+    expect($expireAt->between($day->copy()->startOfDay(), $day->copy()->addDay()->endOfDay()))->toBeTrue();
+});
+
+it('creates a party expiring after the chosen duration', function () {
     $page = browserPage(fn () => visit(route('admin.parties.index')));
 
     $page->click('Create party')
         ->fill('#create-party-name', 'Browser Party')
-        ->fill('#create-party-expire-at', '2030-06-15T18:00')
+        ->click('30 days')
         ->click('Save party')
         ->assertNoJavaScriptErrors();
 
-    expect(Party::query()->where('name', 'Browser Party')->value('expire_at'))->not->toBeNull();
+    $expireAt = Party::query()->where('name', 'Browser Party')->sole()->expire_at;
+
+    expect($expireAt->between(now()->addDays(29), now()->addDays(31)))->toBeTrue();
 
     openFirstPartyDetails($page->navigate(route('admin.parties.index')))
-        ->assertValue('#edit-party-expire-at', '2030-06-15T18:00')
+        ->assertSee('The link will expire on')
         ->assertNoJavaScriptErrors();
 });
 
@@ -169,7 +186,7 @@ it('marks the events already turned into a party', function () {
 
 // ── Edit dialog ───────────────────────────────────────────────────────────────
 
-it('prefills the expiry date in the edit dialog', function () {
+it('preselects the current expiry in the edit dialog', function () {
     Party::factory()->create([
         'name' => 'Timed Party',
         'expire_at' => '2030-06-15 18:00:00',
@@ -178,11 +195,20 @@ it('prefills the expiry date in the edit dialog', function () {
     $page = browserPage(fn () => visit(route('admin.parties.index')));
 
     openFirstPartyDetails($page)
-        ->assertVisible('#edit-party-expire-at')
-        ->assertAttribute('#edit-party-expire-at', 'type', 'datetime-local')
+        ->assertSeeIn('button[aria-pressed="true"]', '2030')
+        ->assertSee('The link will expire on')
+        ->assertSee('90 days')
         ->assertNoJavaScriptErrors();
+});
 
-    expect($page->value('#edit-party-expire-at'))->toMatch('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/');
+it('says when the current expiry is already past', function () {
+    Party::factory()->expired()->create();
+
+    $page = browserPage(fn () => visit(route('admin.parties.index')));
+
+    openFirstPartyDetails($page)
+        ->assertSee('The link expired on')
+        ->assertNoJavaScriptErrors();
 });
 
 it('leaves the expiry date untouched when the dialog is saved unchanged', function () {
@@ -200,7 +226,7 @@ it('leaves the expiry date untouched when the dialog is saved unchanged', functi
     expect($party->refresh()->expire_at?->toDateTimeString())->toBe('2030-06-15 18:00:00');
 });
 
-it('clears the expiry date from the edit dialog', function () {
+it('removes the expiry from the edit dialog', function () {
     $party = Party::factory()->create([
         'name' => 'Clearable Party',
         'expire_at' => '2030-06-15 18:00:00',
@@ -209,28 +235,25 @@ it('clears the expiry date from the edit dialog', function () {
     $page = browserPage(fn () => visit(route('admin.parties.index')));
 
     openFirstPartyDetails($page)
-        ->clear('#edit-party-expire-at')
+        ->click('No expiry')
         ->click('Update party')
         ->assertNoJavaScriptErrors();
 
     expect($party->refresh()->expire_at)->toBeNull();
 });
 
-it('round-trips an expiry date entered in the edit dialog', function () {
+it('sets a duration from the edit dialog', function () {
     $party = Party::factory()->create(['expire_at' => null]);
 
     $page = browserPage(fn () => visit(route('admin.parties.index')));
 
     openFirstPartyDetails($page)
-        ->fill('#edit-party-expire-at', '2030-06-15T18:00')
+        ->assertSeeIn('button[aria-pressed="true"]', 'No expiry')
+        ->click('90 days')
         ->click('Update party')
         ->assertNoJavaScriptErrors();
 
-    expect($party->refresh()->expire_at)->not->toBeNull();
-
-    openFirstPartyDetails($page->navigate(route('admin.parties.index')))
-        ->assertValue('#edit-party-expire-at', '2030-06-15T18:00')
-        ->assertNoJavaScriptErrors();
+    expect($party->refresh()->expire_at->between(now()->addDays(89), now()->addDays(91)))->toBeTrue();
 });
 
 // ── Poster ────────────────────────────────────────────────────────────────────

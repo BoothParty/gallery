@@ -7,6 +7,7 @@ import { CopyButton } from "@/components/copy-button"
 import { DataTable, dataColumn, type RowAction } from "@/components/data-table"
 import { FormField } from "@/components/form-field"
 import { ExpiryBadge, StateBadge } from "@/components/expiry-badges"
+import { ExpiryChoice, expireAtFor, type ExpirySelection } from "@/components/expiry-choice"
 import { NotionLinkDialog, type NotionLinkData } from "@/components/notion-link-dialog"
 import { notionPageColumn, notionRowActions } from "@/components/notion-page-column"
 import { NotionPagePicker, type NotionPage } from "@/components/notion-page-picker"
@@ -24,7 +25,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { useUploadQueue } from "@/hooks/use-upload-queue"
-import { formatShortDate, withOnlineState } from "@/lib/datetime"
+import { withOnlineState } from "@/lib/datetime"
 import { analyseFolder, suggestName, type CollectedFolder } from "@/lib/folder-drop"
 import { xsrfHeaders } from "@/lib/upload-queue"
 
@@ -80,15 +81,6 @@ const buildColumns = (notionEnabled: boolean, onLinkNotion: (transfer: TransferR
 /** "new" opens the creation dialog, a row opens the completion of that transfer. */
 type DialogState = { transfer: TransferRow | null } | null
 
-const EXPIRY_CHOICES = [
-    { days: 0, label: "No expiry" },
-    { days: 7, label: "7 days" },
-    { days: 30, label: "30 days" },
-    { days: 90, label: "90 days" },
-]
-
-const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString()
-
 export default function TransfersIndex({ rows, notion_enabled: notionEnabled, ...sidebar }: PageProps) {
     const [notionTransfer, setNotionTransfer] = useState<TransferRow | null>(null)
     const [dialog, setDialog] = useState<DialogState>(null)
@@ -98,7 +90,7 @@ export default function TransfersIndex({ rows, notion_enabled: notionEnabled, ..
     const [folder, setFolder] = useState<PickedFolder | null>(null)
     const [excluded, setExcluded] = useState<Set<string>>(new Set())
     const [name, setName] = useState("")
-    const [expiryDays, setExpiryDays] = useState(0)
+    const [expiry, setExpiry] = useState<ExpirySelection>(0)
     const [newNotionPage, setNewNotionPage] = useState<NotionPage | null>(null)
     const [createdUrl, setCreatedUrl] = useState<string | null>(null)
     const reloadRows = useCallback(() => router.reload({ only: ["rows"] }), [])
@@ -124,7 +116,7 @@ export default function TransfersIndex({ rows, notion_enabled: notionEnabled, ..
         setFolder(null)
         setExcluded(new Set())
         setName("")
-        setExpiryDays(0)
+        setExpiry(0)
         setNewNotionPage(null)
         setCreatedUrl(null)
         queue.reset()
@@ -153,7 +145,7 @@ export default function TransfersIndex({ rows, notion_enabled: notionEnabled, ..
             headers: { ...xsrfHeaders(), "Content-Type": "application/json" },
             body: JSON.stringify({
                 display_name: name,
-                expire_at: expiryDays ? daysFromNow(expiryDays) : null,
+                expire_at: expireAtFor(expiry),
                 notion_page_id: newNotionPage?.id ?? null,
             }),
         })
@@ -277,29 +269,7 @@ export default function TransfersIndex({ rows, notion_enabled: notionEnabled, ..
                                         </div>
                                     )}
 
-                                    <div className="space-y-2">
-                                        <p className="text-sm font-medium">Available for</p>
-                                        <div className="flex flex-wrap gap-1.5">
-                                            {EXPIRY_CHOICES.map((choice) => (
-                                                <Button
-                                                    key={choice.days}
-                                                    type="button"
-                                                    size="sm"
-                                                    variant={expiryDays === choice.days ? "default" : "outline"}
-                                                    aria-pressed={expiryDays === choice.days}
-                                                    className="rounded-full"
-                                                    onClick={() => setExpiryDays(choice.days)}
-                                                >
-                                                    {choice.label}
-                                                </Button>
-                                            ))}
-                                        </div>
-                                        <p className="text-xs text-muted-foreground">
-                                            {expiryDays
-                                                ? `The link will expire on ${formatShortDate(daysFromNow(expiryDays), false)}.`
-                                                : "The link stays available with no time limit."}
-                                        </p>
-                                    </div>
+                                    <ExpiryChoice value={expiry} onChange={setExpiry} />
                                 </>
                             )}
 

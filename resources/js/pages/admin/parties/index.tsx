@@ -6,6 +6,7 @@ import { AdminLayout, type SidebarData } from "@/components/admin-layout"
 import { CopyButton } from "@/components/copy-button"
 import { DataTable, dataColumn, type RowAction } from "@/components/data-table"
 import { ExpiryBadge, StateBadge } from "@/components/expiry-badges"
+import { ExpiryChoice, expireAtFor, expirySelectionOf, type ExpirySelection } from "@/components/expiry-choice"
 import { NotionLinkDialog, type NotionLinkData } from "@/components/notion-link-dialog"
 import { notionPageColumn, notionRowActions } from "@/components/notion-page-column"
 import { NotionPagePicker, type NotionPage } from "@/components/notion-page-picker"
@@ -34,7 +35,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select"
-import { fromDateTimeLocalValue, toDateTimeLocalValue, withOnlineState } from "@/lib/datetime"
+import { withOnlineState } from "@/lib/datetime"
 
 type PartyRow = {
     id: number
@@ -101,12 +102,12 @@ export default function PartiesIndex({
     const [dialog, setDialog] = useState<DialogState>(null)
     const [notionParty, setNotionParty] = useState<PartyRow | null>(null)
     const [newNotionPage, setNewNotionPage] = useState<NotionPage | null>(null)
+    const [expiry, setExpiry] = useState<ExpirySelection>(0)
     const [isBulkCreateModalOpen, setBulkCreateModalOpen] = useState(false)
     const [bannerPreview, setBannerPreview] = useState<string | null>(null)
     const form = useForm({
         name: "",
         user_id: null as number | null,
-        expire_at: "",
         display_name: "",
         description: "",
         banner: null as File | null,
@@ -121,7 +122,6 @@ export default function PartiesIndex({
         form.setData({
             name: party?.name ?? "",
             user_id: party?.user_id ?? null,
-            expire_at: toDateTimeLocalValue(party?.expire_at),
             display_name: party?.display_name ?? "",
             description: party?.description ?? "",
             banner: null,
@@ -129,6 +129,7 @@ export default function PartiesIndex({
         })
         setBannerPreview(null)
         setNewNotionPage(null)
+        setExpiry(expirySelectionOf(party?.expire_at))
         setDialog({ party })
     }
 
@@ -138,10 +139,10 @@ export default function PartiesIndex({
         const options = { onSuccess: () => setDialog(null) }
 
         if (!editedParty) {
-            form.transform(({ name, user_id, expire_at }) => ({
+            form.transform(({ name, user_id }) => ({
                 name,
                 user_id,
-                expire_at: fromDateTimeLocalValue(expire_at),
+                expire_at: expireAtFor(expiry),
                 notion_page_id: newNotionPage?.id ?? null,
             }))
             form.post(route("admin.parties.store"), options)
@@ -154,7 +155,7 @@ export default function PartiesIndex({
         form.transform((data) => ({
             ...data,
             _method: "put",
-            expire_at: fromDateTimeLocalValue(data.expire_at),
+            expire_at: expireAtFor(expiry),
         }))
         form.post(route("admin.parties.update", editedParty.name), options)
     }
@@ -345,19 +346,7 @@ export default function PartiesIndex({
                             </Select>
                         </FormField>
 
-                        <FormField
-                            id={`${idPrefix}-expire-at`}
-                            label="Expiry date (optional)"
-                            hint="Leave empty to keep the gallery available indefinitely."
-                            error={form.errors.expire_at}
-                        >
-                            <Input
-                                id={`${idPrefix}-expire-at`}
-                                type="datetime-local"
-                                value={form.data.expire_at}
-                                onChange={(event) => form.setData("expire_at", event.target.value)}
-                            />
-                        </FormField>
+                        <ExpiryChoice value={expiry} onChange={setExpiry} />
 
                         {editedParty && (
                             <FormField
