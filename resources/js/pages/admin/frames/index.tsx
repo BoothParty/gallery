@@ -5,6 +5,7 @@ import { InboxIcon, RefreshCwIcon } from "lucide-react"
 import { AdminLayout, type SidebarData } from "@/components/admin-layout"
 import { FrameCard } from "@/components/frames/frame-card"
 import { FrameIgnoredRow, FrameReviewRow } from "@/components/frames/frame-review-row"
+import { FrameSheet } from "@/components/frames/frame-sheet"
 import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, matchesSearch, plural } from "@/components/frames/frame-rules"
 import type { FrameCategory, FrameData, FrameOrientation } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
@@ -208,6 +209,15 @@ export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageP
                     )}
                 </TabsContent>
             </Tabs>
+
+            <FrameSheet
+                frame={frames.find((frame) => frame.id === openId) ?? null}
+                onClose={() => setOpenId(null)}
+                onChange={(changed) => update(changed.id, () => changed)}
+                onPublish={publish}
+                onIgnore={ignore}
+                onRequeue={requeue}
+            />
 
             <Toaster position="bottom-center" />
         </AdminLayout>

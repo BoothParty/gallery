@@ -77,3 +77,36 @@ it('keeps Publish disabled for a design without category, and ignores then resto
         ->assertSeeIn('[data-tab-count=review]', '3')
         ->assertNoJavaScriptErrors();
 });
+
+it('maps a page to a variant in the detail sheet, freeing the previous one', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->click('[data-review-row="Design sans titre"] >> text=Review')
+        ->assertSee('New Canva design · to review')
+        ->assertAttribute('[data-page-variant="0"] >> text="×1"', 'aria-pressed', 'true')
+        ->click('[data-page-variant="1"] >> text="×1"')
+        ->assertAttribute('[data-page-variant="1"] >> text="×1"', 'aria-pressed', 'true')
+        ->assertAttribute('[data-page-variant="0"] >> text="Ignore"', 'aria-pressed', 'true')
+        ->click('[role=dialog] [data-category-toggle=wedding]')
+        ->click('Publish to library')
+        ->assertSeeIn('[data-tab-count=library]', '15')
+        ->assertNoJavaScriptErrors();
+});
+
+it('renames and hides a library frame from its sheet', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[aria-label="Edit the frame Terracotta"]')
+        ->assertSee('Library frame')
+        ->fill('[role=dialog] input[aria-label="Frame name"]', 'Terre cuite')
+        ->click('[aria-label="Visible in the client catalogue"]')
+        ->assertSee('Only admins can see it.')
+        ->click('[role=dialog] >> text=Done')
+        ->assertSeeIn('[data-frame-card="Terre cuite"]', 'Hidden from clients')
+        ->assertNoJavaScriptErrors();
+});
