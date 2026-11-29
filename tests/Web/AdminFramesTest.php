@@ -110,3 +110,20 @@ it('renames and hides a library frame from its sheet', function () {
         ->assertSeeIn('[data-frame-card="Terre cuite"]', 'Hidden from clients')
         ->assertNoJavaScriptErrors();
 });
+
+it('hides selected frames in bulk, only among the cards on screen', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[aria-label="Select Bohème champêtre"]')
+        ->click('[aria-label="Select Petit nuage"]')
+        ->assertSeeIn('[data-bulk-bar]', '2 frames selected')
+        ->click('[data-category-filter=baptism]')
+        ->click('[data-bulk-bar] >> text=Hide from clients')
+        ->assertSee('1 frame hidden from clients')
+        ->assertSeeIn('[data-frame-card="Petit nuage"]', 'Hidden from clients')
+        ->click('[data-category-filter=all]')
+        ->assertDontSeeIn('[data-frame-card="Bohème champêtre"]', 'Hidden from clients')
+        ->assertNoJavaScriptErrors();
+});

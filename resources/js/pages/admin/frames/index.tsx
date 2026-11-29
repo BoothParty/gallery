@@ -3,12 +3,14 @@ import { toast } from "sonner"
 import { InboxIcon, RefreshCwIcon } from "lucide-react"
 
 import { AdminLayout, type SidebarData } from "@/components/admin-layout"
+import { FrameBulkBar } from "@/components/frames/frame-bulk-bar"
 import { FrameCard } from "@/components/frames/frame-card"
 import { FrameIgnoredRow, FrameReviewRow } from "@/components/frames/frame-review-row"
 import { FrameSheet } from "@/components/frames/frame-sheet"
-import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, matchesSearch, plural } from "@/components/frames/frame-rules"
+import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, matchesSearch, plural, withRules } from "@/components/frames/frame-rules"
 import type { FrameCategory, FrameData, FrameOrientation } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Toaster } from "@/components/ui/sonner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -35,6 +37,7 @@ export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageP
     const [category, setCategory] = useState<FrameCategory | "all">("all")
     const [orientation, setOrientation] = useState<FrameOrientation | "all">("all")
     const [openId, setOpenId] = useState<string | null>(null)
+    const [selection, setSelection] = useState<Set<string>>(new Set())
 
     const library = frames.filter((frame) => frame.status === "published")
     const review = frames.filter((frame) => frame.status === "pending")
@@ -64,6 +67,36 @@ export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageP
         toast(`“${frame.name}” back to review`)
     }
 
+    // Only the selected frames the filters still show: a selection made before filtering never reaches hidden cards.
+    const selected = shown.filter((frame) => selection.has(frame.id))
+    const allShownSelected = shown.length > 0 && shown.every((frame) => selection.has(frame.id))
+
+    const toggleSelection = (id: string) => setSelection((current) => {
+        const next = new Set(current)
+
+        if (!next.delete(id)) {
+            next.add(id)
+        }
+
+        return next
+    })
+
+    const updateSelected = (change: (frame: FrameData) => FrameData) => {
+        const ids = new Set(selected.map((frame) => frame.id))
+
+        setFrames((current) => current.map((frame) => ids.has(frame.id) ? withRules(change(frame)) : frame))
+    }
+
+    const setSelectedVisibility = (hidden: boolean) => {
+        updateSelected((frame) => ({ ...frame, hidden }))
+        toast(hidden ? `${plural(selected.length, "frame")} hidden from clients` : `${plural(selected.length, "frame")} visible in the catalogue`)
+    }
+
+    const changeTab = (value: Tab) => {
+        setTab(value)
+        setSelection(new Set())
+    }
+
     const counts: Record<Tab, number> = { library: library.length, review: review.length, ignored: ignored.length }
 
     return (
@@ -88,7 +121,7 @@ export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageP
                 </div>
             }
         >
-            <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
+            <Tabs value={tab} onValueChange={(value) => changeTab(value as Tab)}>
                 <TabsList variant="line" className="mb-2">
                     {([["library", "Library"], ["review", "To review"], ["ignored", "Ignored"]] as const).map(([value, label]) => (
                         <TabsTrigger key={value} value={value}>
@@ -118,7 +151,7 @@ export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageP
                                     Map their pages to the ×1 and ×4 variants and add a category before publishing them.
                                 </span>
                             </span>
-                            <Button size="sm" onClick={() => setTab("review")}>Review</Button>
+                            <Button size="sm" onClick={() => changeTab("review")}>Review</Button>
                         </div>
                     )}
 
@@ -147,7 +180,21 @@ export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageP
                                 </button>
                             ))}
                         </div>
-                        <span className="ml-auto text-xs text-muted-foreground tabular-nums">{plural(shown.length, "frame")}</span>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="ml-auto"
+                            disabled={shown.length === 0}
+                            onClick={() => setSelection((current) => {
+                                const next = new Set(current)
+                                shown.forEach((frame) => allShownSelected ? next.delete(frame.id) : next.add(frame.id))
+
+                                return next
+                            })}
+                        >
+                            {allShownSelected ? "Deselect all" : "Select all"}
+                        </Button>
+                        <span className="text-xs text-muted-foreground tabular-nums">{plural(shown.length, "frame")}</span>
                     </div>
 
                     <div className="flex flex-wrap gap-1.5">
@@ -168,9 +215,37 @@ export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageP
                         ))}
                     </div>
 
+                    <FrameBulkBar
+                        frames={selected}
+                        onToggleCategory={(category, everyFrameHasIt) => updateSelected((frame) => ({
+                            ...frame,
+                            categories: everyFrameHasIt
+                                ? frame.categories.filter((other) => other !== category)
+                                : frame.categories.includes(category) ? frame.categories : [...frame.categories, category],
+                        }))}
+                        onOrientation={(value) => updateSelected((frame) => ({ ...frame, orientation: value }))}
+                        onVisibility={setSelectedVisibility}
+                        onClear={() => setSelection(new Set())}
+                    />
+
                     {shown.length > 0 ? (
                         <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
-                            {shown.map((frame) => <FrameCard key={frame.id} frame={frame} onOpen={() => setOpenId(frame.id)} />)}
+                            {shown.map((frame) => (
+                                <FrameCard
+                                    key={frame.id}
+                                    frame={frame}
+                                    onOpen={() => setOpenId(frame.id)}
+                                    selected={selection.has(frame.id)}
+                                    corner={
+                                        <Checkbox
+                                            aria-label={`Select ${frame.name}`}
+                                            checked={selection.has(frame.id)}
+                                            onCheckedChange={() => toggleSelection(frame.id)}
+                                            className="size-5 bg-card shadow-xs"
+                                        />
+                                    }
+                                />
+                            ))}
                         </div>
                     ) : (
                         <p className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
