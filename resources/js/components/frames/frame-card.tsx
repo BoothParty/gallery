@@ -27,9 +27,17 @@ export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCard
                 type="button"
                 onClick={onOpen}
                 aria-label={`Edit the frame ${frame.name}`}
-                className="flex items-center justify-center bg-muted/40 p-5 hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-ring"
+                className="flex h-[212px] items-center justify-center bg-muted/40 hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-ring"
             >
-                <FramePreview frame={frame} page={coverPage(frame)} size="md" dimmed={frame.hidden} className="max-w-[172px]" />
+                {/* Sized by its longest side, so portrait and landscape cards line up. */}
+                <FramePreview
+                    frame={frame}
+                    page={coverPage(frame)}
+                    size="md"
+                    dimmed={frame.hidden}
+                    className={frame.width > frame.height ? "w-[172px]" : "h-[172px] w-auto"}
+                />
+
             </button>
 
             {corner && <div className="absolute top-2.5 left-2.5">{corner}</div>}

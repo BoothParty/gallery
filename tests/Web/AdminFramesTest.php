@@ -136,3 +136,16 @@ it('says the library is empty rather than blaming filters', function () {
         ->assertSeeIn('[data-tab-count=library]', '0')
         ->assertNoJavaScriptErrors();
 });
+
+it('gives portrait and landscape cards the same preview height', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->assertCount('[data-frame-card]', 14);
+
+    $heights = $page->script(<<<'JS'
+        () => [...new Set([...document.querySelectorAll('[data-frame-card] > button')].map((button) => Math.round(button.getBoundingClientRect().height)))]
+    JS);
+
+    expect($heights)->toHaveCount(1);
+});
