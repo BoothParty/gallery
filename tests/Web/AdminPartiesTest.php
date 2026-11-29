@@ -34,6 +34,21 @@ it('explains the page under the heading', function () {
         ->assertNoJavaScriptErrors();
 });
 
+it('shows every column filter in the toolbar', function () {
+    $owner = User::factory()->create();
+    Party::factory()->for($owner)->count(2)->create(['expire_at' => null, 'created_at' => '2026-03-05 12:00:00']);
+    Party::factory()->expired()->create(['user_id' => null, 'created_at' => '2026-04-10 12:00:00']);
+
+    $page = browserPage(fn () => visit(route('admin.parties.index')));
+
+    $page->assertVisible('button.border-dashed:has-text("Owner")')
+        ->assertVisible('button.border-dashed:has-text("State")')
+        ->assertVisible('button.border-dashed:has-text("Expires")')
+        ->assertVisible('button.border-dashed:has-text("Created")')
+        ->assertDontSee('Show 1 more')
+        ->assertNoJavaScriptErrors();
+});
+
 it('shows the state and a tinted expiry date for each party', function () {
     Party::factory()->create(['expire_at' => null, 'created_at' => '2026-03-05 12:00:00']);
     Party::factory()->create(['expire_at' => now()->addMonth()]);

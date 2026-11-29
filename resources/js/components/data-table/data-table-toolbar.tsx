@@ -23,9 +23,7 @@ function facetLabel(value: unknown): string {
 }
 
 export function DataTableToolbar<TData extends RowData>({ table, toolbarAction }: DataTableToolbarProps<TData>) {
-    const [showAllFacets, setShowAllFacets] = React.useState(false)
     const isFiltered = table.state.columnFilters.length > 0 || Boolean(table.state.globalFilter)
-    const maxVisibleFacets = 3
     const facetedColumns = table
         .getAllLeafColumns()
         .map((column) => {
@@ -68,11 +66,6 @@ export function DataTableToolbar<TData extends RowData>({ table, toolbarAction }
         })
         .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
 
-    const hiddenFacetsCount = Math.max(0, facetedColumns.length - maxVisibleFacets)
-    const visibleFacetedColumns = showAllFacets
-        ? facetedColumns
-        : facetedColumns.slice(0, maxVisibleFacets)
-
     return (
         <div className="flex items-center justify-between">
             <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -82,36 +75,15 @@ export function DataTableToolbar<TData extends RowData>({ table, toolbarAction }
                     onChange={(event) => table.setGlobalFilter(event.target.value)}
                     className="h-8 w-[180px] bg-background lg:w-[280px]"
                 />
-                <div className="relative min-w-0 flex-1">
-                    <div
-                        className={showAllFacets
-                            ? "flex items-center gap-2 overflow-x-auto pb-1 pr-1"
-                            : "flex items-center gap-2 overflow-hidden"
-                        }
-                    >
-                        {visibleFacetedColumns.map((facetedColumn) => (
-                            <DataTableFacetedFilter
-                                key={facetedColumn.key}
-                                column={facetedColumn.column}
-                                title={facetedColumn.title}
-                                options={facetedColumn.options}
-                            />
-                        ))}
-                        {hiddenFacetsCount > 0 && (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className="shrink-0"
-                                onClick={() => setShowAllFacets((current) => !current)}
-                            >
-                                {showAllFacets ? "Collapse filters" : `Show ${hiddenFacetsCount} more`}
-                            </Button>
-                        )}
-                    </div>
-
-                    {!showAllFacets && hiddenFacetsCount > 0 && (
-                        <div className="pointer-events-none absolute inset-y-0 right-0 w-14 bg-gradient-to-l from-background via-background/90 to-transparent" />
-                    )}
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                    {facetedColumns.map((facetedColumn) => (
+                        <DataTableFacetedFilter
+                            key={facetedColumn.key}
+                            column={facetedColumn.column}
+                            title={facetedColumn.title}
+                            options={facetedColumn.options}
+                        />
+                    ))}
                 </div>
                 {isFiltered && (
                     <Button
