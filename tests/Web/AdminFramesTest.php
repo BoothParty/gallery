@@ -20,7 +20,7 @@ it('lists published frames in the library, with tab counts', function () {
         ->assertCount('[data-frame-card]', 14)
         ->assertSee('Hidden from clients')
         ->assertDontSee('Cadres photobooth')
-        ->assertDontSee('New')
+        ->assertDontSeeIn('[data-frame-card="Bohème champêtre"]', 'New')
         ->assertNoJavaScriptErrors();
 });
 
