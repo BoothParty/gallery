@@ -47,3 +47,33 @@ it('shows a frame without pages and an empty review queue without errors', funct
         ->assertDontSee('new Canva design')
         ->assertNoJavaScriptErrors();
 });
+
+it('publishes a design from the review tab into the library', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->assertCount('[data-review-row]', 3)
+        ->assertSee('No category detected in the Canva title.')
+        ->click('[data-review-row="Eucalyptus"] >> text=Publish')
+        ->assertSee('“Eucalyptus” added to the library')
+        ->assertSeeIn('[data-tab-count=library]', '15')
+        ->assertSeeIn('[data-tab-count=review]', '2')
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps Publish disabled for a design without category, and ignores then restores it', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->assertPresent('[data-review-row="Design sans titre"] button[data-publish]:disabled')
+        ->click('[data-review-row="Design sans titre"] >> text="Ignore"')
+        ->assertSeeIn('[data-tab-count=ignored]', '2')
+        ->click('[data-tab-count=ignored]')
+        ->click('[data-ignored-row="Design sans titre"] >> text=Back to review')
+        ->assertSeeIn('[data-tab-count=review]', '3')
+        ->assertNoJavaScriptErrors();
+});

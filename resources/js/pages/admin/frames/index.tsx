@@ -1,12 +1,15 @@
 import { useMemo, useState } from "react"
+import { toast } from "sonner"
 import { InboxIcon, RefreshCwIcon } from "lucide-react"
 
 import { AdminLayout, type SidebarData } from "@/components/admin-layout"
 import { FrameCard } from "@/components/frames/frame-card"
+import { FrameIgnoredRow, FrameReviewRow } from "@/components/frames/frame-review-row"
 import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, matchesSearch, plural } from "@/components/frames/frame-rules"
 import type { FrameCategory, FrameData, FrameOrientation } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Toaster } from "@/components/ui/sonner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
@@ -25,11 +28,12 @@ const pill = (active: boolean) => cn(
  * now: saving them comes with the next step of the feature.
  */
 export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageProps) {
-    const [frames] = useState(initialFrames)
+    const [frames, setFrames] = useState(initialFrames)
     const [tab, setTab] = useState<Tab>("library")
     const [search, setSearch] = useState("")
     const [category, setCategory] = useState<FrameCategory | "all">("all")
     const [orientation, setOrientation] = useState<FrameOrientation | "all">("all")
+    const [openId, setOpenId] = useState<string | null>(null)
 
     const library = frames.filter((frame) => frame.status === "published")
     const review = frames.filter((frame) => frame.status === "pending")
@@ -40,6 +44,24 @@ export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageP
         && (orientation === "all" || frame.orientation === orientation)
         && matchesSearch(frame, search),
     ), [library, category, orientation, search])
+
+    const update = (id: string, change: (frame: FrameData) => FrameData) =>
+        setFrames((current) => current.map((frame) => frame.id === id ? change(frame) : frame))
+
+    const publish = (frame: FrameData) => {
+        update(frame.id, (current) => ({ ...current, status: "published", published_at: current.published_at ?? new Date().toISOString() }))
+        toast(`“${frame.name}” added to the library`)
+    }
+
+    const ignore = (frame: FrameData, message = `“${frame.name}” ignored`) => {
+        update(frame.id, (current) => ({ ...current, status: "ignored" }))
+        toast(message)
+    }
+
+    const requeue = (frame: FrameData) => {
+        update(frame.id, (current) => ({ ...current, status: "pending" }))
+        toast(`“${frame.name}” back to review`)
+    }
 
     const counts: Record<Tab, number> = { library: library.length, review: review.length, ignored: ignored.length }
 
@@ -147,7 +169,7 @@ export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageP
 
                     {shown.length > 0 ? (
                         <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
-                            {shown.map((frame) => <FrameCard key={frame.id} frame={frame} onOpen={() => {}} />)}
+                            {shown.map((frame) => <FrameCard key={frame.id} frame={frame} onOpen={() => setOpenId(frame.id)} />)}
                         </div>
                     ) : (
                         <p className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
@@ -155,7 +177,39 @@ export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageP
                         </p>
                     )}
                 </TabsContent>
+
+                <TabsContent value="review" className="flex flex-col gap-3">
+                    <p className="max-w-[72ch] text-sm text-muted-foreground">
+                        Designs picked up from the Canva folder. Pages are mapped to the variants from the number of photo slots found,
+                        and categories suggested from the title: check them before publishing.
+                    </p>
+                    {review.map((frame) => (
+                        <FrameReviewRow
+                            key={frame.id}
+                            frame={frame}
+                            onIgnore={() => ignore(frame)}
+                            onReview={() => setOpenId(frame.id)}
+                            onPublish={() => publish(frame)}
+                        />
+                    ))}
+                    {review.length === 0 && (
+                        <p className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
+                            All caught up. New designs from the Canva folder will show up here.
+                        </p>
+                    )}
+                </TabsContent>
+
+                <TabsContent value="ignored" className="flex flex-col gap-2">
+                    {ignored.map((frame) => <FrameIgnoredRow key={frame.id} frame={frame} onRequeue={() => requeue(frame)} />)}
+                    {ignored.length === 0 && (
+                        <p className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
+                            No ignored design.
+                        </p>
+                    )}
+                </TabsContent>
             </Tabs>
+
+            <Toaster position="bottom-center" />
         </AdminLayout>
     )
 }
