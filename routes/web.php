@@ -102,6 +102,7 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::post('contracts/{contract}/send', [AdminContractController::class, 'send'])->name('contracts.send');
     Route::put('contracts/{contract}/notion-page', [AdminNotionPageController::class, 'contract'])->name('contracts.notion-page');
     Route::resource('contracts', AdminContractController::class)->only(['index', 'store', 'destroy']);
+    Route::post('frames/sync', [AdminFrameController::class, 'sync'])->name('frames.sync');
     Route::resource('frames', AdminFrameController::class)->only(['index']);
     Route::get('canva/connect', [AdminCanvaConnectionController::class, 'connect'])->name('canva.connect');
     Route::get('canva/callback', [AdminCanvaConnectionController::class, 'callback'])->name('canva.callback');

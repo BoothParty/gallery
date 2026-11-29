@@ -17,6 +17,13 @@ servers:
       # L'image FrankenPHP embarque un HEALTHCHECK sur le port admin de Caddy,
       # que le worker ne démarre pas : le conteneur serait "unhealthy" en boucle.
       no-healthcheck: true
+  scheduler:
+    hosts:
+      - 141.145.198.30
+    # Lance la synchro Canva toutes les heures (routes/console.php).
+    cmd: php artisan schedule:work
+    options:
+      no-healthcheck: true
 
 # Sur le VPS Oracle, Apache garde les ports 80/443 et termine le TLS (certificat
 # *.boothparty.fr) : kamal-proxy n'écoute que sur la loopback, derrière lui.
