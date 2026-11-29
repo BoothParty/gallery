@@ -18,11 +18,17 @@ function pinelPage(): NotionPage
 }
 
 it('searches the notion pages as json', function () {
-    $this->mock(NotionPages::class, fn ($mock) => $mock->shouldReceive('search')->with('Pinel')->andReturn([pinelPage()]));
+    $this->mock(NotionPages::class, fn ($mock) => $mock->shouldReceive('search')->with('Pinel', false)->andReturn([pinelPage()]));
 
     $this->getJson(route('admin.notion.pages', ['search' => 'Pinel']))
         ->assertOk()
         ->assertExactJson([['id' => 'p1', 'title' => 'Mariage Pinel', 'url' => 'https://notion.so/p1', 'date' => '2026-10-10', 'status' => 'Livrée']]);
+});
+
+it('searches the upcoming notion pages only when asked', function () {
+    $this->mock(NotionPages::class, fn ($mock) => $mock->shouldReceive('search')->with('', true)->andReturn([pinelPage()]));
+
+    $this->getJson(route('admin.notion.pages', ['upcoming' => 1]))->assertOk()->assertJsonCount(1);
 });
 
 it('answers 503 when notion is unreachable', function () {

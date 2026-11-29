@@ -18,7 +18,7 @@
         "/contracts/{contract}/send": {
             "post": {
                 "operationId": "contracts.send",
-                "summary": "Sends a draft to its client. A Notion page given along is read first and\nlinked once the contract is out; without one, the current link stays",
+                "summary": "Sends a draft to its client. A Notion page given along replaces the\ncurrent link before the send, which keeps that page's rental on the\ncontract; without one, the current link stays",
                 "tags": [
                     "Contract"
                 ],

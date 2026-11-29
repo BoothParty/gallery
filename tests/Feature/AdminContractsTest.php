@@ -3,6 +3,8 @@
 use App\Enums\ContractStatus;
 use App\Models\Contract;
 use App\Models\User;
+use App\Services\Notion\NotionPage;
+use App\Services\Notion\NotionPages;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -164,6 +166,52 @@ it('refuses to send a draft the client cannot sign', function () {
     ])->assertUnprocessable()->assertJsonValidationErrors(['contract' => 'plans 2 signers']);
 
     expect($contract->fresh()->status)->toBe(ContractStatus::Draft);
+});
+
+describe('rental recap', function () {
+    beforeEach(function () {
+        config()->set('services.notion.token', 'secret_test');
+        Http::fake([
+            'documenso.test/api/v2/envelope/envelope_abc' => Http::response(documensoEnvelope([7 => [['type' => 'SIGNATURE']]])),
+            'documenso.test/api/v2/envelope/recipient/update-many' => Http::response(['data' => []]),
+            'documenso.test/api/v2/envelope/distribute' => Http::response(['recipients' => [['id' => 7, 'token' => 'Q_Sc1-UNzzUgFDXSosf7f']]]),
+        ]);
+        $this->contract = Contract::factory()->create(['documenso_envelope_id' => 'envelope_abc']);
+        $this->rental = ['date' => '2027-06-12', 'offer' => 'Offre premium', 'printing' => true, 'prints' => 300, 'options' => ['Galerie en ligne']];
+    });
+
+    it('keeps on the contract the rental of its notion page as it was when sent', function () {
+        $this->mock(NotionPages::class, fn ($mock) => $mock->shouldReceive('rental')->once()->with('p1')->andReturn($this->rental));
+        $this->contract->linkNotionPage(new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1'));
+
+        $this->postJson(route('admin.contracts.send', $this->contract), ['signer_name' => 'Camille Martin', 'signer_email' => 'camille@example.com'])
+            ->assertOk();
+
+        expect($this->contract->fresh())
+            ->status->toBe(ContractStatus::Sent)
+            ->rental->toEqual($this->rental);
+    });
+
+    it('sends a contract without notion page with no rental recap', function () {
+        $this->mock(NotionPages::class, fn ($mock) => $mock->shouldNotReceive('rental'));
+
+        $this->postJson(route('admin.contracts.send', $this->contract), ['signer_name' => 'Camille Martin', 'signer_email' => 'camille@example.com'])
+            ->assertOk();
+
+        expect($this->contract->fresh())->status->toBe(ContractStatus::Sent)->rental->toBeNull();
+    });
+
+    it('sends nothing while the notion page cannot be read', function () {
+        $this->mock(NotionPages::class, fn ($mock) => $mock->shouldReceive('rental')->andThrow(new RuntimeException('down')));
+        $this->contract->linkNotionPage(new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1'));
+
+        $this->postJson(route('admin.contracts.send', $this->contract), ['signer_name' => 'Camille Martin', 'signer_email' => 'camille@example.com'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['contract' => 'The rental could not be read from Notion, try again in a moment.']);
+
+        expect($this->contract->fresh())->status->toBe(ContractStatus::Draft);
+        Http::assertNothingSent();
+    });
 });
 
 it('keeps contracts away from guests', function () {

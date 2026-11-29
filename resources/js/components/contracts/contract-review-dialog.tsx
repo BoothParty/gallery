@@ -325,7 +325,7 @@ export function ContractReviewDialog({ contractId, notionPage, notionEnabled, on
                                 <p className="text-sm font-medium">
                                     Notion page <span className="font-normal text-muted-foreground">(optional)</span>
                                 </p>
-                                <NotionPagePicker value={linkedPage} onChange={linkPage} />
+                                <NotionPagePicker upcoming value={linkedPage} onChange={linkPage} />
                                 {notionError && <p className="text-sm text-destructive">{notionError}</p>}
                             </div>
                         )}

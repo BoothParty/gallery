@@ -71,6 +71,11 @@ de n8n le donne dans `id`). Les soirées, elles, ne se lient que depuis l'admin.
   ni enveloppe Documenso.
 - Le lien garde une copie du titre et de l'URL de la fiche, renvoyée dans
   `notion_page` (`{ id, title, url }`, ou `null`).
+- À l'envoi, l'app lit dans la fiche le récapitulatif montré au client sur la
+  page de signature (date, offre, impression et tirages, options) et le garde
+  sur le contrat : il ne bouge plus ensuite, même si la fiche change. Si Notion
+  ne répond pas à ce moment-là, l'envoi est refusé (422 sur `contract`) et rien
+  ne part chez Documenso : il suffit de réessayer.
 - Sans `NOTION_API_TOKEN` côté app, le champ est ignoré.
 - À l'envoi (`POST /api/contracts/{id}/send`), la fiche donnée remplace celle
   du contrat, liée une fois le contrat parti ; sans `notion_page_id`, le lien
