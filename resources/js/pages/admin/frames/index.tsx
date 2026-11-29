@@ -105,20 +105,17 @@ export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageP
             sidebar={sidebar}
             description="Frames designed in Canva, offered to clients to get ideas and pick theirs."
             actions={
-                <div className="flex items-center gap-3">
-                    <span className="hidden text-xs text-muted-foreground sm:inline">Canva · “Cadres photobooth” folder</span>
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <span tabIndex={0}>
-                                <Button variant="outline" disabled>
-                                    <RefreshCwIcon />
-                                    Sync
-                                </Button>
-                            </span>
-                        </TooltipTrigger>
-                        <TooltipContent>Canva sync is coming soon</TooltipContent>
-                    </Tooltip>
-                </div>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <span tabIndex={0}>
+                            <Button variant="outline" disabled>
+                                <RefreshCwIcon />
+                                Sync
+                            </Button>
+                        </span>
+                    </TooltipTrigger>
+                    <TooltipContent>Canva sync is coming soon</TooltipContent>
+                </Tooltip>
             }
         >
             <Tabs value={tab} onValueChange={(value) => changeTab(value as Tab)}>

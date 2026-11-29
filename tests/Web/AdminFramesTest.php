@@ -19,6 +19,7 @@ it('lists published frames in the library, with tab counts', function () {
         ->assertSee('3 new Canva designs to review')
         ->assertCount('[data-frame-card]', 14)
         ->assertSee('Hidden from clients')
+        ->assertDontSee('Cadres photobooth')
         ->assertNoJavaScriptErrors();
 });
 
