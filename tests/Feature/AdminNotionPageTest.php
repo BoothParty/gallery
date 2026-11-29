@@ -177,7 +177,7 @@ it('unlinks a contract', function () {
     expect($contract->fresh()->notionLink)->toBeNull();
 });
 
-it('exposes the notion link of each contract row, but not through the api', function () {
+it('exposes the notion link of each contract row', function () {
     $contract = Contract::factory()->create(['title' => 'Contrat Pinel']);
     $contract->linkNotionPage(pinelPage());
 
@@ -188,8 +188,6 @@ it('exposes the notion link of each contract row, but not through the api', func
             ->where('rows.0.notion_link.page.title', 'Mariage Pinel')
             ->where('notion_enabled', true)
         );
-
-    $this->getJson(route('api.contracts.show', $contract))->assertJsonMissingPath('data.notion_link');
 });
 
 it('drops the notion link of a deleted contract', function () {

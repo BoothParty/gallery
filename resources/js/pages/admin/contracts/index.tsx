@@ -125,7 +125,12 @@ export default function ContractsIndex({ rows, notion_enabled: notionEnabled, ..
 
             <DataTable data={rows} columns={columns} emptyMessage="No contracts yet." rowActions={rowActions} />
 
-            <ContractReviewDialog contractId={reviewId} onClose={() => setReviewId(null)} />
+            <ContractReviewDialog
+                contractId={reviewId}
+                notionPage={rows.find((row) => row.id === reviewId)?.notion_link.page ?? null}
+                notionEnabled={notionEnabled}
+                onClose={() => setReviewId(null)}
+            />
 
             <NotionLinkDialog
                 target={notionContract && {

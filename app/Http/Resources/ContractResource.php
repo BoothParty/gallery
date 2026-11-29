@@ -30,6 +30,12 @@ class ContractResource extends JsonResource
             'signing_page_url' => in_array($this->status, [ContractStatus::Sent, ContractStatus::Signed], true)
                 ? route('contracts.show', $this->uuid)
                 : null,
+            /** @var array{id: string, title: string, url: string}|null The rental's row in Notion, when linked. */
+            'notion_page' => $this->notionLink === null ? null : [
+                'id' => $this->notionLink->page_id,
+                'title' => $this->notionLink->title,
+                'url' => $this->notionLink->url,
+            ],
             'created_at' => $this->created_at?->toIso8601String(),
             'sent_at' => $this->sent_at?->toIso8601String(),
             'signed_at' => $this->signed_at?->toIso8601String(),

@@ -18,6 +18,7 @@
         "/contracts/{contract}/send": {
             "post": {
                 "operationId": "contracts.send",
+                "summary": "Sends a draft to its client. A Notion page given along is read first and\nlinked once the contract is out; without one, the current link stays",
                 "tags": [
                     "Contract"
                 ],
@@ -109,6 +110,7 @@
             },
             "post": {
                 "operationId": "contracts.store",
+                "description": "The Notion page is read before Documenso is called, so a page that\ncannot be found leaves nothing behind.",
                 "summary": "Drafts the PDF in Documenso and answers with what it detected, the\nsame review the admin sees. Given the client too, the contract goes\nstraight out; should the PDF not allow it, or Documenso fail midway,\nthe draft stays and comes back in `data`, to be sent through `send`",
                 "tags": [
                     "Contract"
@@ -942,6 +944,29 @@
                         ],
                         "description": "The page answers 404 for a draft or a rejected contract."
                     },
+                    "notion_page": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "description": "The rental's row in Notion, when linked.",
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "url": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "title",
+                            "url"
+                        ]
+                    },
                     "created_at": {
                         "type": [
                             "string",
@@ -968,6 +993,7 @@
                     "signer_name",
                     "signer_email",
                     "signing_page_url",
+                    "notion_page",
                     "created_at",
                     "sent_at",
                     "signed_at"
@@ -1151,6 +1177,14 @@
                         "type": "string",
                         "format": "email",
                         "maxLength": 255
+                    },
+                    "notion_page_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "The rental's row in the Notion \u00ab Locations \u00bb database, its id dashed or not.",
+                        "maxLength": 64
                     }
                 },
                 "required": [
@@ -1183,6 +1217,14 @@
                         ],
                         "format": "email",
                         "maxLength": 255
+                    },
+                    "notion_page_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "The rental's row in the Notion \u00ab Locations \u00bb database, its id dashed or not.",
+                        "maxLength": 64
                     }
                 },
                 "required": [

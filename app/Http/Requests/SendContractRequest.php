@@ -20,6 +20,8 @@ class SendContractRequest extends FormRequest
         return [
             'signer_name' => ['required', 'string', 'max:255'],
             'signer_email' => ['required', 'email', 'max:255'],
+            // The rental's row in the Notion « Locations » database, its id dashed or not.
+            'notion_page_id' => ['nullable', 'string', 'max:64'],
         ];
     }
 

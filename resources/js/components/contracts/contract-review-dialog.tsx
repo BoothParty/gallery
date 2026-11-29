@@ -17,6 +17,7 @@ import {
 } from "lucide-react"
 
 import { FormField } from "@/components/form-field"
+import { NotionPagePicker, type NotionPage } from "@/components/notion-page-picker"
 import { Button } from "@/components/ui/button"
 import {
     Dialog,
@@ -71,6 +72,10 @@ const FIELD_TYPES: Record<string, { label: string, icon: ComponentType<{ classNa
 type ContractReviewDialogProps = {
     /** The draft under review; null keeps the dialog closed. */
     contractId: number | null
+    /** The Notion page the draft is already linked to, by the API or the ⋯ menu. */
+    notionPage: NotionPage | null
+    /** Hides the Notion page without a Notion token. */
+    notionEnabled: boolean
     onClose: () => void
 }
 
@@ -79,13 +84,15 @@ type ContractReviewDialogProps = {
  * The draft is read again whenever the window gets the focus back, so fields
  * placed by hand in Documenso show up on return.
  */
-export function ContractReviewDialog({ contractId, onClose }: ContractReviewDialogProps) {
+export function ContractReviewDialog({ contractId, notionPage, notionEnabled, onClose }: ContractReviewDialogProps) {
     const [review, setReview] = useState<Review | null>(null)
     const [loadError, setLoadError] = useState<string | null>(null)
     const [refreshing, setRefreshing] = useState(false)
     const [name, setName] = useState("")
     const [email, setEmail] = useState("")
     const [errors, setErrors] = useState<Errors>({})
+    const [linkedPage, setLinkedPage] = useState<NotionPage | null>(null)
+    const [notionError, setNotionError] = useState<string | null>(null)
     const [sending, setSending] = useState(false)
     // Only the latest read may land: an older one, for this draft or the previous one, is dropped.
     const latestLoad = useRef(0)
@@ -130,6 +137,8 @@ export function ContractReviewDialog({ contractId, onClose }: ContractReviewDial
         setName("")
         setEmail("")
         setErrors({})
+        setLinkedPage(notionPage)
+        setNotionError(null)
         latestLoad.current++
 
         if (contractId === null) {
@@ -142,7 +151,29 @@ export function ContractReviewDialog({ contractId, onClose }: ContractReviewDial
         window.addEventListener("focus", onFocus)
 
         return () => window.removeEventListener("focus", onFocus)
+        // The linked page is read when another draft opens, not again on each reload of the rows.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [contractId, load])
+
+    /** Saved at once, like the ⋯ menu does: a draft closed unsent keeps its page. */
+    const linkPage = (page: NotionPage | null) => {
+        if (contractId === null) {
+            return
+        }
+
+        const previous = linkedPage
+        setLinkedPage(page)
+        setNotionError(null)
+        router.put(route("admin.contracts.notion-page", contractId), { page_id: page?.id ?? null }, {
+            preserveScroll: true,
+            preserveState: true,
+            only: ["rows"],
+            onError: (pageErrors) => {
+                setLinkedPage(previous)
+                setNotionError(pageErrors.page_id ?? "The Notion page could not be saved.")
+            },
+        })
+    }
 
     const send = async () => {
         if (contractId === null) {
@@ -288,6 +319,16 @@ export function ContractReviewDialog({ contractId, onClose }: ContractReviewDial
                                 />
                             </FormField>
                         </div>
+
+                        {notionEnabled && (
+                            <div className="space-y-2">
+                                <p className="text-sm font-medium">
+                                    Notion page <span className="font-normal text-muted-foreground">(optional)</span>
+                                </p>
+                                <NotionPagePicker value={linkedPage} onChange={linkPage} />
+                                {notionError && <p className="text-sm text-destructive">{notionError}</p>}
+                            </div>
+                        )}
 
                         {errors.contract && <p className="text-sm text-destructive">{errors.contract}</p>}
 

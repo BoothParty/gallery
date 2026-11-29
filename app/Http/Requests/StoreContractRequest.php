@@ -22,6 +22,8 @@ class StoreContractRequest extends FormRequest
             // The API may send the contract right away; the admin names the client after the review.
             'signer_name' => ['nullable', 'required_with:signer_email', 'string', 'max:255'],
             'signer_email' => ['nullable', 'required_with:signer_name', 'email', 'max:255'],
+            // The rental's row in the Notion « Locations » database, its id dashed or not.
+            'notion_page_id' => ['nullable', 'string', 'max:64'],
         ];
     }
 

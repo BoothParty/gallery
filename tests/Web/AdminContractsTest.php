@@ -170,6 +170,43 @@ it('offers no action on a signed contract, whose only copy Documenso holds', fun
         ->assertNoJavaScriptErrors();
 });
 
+it('links the draft to its notion page from the review', function () {
+    config()->set('services.notion.token', 'secret_test');
+    fakeSendableDraft();
+    $pinel = new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1');
+    $this->mock(NotionPages::class, function ($mock) use ($pinel) {
+        $mock->shouldReceive('search')->andReturn([$pinel]);
+        $mock->shouldReceive('find')->with('p1')->andReturn($pinel);
+    });
+    $contract = Contract::factory()->create(['documenso_envelope_id' => 'envelope_abc']);
+
+    $page = browserPage(fn () => visit(route('admin.contracts.index')));
+
+    $page->click('table tbody tr:first-child [aria-haspopup=menu]')
+        ->click('Resume')
+        ->click('[data-contract-review] >> text=Link a Notion page…')
+        ->click('Mariage Pinel')
+        ->assertSeeIn('[data-contract-review]', 'Mariage Pinel')
+        ->assertPresent('table tbody tr:first-child a[href="https://notion.so/p1"]')
+        ->assertNoJavaScriptErrors();
+
+    expect($contract->fresh()->notionLink->page_id)->toBe('p1');
+});
+
+it('shows in the review the notion page the draft came with', function () {
+    config()->set('services.notion.token', 'secret_test');
+    fakeSendableDraft();
+    $contract = Contract::factory()->create(['documenso_envelope_id' => 'envelope_abc']);
+    $contract->linkNotionPage(new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1'));
+
+    $page = browserPage(fn () => visit(route('admin.contracts.index')));
+
+    $page->click('table tbody tr:first-child [aria-haspopup=menu]')
+        ->click('Resume')
+        ->assertSeeIn('[data-contract-review]', 'Mariage Pinel')
+        ->assertNoJavaScriptErrors();
+});
+
 it('links a signed contract to its notion page', function () {
     config()->set('services.notion.token', 'secret_test');
     $pinel = new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1');
