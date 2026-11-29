@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\FrameVariant;
+use App\Models\CanvaConnection;
 use App\Models\Frame;
 use App\Models\FramePage;
 use App\Models\User;
@@ -229,4 +230,43 @@ it('lines review rows up whatever their orientation and page count', function ()
     expect($layout['heights'])->toHaveCount(1)
         ->and($layout['titles'])->toHaveCount(1)
         ->and($layout['counters'])->toHaveCount(1);
+});
+
+it('offers to connect Canva, then to sync once connected', function () {
+    config(['services.canva.client_id' => 'OC-test']);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->assertSee('Connect Canva')
+        ->assertAttribute('a[data-canva-connect]', 'href', route('admin.canva.connect'))
+        ->assertMissing('[aria-label="Canva sync options"]')
+        ->assertNoJavaScriptErrors();
+
+    CanvaConnection::factory()->create();
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->assertDontSee('Connect Canva')
+        ->assertPresent('[aria-label="Canva sync options"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows no Canva button when Canva is not configured', function () {
+    config(['services.canva.client_id' => null]);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->assertDontSee('Connect Canva')
+        ->assertMissing('[aria-label="Canva sync options"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('disconnects Canva from the sync menu', function () {
+    config(['services.canva.client_id' => 'OC-test']);
+    CanvaConnection::factory()->create();
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->click('[aria-label="Canva sync options"]')
+        ->click('Disconnect Canva')
+        ->assertSee('Connect Canva')
+        ->assertNoJavaScriptErrors();
+
+    expect(CanvaConnection::count())->toBe(0);
 });

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\CanvaConnection;
 use App\Models\Frame;
 use App\Models\FramePage;
 use App\Models\User;
@@ -41,4 +42,29 @@ it('sends guests to the login page', function () {
     auth()->logout();
 
     $this->get(route('admin.frames.index'))->assertRedirect(route('login'));
+});
+
+it('tells the page whether Canva is configured and connected', function () {
+    config(['services.canva.client_id' => 'OC-test']);
+
+    $this->get(route('admin.frames.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('canva.enabled', true)
+            ->where('canva.connected', false)
+            ->where('canva.syncing', false)
+            ->where('canva.last_synced_at', null));
+
+    CanvaConnection::factory()->create(['last_synced_at' => now()]);
+
+    $this->get(route('admin.frames.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('canva.connected', true)
+            ->where('canva.last_synced_at', fn ($date) => $date !== null));
+});
+
+it('says Canva is disabled without a client id', function () {
+    config(['services.canva.client_id' => null]);
+
+    $this->get(route('admin.frames.index'))
+        ->assertInertia(fn ($page) => $page->where('canva.enabled', false));
 });

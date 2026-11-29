@@ -1,23 +1,24 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { usePage } from "@inertiajs/react"
 import { toast } from "sonner"
-import { InboxIcon, RefreshCwIcon } from "lucide-react"
+import { InboxIcon } from "lucide-react"
 
 import { AdminLayout, type SidebarData } from "@/components/admin-layout"
+import { CanvaSyncButton } from "@/components/frames/canva-sync-button"
 import { FrameBulkBar } from "@/components/frames/frame-bulk-bar"
 import { FrameCard } from "@/components/frames/frame-card"
 import { FrameIgnoredRow, FrameReviewRow } from "@/components/frames/frame-review-row"
 import { FrameSheet } from "@/components/frames/frame-sheet"
 import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, matchesSearch, plural, withRules } from "@/components/frames/frame-rules"
-import type { FrameCategory, FrameData, FrameOrientation } from "@/components/frames/types"
+import type { CanvaState, FrameCategory, FrameData, FrameOrientation } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Toaster } from "@/components/ui/sonner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
-type PageProps = SidebarData & { frames: FrameData[] }
+type PageProps = SidebarData & { frames: FrameData[], canva: CanvaState }
 
 type Tab = "library" | "review" | "ignored"
 
@@ -30,7 +31,16 @@ const pill = (active: boolean) => cn(
  * Frames designed in Canva. Every change only lives in this page's state for
  * now: saving them comes with the next step of the feature.
  */
-export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageProps) {
+export default function FramesIndex({ frames: initialFrames, canva, ...sidebar }: PageProps) {
+    const { flash } = usePage<PageProps>()
+    const canvaError = (flash as { canva_error?: string }).canva_error
+
+    useEffect(() => {
+        if (canvaError) {
+            toast.error(canvaError)
+        }
+    }, [canvaError])
+
     const [frames, setFrames] = useState(initialFrames)
     const [tab, setTab] = useState<Tab>("library")
     const [search, setSearch] = useState("")
@@ -104,19 +114,7 @@ export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageP
             title="Administration / Frames"
             sidebar={sidebar}
             description="Frames designed in Canva, offered to clients to get ideas and pick theirs."
-            actions={
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <span tabIndex={0}>
-                            <Button variant="outline" disabled>
-                                <RefreshCwIcon />
-                                Sync
-                            </Button>
-                        </span>
-                    </TooltipTrigger>
-                    <TooltipContent>Canva sync is coming soon</TooltipContent>
-                </Tooltip>
-            }
+            actions={<CanvaSyncButton canva={canva} />}
         >
             <Tabs value={tab} onValueChange={(value) => changeTab(value as Tab)}>
                 <TabsList variant="line" className="mb-2">
