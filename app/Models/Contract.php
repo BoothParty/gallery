@@ -30,6 +30,7 @@ class Contract extends Model
         'signer_name',
         'signer_email',
         'signing_token',
+        'rental',
         'sent_at',
         'signed_at',
     ];
@@ -72,6 +73,7 @@ class Contract extends Model
         return [
             'status' => ContractStatus::class,
             'signing_token' => 'encrypted',
+            'rental' => 'array',
             'sent_at' => 'datetime',
             'signed_at' => 'datetime',
         ];

@@ -16,7 +16,7 @@ class NotionPageSearchController extends Controller
         abort_if(blank(config('services.notion.token')), 404);
 
         try {
-            $pages = $notionPages->search($request->string('search')->toString());
+            $pages = $notionPages->search($request->string('search')->toString(), $request->boolean('upcoming'));
         } catch (Throwable $exception) {
             report($exception);
 

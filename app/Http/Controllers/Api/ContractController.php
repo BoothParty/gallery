@@ -73,18 +73,19 @@ class ContractController extends Controller
     }
 
     /**
-     * Sends a draft to its client. A Notion page given along is read first and
-     * linked once the contract is out; without one, the current link stays.
+     * Sends a draft to its client. A Notion page given along replaces the
+     * current link before the send, which keeps that page's rental on the
+     * contract; without one, the current link stays.
      */
     public function send(SendContractRequest $request, Contract $contract, ContractSignature $contractSignature): ContractResource
     {
         $notionPage = $this->resolveNotionPage($request->validated('notion_page_id'), 'notion_page_id');
 
-        $contractSignature->send($contract, $request->validated('signer_name'), $request->validated('signer_email'));
-
         if ($notionPage !== null) {
             $contract->linkNotionPage($notionPage);
         }
+
+        $contractSignature->send($contract, $request->validated('signer_name'), $request->validated('signer_email'));
 
         return ContractResource::make($contract);
     }

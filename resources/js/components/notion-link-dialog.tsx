@@ -8,8 +8,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 /** What a model using the HasNotionPage trait hands over through notionLinkData(). */
 export type NotionLinkData = { title: string, description: string, page: NotionPage | null }
 
-/** The model being linked, and where its page is saved: the route takes `{ page_id: string | null }`. */
-export type NotionLinkTarget = { link: NotionLinkData, updateUrl: string }
+/**
+ * The model being linked, and where its page is saved: the route takes `{ page_id: string | null }`.
+ * `upcoming` narrows the search to the rentals still to come, see NotionPagePicker.
+ */
+export type NotionLinkTarget = { link: NotionLinkData, updateUrl: string, upcoming?: boolean }
 
 /** Links any model to a Notion page; open while `target` is set. */
 export function NotionLinkDialog({ target, onClose }: { target: NotionLinkTarget | null, onClose: () => void }) {
@@ -52,6 +55,7 @@ function NotionLinkForm({ target, onClose }: { target: NotionLinkTarget, onClose
             </DialogHeader>
             <NotionPagePicker
                 defaultOpen
+                upcoming={target.upcoming}
                 value={draft}
                 onChange={(page) => {
                     setDraft(page)

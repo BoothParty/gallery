@@ -12,13 +12,15 @@ type PickerProps = {
     onChange: (page: NotionPage | null) => void
     /** Opens on the search rather than collapsed, unless a page is already picked. */
     defaultOpen?: boolean
+    /** Searches only the pages dated today or later and not closed: the rentals a contract may still be sent for. */
+    upcoming?: boolean
 }
 
 const boxClass = "flex h-10 w-full items-center gap-2.25 rounded-md border border-input px-3 text-sm"
 const iconButtonClass = "flex size-7 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
 
 /** Select-like search over the Notion pages: collapsed, searching, or showing the picked page. */
-export function NotionPagePicker({ value, onChange, defaultOpen = false }: PickerProps) {
+export function NotionPagePicker({ value, onChange, defaultOpen = false, upcoming = false }: PickerProps) {
     const [searching, setSearching] = useState(defaultOpen && value === null)
     const [query, setQuery] = useState("")
     const [pages, setPages] = useState<NotionPage[] | null>(null)
@@ -33,7 +35,7 @@ export function NotionPagePicker({ value, onChange, defaultOpen = false }: Picke
         setLoading(true)
         const controller = new AbortController()
         const timer = setTimeout(() => {
-            fetch(route("admin.notion.pages", { search: query }), { headers: { Accept: "application/json" }, signal: controller.signal })
+            fetch(route("admin.notion.pages", upcoming ? { search: query, upcoming: 1 } : { search: query }), { headers: { Accept: "application/json" }, signal: controller.signal })
                 .then((response) => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`)))
                 .then((found: NotionPage[]) => {
                     setFailed(false)
@@ -53,7 +55,7 @@ export function NotionPagePicker({ value, onChange, defaultOpen = false }: Picke
             clearTimeout(timer)
             controller.abort()
         }
-    }, [query, searching])
+    }, [query, searching, upcoming])
 
     if (value) {
         return (

@@ -175,7 +175,7 @@ it('links the draft to its notion page from the review', function () {
     fakeSendableDraft();
     $pinel = new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1');
     $this->mock(NotionPages::class, function ($mock) use ($pinel) {
-        $mock->shouldReceive('search')->andReturn([$pinel]);
+        $mock->shouldReceive('search')->with('', true)->andReturn([$pinel]);
         $mock->shouldReceive('find')->with('p1')->andReturn($pinel);
     });
     $contract = Contract::factory()->create(['documenso_envelope_id' => 'envelope_abc']);
@@ -211,7 +211,7 @@ it('links a signed contract to its notion page', function () {
     config()->set('services.notion.token', 'secret_test');
     $pinel = new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1');
     $this->mock(NotionPages::class, function ($mock) use ($pinel) {
-        $mock->shouldReceive('search')->andReturn([$pinel]);
+        $mock->shouldReceive('search')->with('', true)->andReturn([$pinel]);
         $mock->shouldReceive('find')->with('p1')->andReturn($pinel);
     });
     $contract = Contract::factory()->signed()->create(['title' => 'Contrat Pinel']);

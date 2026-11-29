@@ -22,6 +22,7 @@ class ContractController extends Controller
             'contract' => [
                 'title' => $contract->title,
                 'signed_at' => $contract->signed_at?->toIso8601String(),
+                'rental' => $contract->rental,
                 'signing_url' => $contract->status === ContractStatus::Sent
                     ? $documenso->signingUrl($contract->signing_token)
                     : null,

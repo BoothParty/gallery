@@ -265,11 +265,15 @@ describe('notion page', function () {
         Http::assertNothingSent();
     });
 
-    it('links the notion page given when sending', function () {
+    it('links the notion page given when sending, and keeps its rental', function () {
         fakeDocumensoForApi();
-        $this->mock(NotionPages::class, fn ($mock) => $mock->shouldReceive('find')->with('p1')
-            ->andReturn(new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1')));
+        $rental = ['date' => '2027-06-12', 'offer' => 'Offre premium', 'printing' => false, 'prints' => null, 'options' => []];
+        $this->mock(NotionPages::class, function ($mock) use ($rental) {
+            $mock->shouldReceive('find')->with('p1')->andReturn(new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1'));
+            $mock->shouldReceive('rental')->once()->with('p1')->andReturn($rental);
+        });
         $contract = Contract::factory()->create(['documenso_envelope_id' => 'envelope_abc']);
+        $contract->linkNotionPage(new NotionPage('p0', 'Mariage Durand', 'https://notion.so/p0'));
 
         $this->postJson(route('api.contracts.send', $contract), [
             'signer_name' => 'Camille Martin',
@@ -279,10 +283,14 @@ describe('notion page', function () {
             ->assertOk()
             ->assertJsonPath('data.status', 'sent')
             ->assertJsonPath('data.notion_page.id', 'p1');
+
+        expect($contract->fresh()->rental)->toEqual($rental);
     });
 
     it('keeps the notion page when sending without one', function () {
         fakeDocumensoForApi();
+        $this->mock(NotionPages::class, fn ($mock) => $mock->shouldReceive('rental')->with('p1')
+            ->andReturn(['date' => null, 'offer' => null, 'printing' => false, 'prints' => null, 'options' => []]));
         $contract = Contract::factory()->create(['documenso_envelope_id' => 'envelope_abc']);
         $contract->linkNotionPage(new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1'));
 

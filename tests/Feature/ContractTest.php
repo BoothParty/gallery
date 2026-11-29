@@ -41,3 +41,15 @@ it('is reached through the uuid only', function () {
 
     $this->get("/contrat/{$contract->id}")->assertNotFound();
 });
+
+it('gives the client page the rental recap', function () {
+    $rental = ['date' => '2027-06-12', 'offer' => 'Offre premium', 'printing' => true, 'prints' => 300, 'options' => ['Galerie en ligne']];
+    $linked = Contract::factory()->sent()->create(['rental' => $rental]);
+    $unlinked = Contract::factory()->sent()->create();
+
+    $this->get(route('contracts.show', $linked->uuid))
+        ->assertInertia(fn ($page) => $page->where('contract.rental', $rental)->etc());
+
+    $this->get(route('contracts.show', $unlinked->uuid))
+        ->assertInertia(fn ($page) => $page->where('contract.rental', null)->etc());
+});

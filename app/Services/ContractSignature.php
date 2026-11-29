@@ -6,8 +6,10 @@ use App\Enums\ContractStatus;
 use App\Exceptions\DocumensoException;
 use App\Models\Contract;
 use App\Models\User;
+use App\Services\Notion\NotionPages;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * Puts a contract up for signature in two steps: a Documenso draft as soon
@@ -27,6 +29,7 @@ class ContractSignature
 
     public function __construct(
         private readonly Documenso $documenso,
+        private readonly NotionPages $notionPages,
     ) {}
 
     public function draft(UploadedFile $pdf, ?User $user): Contract
@@ -82,10 +85,13 @@ class ContractSignature
 
     /**
      * The recipient is read again at this point rather than at the drop: the
-     * draft may have been edited in Documenso since.
+     * draft may have been edited in Documenso since. So is the rental of its
+     * Notion page, kept on the contract as the client is sent it: a sent
+     * contract does not change any more, its recap neither.
      *
-     * @throws ValidationException when the contract is not a draft, or its
-     *                             envelope has no single client to sign it.
+     * @throws ValidationException when the contract is not a draft, its
+     *                             envelope has no single client to sign it,
+     *                             or its rental cannot be read.
      */
     public function send(Contract $contract, string $signerName, string $signerEmail): void
     {
@@ -95,6 +101,7 @@ class ContractSignature
             ]);
         }
 
+        $rental = $this->rental($contract);
         $envelopeId = $contract->documenso_envelope_id;
         $envelope = $this->documenso->envelope($envelopeId);
         $issues = $this->issues($envelope);
@@ -117,8 +124,31 @@ class ContractSignature
             'signer_name' => $signerName,
             'signer_email' => $signerEmail,
             'signing_token' => $token,
+            'rental' => $rental,
             'sent_at' => now(),
         ]);
+    }
+
+    /**
+     * @return array{date: ?string, offer: ?string, printing: bool, prints: ?int, options: list<string>}|null
+     *
+     * @throws ValidationException when Notion cannot be read: the recap would be lost for good.
+     */
+    private function rental(Contract $contract): ?array
+    {
+        if ($contract->notionLink === null || blank(config('services.notion.token'))) {
+            return null;
+        }
+
+        try {
+            return $this->notionPages->rental($contract->notionLink->page_id);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            throw ValidationException::withMessages([
+                'contract' => 'The rental could not be read from Notion, try again in a moment.',
+            ]);
+        }
     }
 
     /**

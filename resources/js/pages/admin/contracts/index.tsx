@@ -136,6 +136,7 @@ export default function ContractsIndex({ rows, notion_enabled: notionEnabled, ..
                 target={notionContract && {
                     link: notionContract.notion_link,
                     updateUrl: route("admin.contracts.notion-page", notionContract.id),
+                    upcoming: true,
                 }}
                 onClose={() => setNotionContract(null)}
             />
