@@ -57,7 +57,8 @@ it('publishes a design from the review tab into the library', function () {
 
     $page->click('[data-tab-count=review]')
         ->assertCount('[data-review-row]', 3)
-        ->assertSee('No category detected in the Canva title.')
+        ->assertSee('No category: pick one before publishing.')
+        ->assertDontSee('Detected')
         ->click('[data-review-row="Eucalyptus"] >> text=Publish')
         ->assertSee('“Eucalyptus” added to the library')
         ->assertSeeIn('[data-tab-count=library]', '15')
@@ -105,6 +106,7 @@ it('renames and hides a library frame from its sheet', function () {
 
     $page->click('[aria-label="Edit the frame Terracotta"]')
         ->assertSee('Library frame')
+        ->assertDontSee('Detected')
         ->fill('[role=dialog] input[aria-label="Frame name"]', 'Terre cuite')
         ->click('[aria-label="Visible in the client catalogue"]')
         ->assertSee('Only admins can see it.')

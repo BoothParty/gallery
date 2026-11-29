@@ -252,10 +252,6 @@ export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageP
                 </TabsContent>
 
                 <TabsContent value="review" className="flex flex-col gap-3">
-                    <p className="max-w-[72ch] text-sm text-muted-foreground">
-                        Designs picked up from the Canva folder. Pages are mapped to the variants from the number of photo slots found,
-                        and categories suggested from the title: check them before publishing.
-                    </p>
                     {review.map((frame) => (
                         <FrameReviewRow
                             key={frame.id}

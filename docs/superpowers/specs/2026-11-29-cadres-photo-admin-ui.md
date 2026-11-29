@@ -33,8 +33,7 @@ Canva viendra dans une PR séparée.
   - **Ignored** : une ligne par design, avec « Back to review » ;
   - **tiroir de détail** (`Sheet`) : nom modifiable, lien « Open in Canva »,
     aperçu par variante, association page → ×1 / ×4 / Ignore, catégories,
-    format (avec « Detected from Canva: … »), interrupteur de visibilité
-    client, et pied qui dépend du statut (Ignore + Publish, Remove from library
+    format (réglé à la main), interrupteur de visibilité client, et pied qui dépend du statut (Ignore + Publish, Remove from library
     + Done, Back to review).
 - Toutes les interactions modifient l'**état local** de la page et affichent
   le toast de la maquette. Rien n'est enregistré : un rechargement revient aux
@@ -72,7 +71,7 @@ id (uuid), name, status, hidden (bool), orientation, width, height,
 categories: string[], published_at, created_at,
 canva: { design_id, title, edit_url, updated_at },
 can_be_published (bool), missing_variants: ("x1"|"x4")[],
-pages: [{ id, position, photo_slots, variant, image_url (null tant qu'il n'y a pas d'export) }]
+pages: [{ id, position, variant, image_url (null tant qu'il n'y a pas d'export) }]
 ```
 
   `can_be_published` et `missing_variants` sont calculés à partir des pages
@@ -82,7 +81,7 @@ pages: [{ id, position, photo_slots, variant, image_url (null tant qu'il n'y a p
   dans le groupe admin.
 - `FrameSeeder` appelé par `DatabaseSeeder` hors production : les 14 cadres
   de bibliothèque, les 3 à traiter et 1 ignoré de la maquette (noms, titres
-  Canva, catégories, orientations, pages et nombre d'emplacements). Deux cadres
+  Canva, catégories, orientations, pages et leurs variantes). Deux cadres
   masqués, et un cadre à traiter sans catégorie.
 
 ### Front
@@ -95,10 +94,11 @@ pages: [{ id, position, photo_slots, variant, image_url (null tant qu'il n'y a p
   `canBePublished`, `missingVariants`, `warningFor`, `assignVariant`). Le
   découpage exact est laissé au constructeur.
 - **Aperçu** : l'image de la page si `image_url` est renseigné. Sinon, un
-  rectangle au ratio du cadre avec les emplacements photo dessinés en grille,
-  d'après `photo_slots` (1 = un grand emplacement, 4 = une grille 2×2, 0 =
-  aucun), plus le nom du cadre en légende. Cette version de repli restera
-  utile après la synchro, pour les pages sans export.
+  rectangle vide au ratio du cadre, avec son nom. Cette version de repli
+  restera utile après la synchro, pour les pages sans export.
+- **Pas de détection** : les designs Canva sont nommés librement
+  (« 12-12-26_Amblot »). Seul le ratio est connu ; aucun libellé ne parle de
+  détection automatique, et le format reste réglable à la main.
 - **Libellés anglais** :
 
   | Catégorie | Libellé |
@@ -112,9 +112,9 @@ pages: [{ id, position, photo_slots, variant, image_url (null tant qu'il n'y a p
 
   Formats : Portrait / Landscape. Variantes : ×1 / ×4.
 - **Badge « Hidden from clients »** sur les cartes masquées.
-- **Avertissements** (repris de la maquette, en anglais), dans cet ordre :
-  aucune catégorie, plusieurs pages à 1 emplacement, aucune page associée, pas
-  de ×4, pas de ×1.
+- **Avertissements**, dans cet ordre : « No category: pick one before
+  publishing. », « No page mapped. », « No ×4 variant in this design. »,
+  « No ×1 variant in this design. ».
 - **Bouton « Sync »** désactivé, avec une infobulle « Canva sync is coming
   soon ».
 - Composants shadcn existants (`Sheet`, `Tabs`, `Badge`, `Checkbox`,

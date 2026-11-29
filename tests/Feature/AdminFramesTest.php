@@ -11,7 +11,7 @@ beforeEach(function () {
 it('lists every frame with its pages, newest first', function () {
     $older = Frame::factory()->withPages()->published()->create(['created_at' => now()->subDay()]);
     $newer = Frame::factory()->create(['name' => 'Eucalyptus', 'categories' => []]);
-    FramePage::factory()->for($newer)->create(['position' => 0, 'photo_slots' => 1]);
+    FramePage::factory()->for($newer)->create(['position' => 0]);
 
     $this->get(route('admin.frames.index'))
         ->assertOk()

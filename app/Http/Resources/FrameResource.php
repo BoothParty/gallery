@@ -52,7 +52,6 @@ class FrameResource extends JsonResource
             'pages' => $this->pages->map(fn (FramePage $page) => [
                 'id' => $page->id,
                 'position' => $page->position,
-                'photo_slots' => $page->photo_slots,
                 'variant' => $page->variant?->value,
                 // Filled once the Canva sync exports the pages.
                 'image_url' => null,

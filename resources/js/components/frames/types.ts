@@ -6,7 +6,6 @@ export type FrameVariant = "x1" | "x4"
 export type FramePageData = {
     id: number
     position: number
-    photo_slots: number | null
     variant: FrameVariant | null
     /** The page exported from Canva; null until the sync brings it. */
     image_url: string | null

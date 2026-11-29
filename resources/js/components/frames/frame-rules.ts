@@ -27,15 +27,12 @@ export function canBePublished(frame: FrameData): boolean {
     return frame.categories.length > 0 && frame.pages.some((page) => page.variant !== null)
 }
 
-/** The first thing to check on a design waiting for review, or null when nothing stands out. */
+/** The first thing to fix on a design waiting for review, or null when nothing stands out. */
 export function warningFor(frame: FrameData): string | null {
     const missing = missingVariants(frame)
 
     if (frame.categories.length === 0) {
-        return "No category detected in the Canva title."
-    }
-    if (frame.pages.filter((page) => page.photo_slots === 1).length > 1) {
-        return "Several 1-photo pages: check which one is the ×1 variant."
+        return "No category: pick one before publishing."
     }
     if (missing.length === VARIANTS.length) {
         return "No page mapped."

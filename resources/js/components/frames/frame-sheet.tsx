@@ -13,7 +13,7 @@ import {
     missingVariants,
     withRules,
 } from "@/components/frames/frame-rules"
-import type { FrameData, FrameOrientation, FrameVariant } from "@/components/frames/types"
+import type { FrameData, FrameVariant } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -71,7 +71,6 @@ function FrameSheetBody({ frame, onClose, onChange, onPublish, onIgnore, onReque
     const previewPage = current ? frame.pages.find((page) => page.variant === current) : frame.pages[0]
     const missing = missingVariants(frame)
     const publishable = canBePublished(frame)
-    const detected: FrameOrientation = frame.width > frame.height ? "landscape" : "portrait"
 
     const set = (change: Partial<FrameData>) => onChange(withRules({ ...frame, ...change }))
 
@@ -133,12 +132,7 @@ function FrameSheetBody({ frame, onClose, onChange, onPublish, onIgnore, onReque
                             >
                                 <div className="flex items-center gap-2.5">
                                     <FramePreview frame={frame} page={page} size="xs" />
-                                    <div className="flex flex-col">
-                                        <span className="text-sm font-medium">Page {page.position + 1}</span>
-                                        <span className="text-xs text-muted-foreground">
-                                            {page.photo_slots ? `${page.photo_slots} photo slot${page.photo_slots > 1 ? "s" : ""}` : "No photo slot"}
-                                        </span>
-                                    </div>
+                                    <span className="text-sm font-medium">Page {page.position + 1}</span>
                                 </div>
                                 <div data-page-variant={page.position} className="flex rounded-md bg-muted p-0.5">
                                     {([...VARIANTS, null] as const).map((variant) => (
@@ -210,9 +204,6 @@ function FrameSheetBody({ frame, onClose, onChange, onPublish, onIgnore, onReque
                                 </button>
                             ))}
                         </div>
-                        <span className="text-xs text-muted-foreground">
-                            Detected from Canva: {detected}{frame.orientation !== detected && " (changed)"}
-                        </span>
                     </div>
                     <div className="flex flex-col gap-2.5">
                         <span className={sectionLabel}>Client catalogue</span>

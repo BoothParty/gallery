@@ -5,7 +5,6 @@ import { CATEGORY_LABELS, ORIENTATION_LABELS, VARIANT_LABELS, canBePublished, co
 import type { FrameData } from "@/components/frames/types"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { formatShortDate } from "@/lib/datetime"
 import { cn } from "@/lib/utils"
 
 type FrameReviewRowProps = {
@@ -19,7 +18,6 @@ type FrameReviewRowProps = {
 export function FrameReviewRow({ frame, onIgnore, onReview, onPublish }: FrameReviewRowProps) {
     const warning = warningFor(frame)
     const publishable = canBePublished(frame)
-    const detected = frame.canva.updated_at ?? frame.created_at
 
     return (
         <div data-review-row={frame.name} className="flex flex-wrap items-center gap-5 rounded-lg border bg-card p-4">
@@ -38,7 +36,6 @@ export function FrameReviewRow({ frame, onIgnore, onReview, onPublish }: FrameRe
             <div className="flex min-w-[220px] flex-1 flex-col gap-1.5">
                 <span className="font-medium">{frame.canva.title}</span>
                 <span className="text-xs text-muted-foreground">
-                    {detected && `Detected ${formatShortDate(detected)} · `}
                     {plural(frame.pages.length, "page")} · {frame.width} × {frame.height} px
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
