@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\Party;
+use App\Services\Notion\NotionPage;
 use App\Services\PartySources\NotionPartySource;
 use Carbon\CarbonImmutable;
 use GuzzleHttp\Client as GuzzleClient;
@@ -58,6 +60,7 @@ it('maps the notion rows to party source events', function () {
     expect($events[0]->id)->toBe('aaaaaaaa-0000-0000-0000-000000000003');
     expect($events[0]->name)->toBe('Soirée Teclib');
     expect($events[0]->startsAt)->toBeNull();
+    expect($events[0]->url)->toBe('https://www.notion.so/aaaaaaaa000000000000000000000003');
 });
 
 it('reads the event date from the configured property', function () {
@@ -201,4 +204,32 @@ it('stays out of the enabled sources while no token is configured', function () 
     expect(config('party.sources'))
         ->toHaveKey('stub')
         ->not->toHaveKey('notion');
+});
+
+it('links a party to the page of its event', function () {
+    $party = Party::factory()->create();
+
+    notionSourceWithResponses([])->link($party, 'page-1', 'Mariage Pinel', 'https://www.notion.so/page1');
+
+    expect($party->notionLink->only('page_id', 'title', 'url'))
+        ->toBe(['page_id' => 'page-1', 'title' => 'Mariage Pinel', 'url' => 'https://www.notion.so/page1']);
+});
+
+it('rebuilds the page url of an event cached without one', function () {
+    $party = Party::factory()->create();
+
+    notionSourceWithResponses([])->link($party, 'aaaa-bbbb', 'Mariage Pinel', null);
+
+    expect($party->notionLink->url)->toBe('https://www.notion.so/aaaabbbb');
+});
+
+it('names the latest event party linked to each page', function () {
+    $page = fn (string $id): NotionPage => new NotionPage($id, 'Fiche', 'https://www.notion.so/'.$id);
+    Party::factory()->create(['name' => 'first'])->linkNotionPage($page('page-1'));
+    Party::factory()->create(['name' => 'second'])->linkNotionPage($page('page-1'));
+    Party::factory()->transfer()->create()->linkNotionPage($page('page-2'));
+    Party::factory()->create(['name' => 'elsewhere'])->linkNotionPage($page('page-3'));
+
+    expect(notionSourceWithResponses([])->importedParties(['page-1', 'page-2']))
+        ->toBe(['page-1' => 'second']);
 });

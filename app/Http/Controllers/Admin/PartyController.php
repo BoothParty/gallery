@@ -4,9 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\PartyActivityType;
 use App\Enums\PartyKind;
+use App\Http\Controllers\Concerns\ResolvesNotionPages;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\BulkStorePartiesRequest;
-use App\Http\Requests\StorePartyRequest;
+use App\Http\Requests\StoreAdminPartyRequest;
 use App\Http\Requests\UpdateAdminPartyRequest;
 use App\Models\Party;
 use App\Models\User;
@@ -26,6 +27,8 @@ use Inertia\Response;
 
 class PartyController extends Controller
 {
+    use ResolvesNotionPages;
+
     /**
      * One row per party feeds both the table and the edit dialog. Dates go out
      * as absolute instants; the admin forms convert them to and from the
@@ -47,7 +50,7 @@ class PartyController extends Controller
             ),
             'rows' => Party::query()
                 ->where('kind', PartyKind::Event)
-                ->with('user:id,name')
+                ->with(['user:id,name', 'notionLink'])
                 ->withPicturesSummary()
                 ->oldest('id')
                 ->get()
@@ -63,30 +66,39 @@ class PartyController extends Controller
                     'created_at' => $party->created_at?->toIso8601String(),
                     'banner_url' => $party->bannerUrl(),
                     'host_edit_url' => $party->hostEditUrl(),
+                    'notion_link' => $party->notionLinkData(),
                 ]),
+            'notion_enabled' => filled(config('services.notion.token')),
         ]);
     }
 
-    public function store(StorePartyRequest $request): RedirectResponse
+    /**
+     * The Notion page is read before the party is created, so a page that
+     * cannot be found leaves nothing behind.
+     */
+    public function store(StoreAdminPartyRequest $request): RedirectResponse
     {
-        Party::query()->create($request->validated());
+        $notionPage = $this->resolveNotionPage($request->validated('notion_page_id'), 'notion_page_id');
+        $party = Party::query()->create($request->safe()->except('notion_page_id'));
+
+        if ($notionPage !== null) {
+            $party->linkNotionPage($notionPage);
+        }
 
         return to_route('admin.parties.index');
     }
 
-    public function bulkStore(BulkStorePartiesRequest $request): RedirectResponse
+    public function bulkStore(BulkStorePartiesRequest $request, PartySourceManager $partySourceManager): RedirectResponse
     {
         $parties = $request->validated('parties');
 
-        DB::transaction(function () use ($parties): void {
+        DB::transaction(function () use ($parties, $partySourceManager): void {
             foreach ($parties as $party) {
-                $sourceEventId = $party['source_event_id'] ?? null;
+                $createdParty = Party::query()->create(['name' => $party['name']]);
 
-                Party::query()->create([
-                    'name' => $party['name'],
-                    'source_key' => $sourceEventId === null ? null : Str::before($sourceEventId, ':'),
-                    'source_event_id' => $sourceEventId,
-                ]);
+                if (isset($party['source_event_id'])) {
+                    $partySourceManager->linkImportedParty($createdParty, $party['source_event_id']);
+                }
             }
         });
 

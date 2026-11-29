@@ -2,7 +2,10 @@
 
 use App\Models\Party;
 use App\Models\User;
+use App\Services\Notion\NotionPage;
+use App\Services\PartySources\NotionPartySource;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 beforeEach(function () {
     $this->actingAs(User::factory()->create());
@@ -23,6 +26,25 @@ function cacheStaleSourceEvents(): void
     ]], now()->addMinutes(10));
 }
 
+/**
+ * Enable the Notion source with its listing already cached, so neither the
+ * page nor the bulk import ever reaches Notion.
+ *
+ * @param  list<array{id: string, name: string, url: string|null}>  $events
+ */
+function cacheBulkNotionEvents(array $events): void
+{
+    config()->set('party.sources', ['notion' => NotionPartySource::class]);
+
+    Cache::put('party-sources.upcoming-events', collect($events)->map(fn (array $event): array => [
+        ...$event,
+        'starts_at' => null,
+        'gallery_name' => null,
+        'source_key' => 'notion',
+        'source_label' => 'Notion',
+    ])->all(), now()->addMinutes(10));
+}
+
 it('exposes the party domain and defers the upcoming source events', function () {
     $this->get('/admin/parties')
         ->assertOk()
@@ -37,6 +59,7 @@ it('exposes the party domain and defers the upcoming source events', function ()
                     ->has('name')
                     ->has('starts_at')
                     ->has('gallery_name')
+                    ->has('url')
                     ->has('party_name')
                     ->has('already_imported')
                     ->where('source_key', 'stub')
@@ -48,16 +71,19 @@ it('exposes the party domain and defers the upcoming source events', function ()
 });
 
 it('carries the real party name of the events already imported', function () {
-    Party::factory()
-        ->fromSourceEvent('stub:stub-domaine-des-tilleuls')
-        ->create(['name' => 'mariage-domaine-des-tilleuls']);
+    cacheBulkNotionEvents([
+        ['id' => 'notion:page-1', 'name' => 'Mariage Pinel', 'url' => null],
+        ['id' => 'notion:page-2', 'name' => 'Soirée Teclib', 'url' => null],
+    ]);
+    Party::factory()->create(['name' => 'mariage-pinel'])
+        ->linkNotionPage(new NotionPage('page-1', 'Mariage Pinel', 'https://www.notion.so/page1'));
 
     $this->get('/admin/parties')
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->loadDeferredProps(fn ($reload) => $reload
-                ->where('upcomingSourceEvents.0.id', 'stub:stub-domaine-des-tilleuls')
-                ->where('upcomingSourceEvents.0.party_name', 'mariage-domaine-des-tilleuls')
+                ->where('upcomingSourceEvents.0.id', 'notion:page-1')
+                ->where('upcomingSourceEvents.0.party_name', 'mariage-pinel')
                 ->where('upcomingSourceEvents.1.party_name', null)
             )
             ->etc()
@@ -102,28 +128,36 @@ it('creates several parties at once from the selected events', function () {
         ->toBe(['domaine-des-tilleuls', 'chateau-de-la-motte']);
 });
 
-it('keeps track of the source event each party was created from', function () {
+it('links each party created from a notion event to its page', function () {
+    cacheBulkNotionEvents([['id' => 'notion:page-1', 'name' => 'Mariage Pinel', 'url' => 'https://www.notion.so/page1']]);
+
     $this->post('/admin/parties/bulk', [
-        'parties' => [
-            ['name' => 'domaine-des-tilleuls', 'source_event_id' => 'stub:stub-domaine-des-tilleuls'],
-        ],
+        'parties' => [['name' => 'mariage-pinel', 'source_event_id' => 'notion:page-1']],
     ])->assertRedirect('/admin/parties');
 
-    $party = Party::query()->where('name', 'domaine-des-tilleuls')->firstOrFail();
-
-    expect($party->source_key)->toBe('stub');
-    expect($party->source_event_id)->toBe('stub:stub-domaine-des-tilleuls');
+    expect(Party::firstWhere('name', 'mariage-pinel')->notionLink->only('page_id', 'title', 'url'))
+        ->toBe(['page_id' => 'page-1', 'title' => 'Mariage Pinel', 'url' => 'https://www.notion.so/page1']);
 });
 
-it('leaves the source columns empty when no event is provided', function () {
+it('links the party with a rebuilt title and url when the event left the cache', function () {
+    Log::spy();
+    cacheBulkNotionEvents([]);
+
+    $this->post('/admin/parties/bulk', [
+        'parties' => [['name' => 'mariage-pinel', 'source_event_id' => 'notion:page-1']],
+    ])->assertRedirect('/admin/parties');
+
+    expect(Party::firstWhere('name', 'mariage-pinel')->notionLink->only('page_id', 'title', 'url'))
+        ->toBe(['page_id' => 'page-1', 'title' => 'mariage-pinel', 'url' => 'https://www.notion.so/page1']);
+    Log::shouldHaveReceived('warning')->with('Imported party left unlinked', Mockery::any())->once();
+});
+
+it('creates a party without any link when no event is provided', function () {
     $this->post('/admin/parties/bulk', [
         'parties' => [['name' => 'manual-party']],
     ])->assertRedirect('/admin/parties');
 
-    $party = Party::query()->where('name', 'manual-party')->firstOrFail();
-
-    expect($party->source_key)->toBeNull();
-    expect($party->source_event_id)->toBeNull();
+    expect(Party::firstWhere('name', 'manual-party')->notionLink)->toBeNull();
 });
 
 it('requires at least one selected event', function () {

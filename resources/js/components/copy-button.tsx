@@ -9,7 +9,10 @@ type CopyButtonProps = {
     size?: "default" | "sm"
 }
 
-/** Copies a value, then turns green and reads "Copied" for a moment. */
+/**
+ * Copies a value, then turns green and reads "Copied" for a moment. The default
+ * size matches the height of the field it sits beside.
+ */
 export function CopyButton({ value, label = "Copy", size = "default" }: CopyButtonProps) {
     const [copied, setCopied] = useState(false)
 
@@ -28,7 +31,7 @@ export function CopyButton({ value, label = "Copy", size = "default" }: CopyButt
             type="button"
             size={size}
             variant="outline"
-            className={cn(copied && "border-success bg-success/10 text-success hover:bg-success/10 hover:text-success")}
+            className={cn(size === "default" && "h-10", copied && "border-success bg-success/10 text-success hover:bg-success/10 hover:text-success")}
             onClick={(event) => {
                 event.stopPropagation()
                 navigator.clipboard.writeText(value).then(() => setCopied(true), () => {})

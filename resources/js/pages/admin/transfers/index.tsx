@@ -7,6 +7,10 @@ import { CopyButton } from "@/components/copy-button"
 import { DataTable, dataColumn, type RowAction } from "@/components/data-table"
 import { FormField } from "@/components/form-field"
 import { ExpiryBadge, StateBadge } from "@/components/expiry-badges"
+import { ExpiryChoice, expireAtFor, type ExpirySelection } from "@/components/expiry-choice"
+import { NotionLinkDialog, type NotionLinkData } from "@/components/notion-link-dialog"
+import { notionPageColumn, notionRowActions } from "@/components/notion-page-column"
+import { NotionPagePicker, type NotionPage } from "@/components/notion-page-picker"
 import { PartySummary } from "@/components/party-summary"
 import { FolderPicker, type PickedFolder } from "@/components/transfers/folder-picker"
 import { PageDropZone } from "@/components/transfers/page-drop-zone"
@@ -21,7 +25,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { useUploadQueue } from "@/hooks/use-upload-queue"
-import { formatShortDate, withOnlineState } from "@/lib/datetime"
+import { withOnlineState } from "@/lib/datetime"
 import { analyseFolder, suggestName, type CollectedFolder } from "@/lib/folder-drop"
 import { xsrfHeaders } from "@/lib/upload-queue"
 
@@ -38,13 +42,14 @@ type TransferRow = {
     expire_at: string | null
     created_at: string | null
     public_url: string
+    notion_link: NotionLinkData
     /** Derived from expire_at on the page, so the table can filter on it. */
     state: "Online" | "Expired"
 }
 
-type PageProps = SidebarData & { rows: Omit<TransferRow, "state">[] }
+type PageProps = SidebarData & { rows: Omit<TransferRow, "state">[], notion_enabled: boolean }
 
-const columns = [
+const buildColumns = (notionEnabled: boolean, onLinkNotion: (transfer: TransferRow) => void) => [
     dataColumn<TransferRow>("display_name", "Name", {
         cell: (transfer) => (
             <PartySummary
@@ -57,6 +62,7 @@ const columns = [
             />
         ),
     }),
+    ...(notionEnabled ? [notionPageColumn(onLinkNotion)] : []),
     dataColumn<TransferRow>("state", "State", { cell: (transfer) => <StateBadge state={transfer.state} /> }),
     dataColumn<TransferRow>("created_at", "Created", { type: "datetime" }),
     dataColumn<TransferRow>("downloads_count", "Activity", {
@@ -75,16 +81,8 @@ const columns = [
 /** "new" opens the creation dialog, a row opens the completion of that transfer. */
 type DialogState = { transfer: TransferRow | null } | null
 
-const EXPIRY_CHOICES = [
-    { days: 0, label: "No expiry" },
-    { days: 7, label: "7 days" },
-    { days: 30, label: "30 days" },
-    { days: 90, label: "90 days" },
-]
-
-const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString()
-
-export default function TransfersIndex({ rows, ...sidebar }: PageProps) {
+export default function TransfersIndex({ rows, notion_enabled: notionEnabled, ...sidebar }: PageProps) {
+    const [notionTransfer, setNotionTransfer] = useState<TransferRow | null>(null)
     const [dialog, setDialog] = useState<DialogState>(null)
     // Closing keeps the dialog's state: an upload goes on behind it and can be shown again.
     const [isOpen, setIsOpen] = useState(false)
@@ -92,7 +90,8 @@ export default function TransfersIndex({ rows, ...sidebar }: PageProps) {
     const [folder, setFolder] = useState<PickedFolder | null>(null)
     const [excluded, setExcluded] = useState<Set<string>>(new Set())
     const [name, setName] = useState("")
-    const [expiryDays, setExpiryDays] = useState(0)
+    const [expiry, setExpiry] = useState<ExpirySelection>(0)
+    const [newNotionPage, setNewNotionPage] = useState<NotionPage | null>(null)
     const [createdUrl, setCreatedUrl] = useState<string | null>(null)
     const reloadRows = useCallback(() => router.reload({ only: ["rows"] }), [])
     const queue = useUploadQueue(reloadRows)
@@ -105,6 +104,8 @@ export default function TransfersIndex({ rows, ...sidebar }: PageProps) {
     const selected = folder?.analysis.groups.filter((group) => !excluded.has(group.folder)).flatMap((group) => group.items) ?? []
     const canSend = selected.length > 0 && (transfer !== null || name.trim() !== "")
 
+    const columns = useMemo(() => buildColumns(notionEnabled, setNotionTransfer), [notionEnabled])
+
     const open = (state: DialogState) => {
         setIsOpen(true)
 
@@ -115,7 +116,8 @@ export default function TransfersIndex({ rows, ...sidebar }: PageProps) {
         setFolder(null)
         setExcluded(new Set())
         setName("")
-        setExpiryDays(0)
+        setExpiry(0)
+        setNewNotionPage(null)
         setCreatedUrl(null)
         queue.reset()
         setDialog(state)
@@ -141,7 +143,11 @@ export default function TransfersIndex({ rows, ...sidebar }: PageProps) {
         const response = await fetch(route("admin.transfers.store"), {
             method: "POST",
             headers: { ...xsrfHeaders(), "Content-Type": "application/json" },
-            body: JSON.stringify({ display_name: name, expire_at: expiryDays ? daysFromNow(expiryDays) : null }),
+            body: JSON.stringify({
+                display_name: name,
+                expire_at: expireAtFor(expiry),
+                notion_page_id: newNotionPage?.id ?? null,
+            }),
         })
         const body = await response.json().catch(() => null)
 
@@ -168,6 +174,7 @@ export default function TransfersIndex({ rows, ...sidebar }: PageProps) {
     const rowActions: RowAction<TransferRow>[] = [
         { label: "Open gallery", onClick: (row) => window.open(row.public_url, "_blank", "noopener") },
         { label: "Complete", onClick: (row) => open({ transfer: row }) },
+        ...(notionEnabled ? notionRowActions<TransferRow>(setNotionTransfer) : []),
         {
             label: "Delete",
             variant: "destructive",
@@ -199,7 +206,7 @@ export default function TransfersIndex({ rows, ...sidebar }: PageProps) {
             />
 
             <Dialog open={isOpen} onOpenChange={setIsOpen}>
-                <DialogContent className="max-h-[88vh] gap-5 overflow-y-auto sm:max-w-[540px]">
+                <DialogContent>
                     <DialogHeader>
                         {createdUrl && (
                             <span className="mb-1 flex size-10 items-center justify-center rounded-full bg-success/14 text-success">
@@ -244,29 +251,25 @@ export default function TransfersIndex({ rows, ...sidebar }: PageProps) {
                                         />
                                     </FormField>
 
-                                    <div className="space-y-2">
-                                        <p className="text-sm font-medium">Available for</p>
-                                        <div className="flex flex-wrap gap-1.5">
-                                            {EXPIRY_CHOICES.map((choice) => (
-                                                <Button
-                                                    key={choice.days}
-                                                    type="button"
-                                                    size="sm"
-                                                    variant={expiryDays === choice.days ? "default" : "outline"}
-                                                    aria-pressed={expiryDays === choice.days}
-                                                    className="rounded-full"
-                                                    onClick={() => setExpiryDays(choice.days)}
-                                                >
-                                                    {choice.label}
-                                                </Button>
-                                            ))}
+                                    {notionEnabled && (
+                                        <div className="space-y-2">
+                                            <p className="text-sm font-medium">
+                                                Notion page <span className="font-normal text-muted-foreground">(optional)</span>
+                                            </p>
+                                            <NotionPagePicker
+                                                value={newNotionPage}
+                                                onChange={(page) => {
+                                                    setNewNotionPage(page)
+
+                                                    if (page && name.trim() === "") {
+                                                        setName(page.title)
+                                                    }
+                                                }}
+                                            />
                                         </div>
-                                        <p className="text-xs text-muted-foreground">
-                                            {expiryDays
-                                                ? `The link will expire on ${formatShortDate(daysFromNow(expiryDays), false)}.`
-                                                : "The link stays available with no time limit."}
-                                        </p>
-                                    </div>
+                                    )}
+
+                                    <ExpiryChoice value={expiry} onChange={setExpiry} />
                                 </>
                             )}
 
@@ -319,6 +322,14 @@ export default function TransfersIndex({ rows, ...sidebar }: PageProps) {
                     )}
                 </DialogContent>
             </Dialog>
+
+            <NotionLinkDialog
+                target={notionTransfer && {
+                    link: notionTransfer.notion_link,
+                    updateUrl: route("admin.parties.notion-page", notionTransfer.name),
+                }}
+                onClose={() => setNotionTransfer(null)}
+            />
         </AdminLayout>
     )
 }

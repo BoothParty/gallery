@@ -2,7 +2,12 @@
 
 namespace App\Services\PartySources;
 
+use App\Enums\PartyKind;
+use App\Models\NotionLink;
+use App\Models\Party;
+use App\Services\Notion\NotionPage;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
 use Notion\Databases\Query;
 use Notion\Databases\Query\CompoundFilter;
@@ -89,6 +94,39 @@ class NotionPartySource implements PartySource
     }
 
     /**
+     * An event cached before its url was kept gets the address Notion serves
+     * every page under.
+     */
+    public function link(Party $party, string $eventId, string $name, ?string $url): void
+    {
+        $party->linkNotionPage(new NotionPage(
+            $eventId,
+            $name,
+            $url ?? 'https://www.notion.so/'.str_replace('-', '', $eventId),
+        ));
+    }
+
+    /**
+     * Only an event party counts as imported: a transfer linked to the same
+     * page is the delivery of photos, not the gallery. When several parties
+     * share a page, the latest one wins.
+     *
+     * @param  list<string>  $eventIds
+     * @return array<string, string>
+     */
+    public function importedParties(array $eventIds): array
+    {
+        return NotionLink::query()
+            ->whereIn('page_id', $eventIds)
+            ->whereHasMorph('notionable', [Party::class], fn (Builder $party) => $party->where('kind', PartyKind::Event))
+            ->with('notionable')
+            ->orderBy('notionable_id')
+            ->get()
+            ->mapWithKeys(fn (NotionLink $link): array => [$link->page_id => $link->notionable->name])
+            ->all();
+    }
+
+    /**
      * Rows without a usable name are skipped instead of failing the whole
      * import; a misconfigured property name is reported through the logs.
      */
@@ -110,6 +148,7 @@ class NotionPartySource implements PartySource
             name: trim($name),
             startsAt: $this->startsAt($page),
             galleryName: $this->galleryName($page),
+            url: $page->url,
         );
     }
 

@@ -2,6 +2,8 @@
 
 use App\Models\Contract;
 use App\Models\User;
+use App\Services\Notion\NotionPage;
+use App\Services\Notion\NotionPages;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
@@ -166,6 +168,30 @@ it('offers no action on a signed contract, whose only copy Documenso holds', fun
     $page->assertSeeIn('table tbody tr:first-child', 'Signed')
         ->assertMissing('table tbody tr:first-child [aria-haspopup=menu]')
         ->assertNoJavaScriptErrors();
+});
+
+it('links a signed contract to its notion page', function () {
+    config()->set('services.notion.token', 'secret_test');
+    $pinel = new NotionPage('p1', 'Mariage Pinel', 'https://notion.so/p1');
+    $this->mock(NotionPages::class, function ($mock) use ($pinel) {
+        $mock->shouldReceive('search')->andReturn([$pinel]);
+        $mock->shouldReceive('find')->with('p1')->andReturn($pinel);
+    });
+    $contract = Contract::factory()->signed()->create(['title' => 'Contrat Pinel']);
+
+    $page = browserPage(fn () => visit(route('admin.contracts.index')));
+
+    $page->click('table tbody tr:first-child >> text=Link a Notion page')
+        ->assertSeeIn('[data-slot=dialog-title]', 'Contrat Pinel')
+        ->click('Mariage Pinel')
+        ->click('Save')
+        ->assertPresent('table tbody tr:first-child a[href="https://notion.so/p1"]')
+        ->click('table tbody tr:first-child [aria-haspopup=menu]')
+        ->assertSee('Change Notion page')
+        ->assertDontSee('Delete')
+        ->assertNoJavaScriptErrors();
+
+    expect($contract->fresh()->notionLink->page_id)->toBe('p1');
 });
 
 it('reaches the contracts screen from the sidebar', function () {

@@ -192,7 +192,7 @@ export default function GalleryIndex({
                     setUploadDialogOpen(open)
                 }}
             >
-                <DialogContent className="max-w-md">
+                <DialogContent>
                     <DialogHeader>
                         <DialogTitle>Upload pictures</DialogTitle>
                         <DialogDescription>
@@ -200,7 +200,7 @@ export default function GalleryIndex({
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={(e) => { e.preventDefault(); handleUpload() }} className="mt-2 space-y-4">
+                    <form onSubmit={(e) => { e.preventDefault(); handleUpload() }} className="space-y-5">
                         <div className="space-y-2">
                             <Label htmlFor="upload-photos">Images</Label>
                             <Input

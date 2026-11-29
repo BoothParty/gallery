@@ -20,6 +20,7 @@ class StoreTransferRequest extends FormRequest
         return [
             'display_name' => ['required', 'string', 'max:255'],
             'expire_at' => ['nullable', 'date'],
+            'notion_page_id' => ['nullable', 'string', 'max:64'],
         ];
     }
 

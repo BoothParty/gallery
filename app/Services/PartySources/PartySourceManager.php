@@ -6,6 +6,7 @@ use App\Models\Party;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Throwable;
 
@@ -44,6 +45,35 @@ class PartySourceManager
     public function forget(): void
     {
         Cache::forget(self::CACHE_KEY);
+    }
+
+    /**
+     * Tie a freshly created party to the event it came from, read from the
+     * cached listing the admin picked it in, so nothing goes over the network
+     * while the import transaction is open. An event gone from the cache in
+     * the meantime still links the party, titled after it, rather than failing
+     * the import.
+     *
+     * @param  string  $sourceEventId  The event id prefixed with its source key, as listed by upcomingEvents().
+     */
+    public function linkImportedParty(Party $party, string $sourceEventId): void
+    {
+        $event = collect(Cache::get(self::CACHE_KEY, []))->firstWhere('id', $sourceEventId);
+        $source = collect($this->sources())
+            ->first(fn (PartySource $source): bool => $source->key() === Str::before($sourceEventId, ':'));
+
+        if ($event === null || $source === null) {
+            Log::warning('Imported party left unlinked', [
+                'party' => $party->name,
+                'source_event_id' => $sourceEventId,
+            ]);
+        }
+
+        if ($source === null) {
+            return;
+        }
+
+        $source->link($party, Str::after($sourceEventId, ':'), $event['name'] ?? $party->name, $event['url'] ?? null);
     }
 
     /**
@@ -95,9 +125,18 @@ class PartySourceManager
      */
     private function markImportedEvents(array $events): array
     {
-        $importedNames = Party::query()
-            ->whereIn('source_event_id', collect($events)->pluck('id'))
-            ->pluck('name', 'source_event_id');
+        $eventIdsBySource = collect($events)->groupBy('source_key');
+        $importedNames = collect();
+
+        foreach ($this->sources() as $source) {
+            $eventIds = $eventIdsBySource->get($source->key(), collect())
+                ->map(fn (array $event): string => Str::after($event['id'], ':'))
+                ->all();
+
+            foreach ($source->importedParties($eventIds) as $eventId => $partyName) {
+                $importedNames->put($source->key().':'.$eventId, $partyName);
+            }
+        }
 
         return collect($events)
             ->map(fn (array $event): array => [
