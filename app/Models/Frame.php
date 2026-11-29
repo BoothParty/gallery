@@ -91,14 +91,17 @@ class Frame extends Model
     }
 
     /**
-     * Restrict a query to the frames clients may browse: published and not
-     * hidden.
+     * Restrict a query to the frames clients may browse: published, not
+     * hidden, and still with a page to show — a published frame can lose its
+     * last mapped page afterwards.
      *
      * @param  Builder<Frame>  $query
      */
     public function scopeVisibleToClients(Builder $query): void
     {
-        $query->where('status', FrameStatus::Published)->whereNull('hidden_at');
+        $query->where('status', FrameStatus::Published)
+            ->whereNull('hidden_at')
+            ->whereHas('pages', fn (Builder $pages) => $pages->whereNotNull('variant'));
     }
 
     /**
@@ -199,7 +202,7 @@ class Frame extends Model
                     ->update(['variant' => null]);
             }
 
-            $page->update(['variant' => $variant]);
+            $page->refresh()->update(['variant' => $variant]);
         });
     }
 }

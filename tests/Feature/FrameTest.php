@@ -159,3 +159,23 @@ it('refuses a page from another frame and changes nothing', function () {
         ->toThrow(InvalidArgumentException::class)
         ->and($foreign->fresh()->variant)->toBe(FrameVariant::Single);
 });
+
+it('hides from clients a published frame left without a mapped page', function () {
+    $frame = Frame::factory()->withPages()->published()->create();
+
+    $frame->pages->each(fn (FramePage $page) => $frame->assignVariant($page, null));
+
+    expect(Frame::visibleToClients()->count())->toBe(0);
+});
+
+it('writes the variant even when the page model is stale', function () {
+    $frame = Frame::factory()->create();
+    [$first, $second] = FramePage::factory()->for($frame)->count(2)->sequence(['position' => 0], ['position' => 1])->create();
+
+    $frame->assignVariant($first, FrameVariant::Single);
+    $frame->assignVariant($second, FrameVariant::Single);
+    $frame->assignVariant($first, FrameVariant::Single);
+
+    expect($first->fresh()->variant)->toBe(FrameVariant::Single)
+        ->and($second->fresh()->variant)->toBeNull();
+});
