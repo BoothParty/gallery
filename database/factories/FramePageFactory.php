@@ -23,7 +23,6 @@ class FramePageFactory extends Factory
         return [
             'frame_id' => Frame::factory(),
             'position' => 0,
-            'photo_slots' => null,
             'variant' => null,
         ];
     }
@@ -34,7 +33,6 @@ class FramePageFactory extends Factory
     public function single(): static
     {
         return $this->state(fn (array $attributes) => [
-            'photo_slots' => 1,
             'variant' => FrameVariant::Single,
         ]);
     }
@@ -45,7 +43,6 @@ class FramePageFactory extends Factory
     public function quad(): static
     {
         return $this->state(fn (array $attributes) => [
-            'photo_slots' => 4,
             'variant' => FrameVariant::Quad,
         ]);
     }

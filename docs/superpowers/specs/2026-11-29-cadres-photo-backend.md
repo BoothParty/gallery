@@ -29,7 +29,7 @@ La fonctionnalité est découpée en PR successives :
 ## Non-objectifs
 
 - Contrôleurs, routes, API, interface.
-- Synchronisation Canva, détection des emplacements photo, stockage des images
+- Synchronisation Canva, stockage des images
   exportées.
 - Lien entre un cadre et une `Party`.
 - Gestion des catégories par l'admin (la liste est fixe).
@@ -90,7 +90,6 @@ Table `frame_pages` :
 | `id`          | bigint                       |                                                          |
 | `frame_id`    | FK, cascade on delete        |                                                          |
 | `position`    | unsigned smallint            | index de la page dans le design (0-based)                |
-| `photo_slots` | unsigned tinyint nullable    | emplacements détectés, rempli par la synchro             |
 | `image_path`  | string nullable              | export PNG, rempli par la synchro                        |
 | `variant`     | string nullable              | `FrameVariant`, `null` = page ignorée                    |
 | timestamps    |                              |                                                          |

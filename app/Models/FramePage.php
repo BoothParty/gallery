@@ -20,7 +20,6 @@ class FramePage extends Model
     /** @var list<string> */
     protected $fillable = [
         'position',
-        'photo_slots',
         'image_path',
         'variant',
     ];

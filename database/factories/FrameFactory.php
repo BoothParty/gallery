@@ -92,12 +92,10 @@ class FrameFactory extends Factory
         return $this->afterCreating(function (Frame $frame) {
             FramePage::factory()->for($frame)->create([
                 'position' => 0,
-                'photo_slots' => 1,
                 'variant' => FrameVariant::Single,
             ]);
             FramePage::factory()->for($frame)->create([
                 'position' => 1,
-                'photo_slots' => 4,
                 'variant' => FrameVariant::Quad,
             ]);
         });

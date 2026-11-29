@@ -12,7 +12,6 @@ return new class extends Migration
             $table->id();
             $table->foreignId('frame_id')->constrained()->cascadeOnDelete();
             $table->unsignedSmallInteger('position');
-            $table->unsignedTinyInteger('photo_slots')->nullable();
             $table->string('image_path')->nullable();
             $table->string('variant')->nullable();
             $table->timestamps();
