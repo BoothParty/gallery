@@ -29,6 +29,11 @@ class ExportCanvaFrame implements ShouldBeUniqueUntilProcessing, ShouldQueue
     /** Longest side of the exported pages, in pixels: enough for previews. */
     public const int SIZE = 1600;
 
+    /**
+     * Seconds the unique lock may outlive a job a deploy cut short.
+     */
+    public int $uniqueFor = 3600;
+
     /** How long to wait for Canva before giving up, in minutes. */
     public const int TIMEOUT = 10;
 
@@ -51,14 +56,17 @@ class ExportCanvaFrame implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public function handle(Canva $canva): void
     {
+        $exportId = $this->exportId;
+        $startedAt = $this->startedAt ?? now();
+
         try {
-            $exportId = $this->exportId ?? $canva->createExport($this->frame->canva_design_id, $this->format());
-            $startedAt = $this->startedAt ?? now();
+            $exportId ??= $canva->createExport($this->frame->canva_design_id, $this->format());
             $export = $canva->export($exportId);
         } catch (CanvaDisconnected) {
             return;
         } catch (CanvaRateLimited) {
-            $this->release(60);
+            // Dispatched again rather than released: a release uses up an attempt and would forget the export.
+            self::dispatch($this->frame, $this->canvaUpdatedAt, $exportId, $exportId === null ? null : $startedAt)->delay(60);
 
             return;
         }

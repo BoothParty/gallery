@@ -310,3 +310,16 @@ it('shows frames imported while the page was open', function () {
         ->assertSee('Arrivé par la synchro')
         ->assertNoJavaScriptErrors();
 });
+
+it('keeps polling until a just imported frame gets its pages', function () {
+    config(['services.canva.client_id' => 'OC-test']);
+    CanvaConnection::factory()->create(['last_synced_at' => now()]);
+    $frame = Frame::factory()->create(['canva_title' => 'Tout juste importé']);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->click('[data-tab-count=review]')->assertSee('Tout juste importé');
+
+    FramePage::factory()->for($frame)->single()->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0-1.png"]);
+
+    $page->assertPresent('[data-review-row="'.$frame->name.'"] img');
+});

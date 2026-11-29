@@ -120,3 +120,10 @@ it('comes back later when Canva rate limits the folder listing', function () {
     $job->assertReleased(60);
     expect(CanvaConnection::count())->toBe(1);
 });
+
+it('keeps retrying a rate limited sync for an hour, and never holds its lock longer', function () {
+    $job = new SyncCanvaFrames;
+
+    expect($job->retryUntil()->between(now()->addMinutes(59), now()->addMinutes(61)))->toBeTrue()
+        ->and($job->uniqueFor)->toBe(3600);
+});

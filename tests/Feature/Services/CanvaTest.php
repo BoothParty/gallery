@@ -4,6 +4,7 @@ use App\Exceptions\CanvaDisconnected;
 use App\Exceptions\CanvaRateLimited;
 use App\Models\CanvaConnection;
 use App\Services\Canva;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
@@ -90,3 +91,14 @@ it('refreshes and retries once when the API answers 401', function () {
     expect(app(Canva::class)->export('E1'))->toBe(['status' => 'in_progress', 'urls' => []]);
     Http::assertSent(fn ($request) => str_ends_with($request->url(), '/exports/E1') && $request->hasHeader('Authorization', 'Bearer fresh'));
 });
+
+it('keeps the connection when Canva fails or rate limits the refresh', function (int $status, string $exception) {
+    CanvaConnection::factory()->create(['expires_at' => now()->subMinute()]);
+    Http::fake(['api.canva.com/rest/v1/oauth/token' => Http::response([], $status)]);
+
+    expect(fn () => app(Canva::class)->accessToken())->toThrow($exception)
+        ->and(CanvaConnection::count())->toBe(1);
+})->with([
+    'outage' => [503, RequestException::class],
+    'rate limit' => [429, CanvaRateLimited::class],
+]);

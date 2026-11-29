@@ -7,6 +7,7 @@ use App\Exceptions\CanvaRateLimited;
 use App\Models\CanvaConnection;
 use App\Models\User;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -212,17 +213,23 @@ class Canva
      * @param  array<string, string>  $form
      * @return array{access_token: string, refresh_token: string, expires_in: int}
      *
-     * @throws CanvaDisconnected when Canva refuses the grant.
+     * @throws CanvaDisconnected when Canva refuses the grant (400 or 401): the connection is over.
+     * @throws CanvaRateLimited on a 429.
+     * @throws RequestException on any other failure, such as an outage: worth retrying, not disconnecting.
      */
     protected function requestTokens(array $form): array
     {
         $response = $this->tokenClient()->post(self::API_URL.'/oauth/token', $form);
 
-        if ($response->failed()) {
+        if ($response->status() === 429) {
+            throw new CanvaRateLimited('Canva is rate limiting the token endpoint.');
+        }
+
+        if (in_array($response->status(), [400, 401], true)) {
             throw new CanvaDisconnected("Canva refused the token request (HTTP {$response->status()}).");
         }
 
-        return $response->json();
+        return $response->throw()->json();
     }
 
     protected function tokenClient(): PendingRequest

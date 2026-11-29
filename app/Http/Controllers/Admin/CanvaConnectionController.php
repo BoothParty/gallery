@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Exceptions\CanvaDisconnected;
+use App\Exceptions\CanvaRateLimited;
 use App\Http\Controllers\Controller;
 use App\Models\CanvaConnection;
 use App\Services\Canva;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -45,6 +48,8 @@ class CanvaConnectionController extends Controller
             $canva->connect($request->query('code'), $verifier, $request->user());
         } catch (CanvaDisconnected) {
             return $this->backWithError('Canva turned the connection down. Try again.');
+        } catch (CanvaRateLimited|RequestException|ConnectionException) {
+            return $this->backWithError('Canva is not answering. Try again in a moment.');
         }
 
         return to_route('admin.frames.index');

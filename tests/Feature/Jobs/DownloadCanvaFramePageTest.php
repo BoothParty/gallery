@@ -12,26 +12,27 @@ beforeEach(function () {
 });
 
 it('stores the page image and takes the frame size from the first page', function () {
-    $frame = Frame::factory()->create(['width' => 365, 'height' => 548]);
+    $frame = Frame::factory()->create(['width' => 365, 'height' => 548, 'canva_synced_at' => now()->subMinute()]);
     $page = FramePage::factory()->for($frame)->create(['position' => 0]);
     Http::fake(['x.test/*' => Http::response(UploadedFile::fake()->image('p.png', 1067, 1600)->getContent())]);
 
     (new DownloadCanvaFramePage($page, 'https://x.test/1.png'))->handle();
 
-    Storage::disk('s3')->assertExists("frames/{$frame->uuid}/0.png");
-    expect($page->fresh()->image_path)->toBe("frames/{$frame->uuid}/0.png")
+    $path = "frames/{$frame->uuid}/0-{$frame->canva_synced_at->timestamp}.png";
+    Storage::disk('s3')->assertExists($path);
+    expect($page->fresh()->image_path)->toBe($path)
         ->and($frame->fresh()->width)->toBe(1067)
         ->and($frame->fresh()->height)->toBe(1600);
 });
 
 it('leaves the frame size alone for the other pages', function () {
-    $frame = Frame::factory()->create(['width' => 1067, 'height' => 1600]);
+    $frame = Frame::factory()->create(['width' => 1067, 'height' => 1600, 'canva_synced_at' => now()]);
     $page = FramePage::factory()->for($frame)->create(['position' => 3]);
     Http::fake(['x.test/*' => Http::response(UploadedFile::fake()->image('p.png', 400, 300)->getContent())]);
 
     (new DownloadCanvaFramePage($page, 'https://x.test/4.png'))->handle();
 
-    Storage::disk('s3')->assertExists("frames/{$frame->uuid}/3.png");
+    Storage::disk('s3')->assertExists("frames/{$frame->uuid}/3-{$frame->canva_synced_at->timestamp}.png");
     expect($frame->fresh()->width)->toBe(1067);
 });
 
@@ -40,5 +41,28 @@ it('fails when the download fails, without touching the page', function () {
     Http::fake(['x.test/*' => Http::response('', 404)]);
 
     expect(fn () => (new DownloadCanvaFramePage($page, 'https://x.test/1.png'))->handle())->toThrow(Exception::class)
+        ->and($page->fresh()->image_path)->toBeNull();
+});
+
+it('stores each export under a new name and deletes the previous image', function () {
+    $frame = Frame::factory()->create(['canva_synced_at' => now()]);
+    Storage::disk('s3')->put("frames/{$frame->uuid}/0-1.png", 'old');
+    $page = FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0-1.png"]);
+    Http::fake(['x.test/*' => Http::response(UploadedFile::fake()->image('p.png', 10, 15)->getContent())]);
+
+    (new DownloadCanvaFramePage($page, 'https://x.test/1.png'))->handle();
+
+    Storage::disk('s3')->assertMissing("frames/{$frame->uuid}/0-1.png");
+    expect($page->fresh()->image_path)->not->toBe("frames/{$frame->uuid}/0-1.png");
+    Storage::disk('s3')->assertExists($page->fresh()->image_path);
+});
+
+it('fails instead of pointing at a file S3 did not store', function () {
+    $frame = Frame::factory()->create(['canva_synced_at' => now()]);
+    $page = FramePage::factory()->for($frame)->create(['position' => 0]);
+    Http::fake(['x.test/*' => Http::response(UploadedFile::fake()->image('p.png', 10, 15)->getContent())]);
+    Storage::shouldReceive('disk->put')->andReturn(false);
+
+    expect(fn () => (new DownloadCanvaFramePage($page, 'https://x.test/1.png'))->handle())->toThrow(RuntimeException::class)
         ->and($page->fresh()->image_path)->toBeNull();
 });

@@ -93,12 +93,31 @@ it('gives up after ten minutes of waiting', function () {
     Bus::assertNotDispatched(ExportCanvaFrame::class);
 });
 
-it('comes back later when Canva rate limits the export', function () {
+it('comes back later, without using up an attempt, when Canva rate limits the export', function () {
     $frame = Frame::factory()->create();
     Http::fake(['api.canva.com/rest/v1/exports' => Http::response([], 429)]);
 
     $job = (new ExportCanvaFrame($frame, now()))->withFakeQueueInteractions();
     $job->handle(app(Canva::class));
 
-    $job->assertReleased(60);
+    $job->assertNotReleased();
+    Bus::assertDispatched(ExportCanvaFrame::class, fn ($next) => $next->exportId === null && $next->frame->is($frame));
+});
+
+it('keeps the export id and waits when Canva rate limits the status check', function () {
+    $frame = Frame::factory()->create();
+    Http::fake([
+        'api.canva.com/rest/v1/exports' => Http::response(['job' => ['id' => 'E1', 'status' => 'in_progress']]),
+        'api.canva.com/rest/v1/exports/E1' => Http::response([], 429),
+    ]);
+
+    $job = (new ExportCanvaFrame($frame, now()))->withFakeQueueInteractions();
+    $job->handle(app(Canva::class));
+
+    $job->assertNotReleased();
+    Bus::assertDispatched(ExportCanvaFrame::class, fn ($next) => $next->exportId === 'E1');
+});
+
+it('holds its unique lock for an hour at most', function () {
+    expect((new ExportCanvaFrame(Frame::factory()->create(), now()))->uniqueFor)->toBe(3600);
 });

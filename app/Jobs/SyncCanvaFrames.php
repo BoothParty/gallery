@@ -10,6 +10,7 @@ use App\Models\CanvaConnection;
 use App\Models\Frame;
 use App\Services\Canva;
 use Carbon\CarbonInterface;
+use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -29,6 +30,21 @@ class SyncCanvaFrames implements ShouldBeUnique, ShouldQueue
      * Cache key set while a sync is queued or running, for the frames screen.
      */
     public const string FLAG = 'canva-syncing';
+
+    /**
+     * Seconds the unique lock may outlive a sync a deploy cut short; without
+     * it, the hourly sync would never run again.
+     */
+    public int $uniqueFor = 3600;
+
+    /**
+     * Rate limits release the job: keep trying for an hour rather than for a
+     * fixed number of attempts.
+     */
+    public function retryUntil(): DateTimeInterface
+    {
+        return now()->addHour();
+    }
 
     public function handle(Canva $canva): void
     {

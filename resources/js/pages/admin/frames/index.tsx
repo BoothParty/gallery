@@ -52,7 +52,9 @@ export default function FramesIndex({ frames: initialFrames, canva, ...sidebar }
     // While a sync runs, then while its pages download (bounded, so a failed export does not poll forever).
     const awaitingImages = canva.last_synced_at !== null
         && Date.now() - new Date(canva.last_synced_at).getTime() < 10 * 60 * 1000
-        && initialFrames.some((frame) => frame.status !== "ignored" && frame.pages.some((page) => page.image_url === null))
+        // A frame just imported has no page at all until its export succeeds.
+        && initialFrames.some((frame) => frame.status !== "ignored"
+            && (frame.pages.length === 0 || frame.pages.some((page) => page.image_url === null)))
     const polling = canva.syncing || awaitingImages
     const { start, stop } = usePoll(5000, { only: ["frames", "canva"] }, { autoStart: false })
 
