@@ -121,3 +121,41 @@ it('hides and shows a frame without touching its status', function () {
         ->and($frame->fresh()->status)->toBe(FrameStatus::Pending)
         ->and(Frame::visibleToClients()->count())->toBe(0);
 });
+
+it('moves a variant to another page, freeing the previous one', function () {
+    $frame = Frame::factory()->create();
+    $first = FramePage::factory()->for($frame)->single()->create(['position' => 0]);
+    $second = FramePage::factory()->for($frame)->create(['position' => 1]);
+
+    $frame->assignVariant($second, FrameVariant::Single);
+
+    expect($first->fresh()->variant)->toBeNull()
+        ->and($second->fresh()->variant)->toBe(FrameVariant::Single);
+});
+
+it('ignores a page when given no variant', function () {
+    $frame = Frame::factory()->withPages()->create();
+    $page = $frame->pages->first();
+
+    $frame->assignVariant($page, null);
+
+    expect($page->fresh()->variant)->toBeNull();
+});
+
+it('keeps things as they are when a page gets the variant it already has', function () {
+    $frame = Frame::factory()->withPages()->create();
+    $page = $frame->pages->first();
+
+    $frame->assignVariant($page, FrameVariant::Single);
+
+    expect($page->fresh()->variant)->toBe(FrameVariant::Single);
+});
+
+it('refuses a page from another frame and changes nothing', function () {
+    $frame = Frame::factory()->withPages()->create();
+    $foreign = Frame::factory()->withPages()->create()->pages->first();
+
+    expect(fn () => $frame->assignVariant($foreign, FrameVariant::Quad))
+        ->toThrow(InvalidArgumentException::class)
+        ->and($foreign->fresh()->variant)->toBe(FrameVariant::Single);
+});

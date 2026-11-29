@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * A photobooth frame clients can pick from. Every frame comes from a Canva
@@ -174,5 +176,30 @@ class Frame extends Model
     public function isHidden(): bool
     {
         return $this->hidden_at !== null;
+    }
+
+    /**
+     * Map one of the frame's pages to a variant, or leave it out with null.
+     * A variant sits on one page only, so the page that carried it is freed
+     * first, before the unique index would refuse the move.
+     *
+     * @throws InvalidArgumentException when the page belongs to another frame.
+     */
+    public function assignVariant(FramePage $page, ?FrameVariant $variant): void
+    {
+        if ($page->frame_id !== $this->id) {
+            throw new InvalidArgumentException("Page {$page->id} does not belong to the frame “{$this->name}”.");
+        }
+
+        DB::transaction(function () use ($page, $variant) {
+            if ($variant !== null) {
+                $this->pages()
+                    ->where('variant', $variant)
+                    ->whereKeyNot($page->getKey())
+                    ->update(['variant' => null]);
+            }
+
+            $page->update(['variant' => $variant]);
+        });
     }
 }
