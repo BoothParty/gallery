@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\CanvaConnectionController as AdminCanvaConnectionController;
 use App\Http\Controllers\Admin\ContractController as AdminContractController;
 use App\Http\Controllers\Admin\FrameController as AdminFrameController;
 use App\Http\Controllers\Admin\GalleryController as AdminGalleryController;
@@ -102,5 +103,8 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::put('contracts/{contract}/notion-page', [AdminNotionPageController::class, 'contract'])->name('contracts.notion-page');
     Route::resource('contracts', AdminContractController::class)->only(['index', 'store', 'destroy']);
     Route::resource('frames', AdminFrameController::class)->only(['index']);
+    Route::get('canva/connect', [AdminCanvaConnectionController::class, 'connect'])->name('canva.connect');
+    Route::get('canva/callback', [AdminCanvaConnectionController::class, 'callback'])->name('canva.callback');
+    Route::delete('canva/connection', [AdminCanvaConnectionController::class, 'destroy'])->name('canva.connection.destroy');
     Route::resource('users', AdminUserController::class)->only(['index', 'store', 'update', 'destroy']);
 });
