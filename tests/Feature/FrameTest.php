@@ -2,6 +2,8 @@
 
 use App\Enums\FrameCategory;
 use App\Enums\FrameStatus;
+use App\Enums\FrameVariant;
+use App\Exceptions\FrameNotPublishable;
 use App\Models\Frame;
 use App\Models\FramePage;
 use Illuminate\Database\QueryException;
@@ -47,4 +49,75 @@ it('casts categories to a collection of enums', function () {
     $frame = Frame::factory()->create(['categories' => [FrameCategory::Wedding, FrameCategory::Party]]);
 
     expect($frame->fresh()->categories->all())->toBe([FrameCategory::Wedding, FrameCategory::Party]);
+});
+
+it('publishes a frame with a category and a mapped page', function () {
+    $frame = Frame::factory()->withPages()->create();
+
+    $frame->publish();
+
+    expect($frame->fresh()->status)->toBe(FrameStatus::Published)
+        ->and($frame->fresh()->published_at)->not->toBeNull();
+});
+
+it('refuses to publish without a category', function () {
+    Frame::factory()->withPages()->create(['categories' => []])->publish();
+})->throws(FrameNotPublishable::class);
+
+it('refuses to publish without a mapped page', function () {
+    $frame = Frame::factory()->create();
+    FramePage::factory()->for($frame)->create(['position' => 0]);
+
+    $frame->publish();
+})->throws(FrameNotPublishable::class);
+
+it('keeps the first publication date when published again', function () {
+    $frame = Frame::factory()->withPages()->create();
+
+    $this->travelTo('2026-11-01 10:00');
+    $frame->publish();
+    $this->travelTo('2026-11-20 10:00');
+    $frame->requeue();
+    $frame->publish();
+
+    expect($frame->fresh()->published_at->toDateString())->toBe('2026-11-01');
+});
+
+it('lists the variants without a page', function () {
+    $frame = Frame::factory()->create();
+    FramePage::factory()->for($frame)->single()->create(['position' => 0]);
+
+    expect($frame->missingVariants())->toBe([FrameVariant::Quad])
+        ->and(Frame::factory()->withPages()->create()->missingVariants())->toBe([]);
+});
+
+it('moves between pending, published and ignored', function () {
+    $frame = Frame::factory()->withPages()->create();
+
+    $frame->ignore();
+    expect($frame->fresh()->status)->toBe(FrameStatus::Ignored);
+
+    $frame->requeue();
+    expect($frame->fresh()->status)->toBe(FrameStatus::Pending);
+});
+
+it('shows clients only published frames that are not hidden', function () {
+    $visible = Frame::factory()->withPages()->published()->create();
+    Frame::factory()->withPages()->published()->hidden()->create();
+    Frame::factory()->withPages()->create();
+    Frame::factory()->withPages()->ignored()->create();
+
+    expect(Frame::visibleToClients()->pluck('id')->all())->toBe([$visible->id]);
+});
+
+it('hides and shows a frame without touching its status', function () {
+    $frame = Frame::factory()->withPages()->create();
+
+    $frame->hide();
+    expect($frame->fresh()->isHidden())->toBeTrue();
+
+    $frame->show();
+    expect($frame->fresh()->isHidden())->toBeFalse()
+        ->and($frame->fresh()->status)->toBe(FrameStatus::Pending)
+        ->and(Frame::visibleToClients()->count())->toBe(0);
 });

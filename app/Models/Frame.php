@@ -5,7 +5,10 @@ namespace App\Models;
 use App\Enums\FrameCategory;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameStatus;
+use App\Enums\FrameVariant;
+use App\Exceptions\FrameNotPublishable;
 use Database\Factories\FrameFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\AsEnumCollection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -83,5 +86,93 @@ class Frame extends Model
     public function pages(): HasMany
     {
         return $this->hasMany(FramePage::class)->orderBy('position');
+    }
+
+    /**
+     * Restrict a query to the frames clients may browse: published and not
+     * hidden.
+     *
+     * @param  Builder<Frame>  $query
+     */
+    public function scopeVisibleToClients(Builder $query): void
+    {
+        $query->where('status', FrameStatus::Published)->whereNull('hidden_at');
+    }
+
+    /**
+     * Whether clients could find the frame (a category) and see it (a page
+     * mapped to a variant).
+     */
+    public function canBePublished(): bool
+    {
+        return $this->categories->isNotEmpty()
+            && $this->pages()->whereNotNull('variant')->exists();
+    }
+
+    /**
+     * The variants no page carries yet, one-photo first.
+     *
+     * @return list<FrameVariant>
+     */
+    public function missingVariants(): array
+    {
+        $carried = $this->pages()->whereNotNull('variant')->pluck('variant')->all();
+
+        return array_values(array_filter(
+            FrameVariant::cases(),
+            fn (FrameVariant $variant) => ! in_array($variant, $carried, true),
+        ));
+    }
+
+    /**
+     * Put the frame in the library. The first publication date is kept when
+     * it comes back after a review.
+     *
+     * @throws FrameNotPublishable
+     */
+    public function publish(): void
+    {
+        if (! $this->canBePublished()) {
+            throw FrameNotPublishable::for($this);
+        }
+
+        $this->status = FrameStatus::Published;
+        $this->published_at ??= now();
+        $this->save();
+    }
+
+    /**
+     * Set the frame aside, whether it was waiting for review or in the
+     * library.
+     */
+    public function ignore(): void
+    {
+        $this->update(['status' => FrameStatus::Ignored]);
+    }
+
+    /**
+     * Send the frame back to review.
+     */
+    public function requeue(): void
+    {
+        $this->update(['status' => FrameStatus::Pending]);
+    }
+
+    /**
+     * Keep the frame out of the clients' catalogue without changing its status.
+     */
+    public function hide(): void
+    {
+        $this->update(['hidden_at' => now()]);
+    }
+
+    public function show(): void
+    {
+        $this->update(['hidden_at' => null]);
+    }
+
+    public function isHidden(): bool
+    {
+        return $this->hidden_at !== null;
     }
 }
