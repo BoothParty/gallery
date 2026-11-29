@@ -207,3 +207,26 @@ it('shows only the mapped pages of a long design in the review tab', function ()
         ->assertSeeIn('[data-review-row="Sans variante"]', '+2 other pages')
         ->assertNoJavaScriptErrors();
 });
+
+it('lines review rows up whatever their orientation and page count', function () {
+    $this->seed(FrameSeeder::class);
+    $long = Frame::factory()->landscape()->create(['name' => 'Amblot']);
+    foreach (range(0, 4) as $position) {
+        FramePage::factory()->for($long)->create(['position' => $position, 'variant' => $position === 2 ? FrameVariant::Single : null]);
+    }
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->click('[data-tab-count=review]')->assertCount('[data-review-row]', 4);
+
+    $layout = $page->script(<<<'JS'
+        () => ({
+            heights: [...new Set([...document.querySelectorAll('[data-review-row]')].map((row) => Math.round(row.getBoundingClientRect().height)))],
+            titles: [...new Set([...document.querySelectorAll('[data-review-title]')].map((title) => Math.round(title.getBoundingClientRect().left)))],
+            counters: [...new Set([...document.querySelectorAll('[data-review-more]')].map((counter) => Math.round(counter.getBoundingClientRect().left)))],
+        })
+    JS);
+
+    expect($layout['heights'])->toHaveCount(1)
+        ->and($layout['titles'])->toHaveCount(1)
+        ->and($layout['counters'])->toHaveCount(1);
+});

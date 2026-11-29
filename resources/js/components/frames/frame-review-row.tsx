@@ -22,26 +22,38 @@ export function FrameReviewRow({ frame, onIgnore, onReview, onPublish }: FrameRe
     const mapped = frame.pages.filter((page) => page.variant !== null)
     const shownPages = mapped.length > 0 ? mapped : frame.pages.slice(0, 1)
     const otherPages = frame.pages.length - shownPages.length
+    const landscape = frame.width > frame.height
 
     return (
         <div data-review-row={frame.name} className="flex flex-wrap items-center gap-5 rounded-lg border bg-card p-4">
-            <div className="flex items-center gap-3">
-                {shownPages.map((page) => (
-                    <div key={page.id} data-review-page className="flex flex-col items-center gap-1.5">
-                        <FramePreview frame={frame} page={page} size="sm" />
-                        <span className={cn("text-[11px] tabular-nums", page.variant ? "text-foreground" : "text-muted-foreground")}>
-                            P{page.position + 1} → {page.variant ? VARIANT_LABELS[page.variant] : "ignored"}
-                        </span>
-                    </div>
-                ))}
-                {frame.pages.length === 0 && <FramePreview frame={frame} page={undefined} size="sm" />}
+            {/* Fixed-size slots and a fixed-width strip: rows line up whatever the orientation or page count. */}
+            <div className="flex w-[296px] shrink-0 items-start gap-3">
+                {/* Always two slots (×1 and ×4), so the counter never moves. */}
+                {[0, 1].map((index) => {
+                    const page = shownPages[index]
+
+                    return (
+                        <div key={page?.id ?? `empty-${index}`} data-review-page={page ? "" : undefined} className="flex w-24 flex-col items-center gap-1.5">
+                            <div className="flex size-24 items-center justify-center">
+                                {(page || (index === 0 && frame.pages.length === 0)) && (
+                                    <FramePreview frame={frame} page={page} size="sm" className={landscape ? "w-24" : "h-24 w-auto"} />
+                                )}
+                            </div>
+                            {page && (
+                                <span className={cn("text-[11px] tabular-nums", page.variant ? "text-foreground" : "text-muted-foreground")}>
+                                    P{page.position + 1} → {page.variant ? VARIANT_LABELS[page.variant] : "ignored"}
+                                </span>
+                            )}
+                        </div>
+                    )
+                })}
                 {otherPages > 0 && (
-                    <span className="text-xs whitespace-nowrap text-muted-foreground">+{plural(otherPages, "other page")}</span>
+                    <span data-review-more className="flex h-24 items-center text-xs whitespace-nowrap text-muted-foreground">+{plural(otherPages, "other page")}</span>
                 )}
             </div>
 
             <div className="flex min-w-[220px] flex-1 flex-col gap-1.5">
-                <span className="font-medium">{frame.canva.title}</span>
+                <span data-review-title className="font-medium">{frame.canva.title}</span>
                 <span className="text-xs text-muted-foreground">
                     {plural(frame.pages.length, "page")} · {frame.width} × {frame.height} px
                 </span>
