@@ -111,8 +111,7 @@ pages: [{ id, position, photo_slots, variant, image_url (null tant qu'il n'y a p
   | holidays | Holidays |
 
   Formats : Portrait / Landscape. Variantes : ×1 / ×4.
-- **Badge « New »** sur les cartes publiées depuis moins de 7 jours ; badge
-  « Hidden from clients » sur les cartes masquées (prioritaire).
+- **Badge « Hidden from clients »** sur les cartes masquées.
 - **Avertissements** (repris de la maquette, en anglais), dans cet ordre :
   aucune catégorie, plusieurs pages à 1 emplacement, aucune page associée, pas
   de ×4, pas de ×1.

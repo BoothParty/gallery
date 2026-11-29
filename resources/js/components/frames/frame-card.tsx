@@ -1,5 +1,5 @@
 import { FramePreview } from "@/components/frames/frame-preview"
-import { CATEGORY_LABELS, ORIENTATION_LABELS, VARIANT_LABELS, VARIANTS, coverPage, isNew } from "@/components/frames/frame-rules"
+import { CATEGORY_LABELS, ORIENTATION_LABELS, VARIANT_LABELS, VARIANTS, coverPage } from "@/components/frames/frame-rules"
 import type { FrameData } from "@/components/frames/types"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
@@ -13,8 +13,6 @@ type FrameCardProps = {
 }
 
 export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCardProps) {
-    const flag = frame.hidden ? "Hidden from clients" : isNew(frame) ? "New" : null
-
     return (
         <div
             data-frame-card={frame.name}
@@ -37,15 +35,10 @@ export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCard
                     dimmed={frame.hidden}
                     className={frame.width > frame.height ? "w-[172px]" : "h-[172px] w-auto"}
                 />
-
             </button>
 
             {corner && <div className="absolute top-2.5 left-2.5">{corner}</div>}
-            {flag && (
-                <Badge variant={frame.hidden ? "default" : "success"} className="absolute top-2.5 right-2.5">
-                    {flag}
-                </Badge>
-            )}
+            {frame.hidden && <Badge className="absolute top-2.5 right-2.5">Hidden from clients</Badge>}
 
             <div className="flex flex-col gap-2 border-t px-3.5 py-3">
                 <div className="flex items-center gap-2">

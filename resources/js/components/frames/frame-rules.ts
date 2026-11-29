@@ -17,8 +17,6 @@ export const VARIANT_LABELS: Record<FrameVariant, string> = { x1: "×1", x4: "×
 
 export const ORIENTATION_LABELS = { portrait: "Portrait", landscape: "Landscape" } as const
 
-const DAY = 24 * 60 * 60 * 1000
-
 /** The variants no page carries yet, one-photo first: same rule as `Frame::missingVariants()`. */
 export function missingVariants(frame: FrameData): FrameVariant[] {
     return VARIANTS.filter((variant) => !frame.pages.some((page) => page.variant === variant))
@@ -76,13 +74,6 @@ export function coverPage(frame: FrameData): FramePageData | undefined {
     return frame.pages.find((page) => page.variant === "x1")
         ?? frame.pages.find((page) => page.variant === "x4")
         ?? frame.pages[0]
-}
-
-/** Published less than a week ago. */
-export function isNew(frame: FrameData): boolean {
-    return frame.status === "published"
-        && frame.published_at !== null
-        && Date.now() - new Date(frame.published_at).getTime() < 7 * DAY
 }
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
