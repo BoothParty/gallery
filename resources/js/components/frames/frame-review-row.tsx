@@ -18,12 +18,16 @@ type FrameReviewRowProps = {
 export function FrameReviewRow({ frame, onIgnore, onReview, onPublish }: FrameReviewRowProps) {
     const warning = warningFor(frame)
     const publishable = canBePublished(frame)
+    // Designs can run to dozens of pages: only the mapped ones (or the first) are shown, the sheet lists them all.
+    const mapped = frame.pages.filter((page) => page.variant !== null)
+    const shownPages = mapped.length > 0 ? mapped : frame.pages.slice(0, 1)
+    const otherPages = frame.pages.length - shownPages.length
 
     return (
         <div data-review-row={frame.name} className="flex flex-wrap items-center gap-5 rounded-lg border bg-card p-4">
-            <div className="flex gap-3">
-                {frame.pages.map((page) => (
-                    <div key={page.id} className="flex flex-col items-center gap-1.5">
+            <div className="flex items-center gap-3">
+                {shownPages.map((page) => (
+                    <div key={page.id} data-review-page className="flex flex-col items-center gap-1.5">
                         <FramePreview frame={frame} page={page} size="sm" />
                         <span className={cn("text-[11px] tabular-nums", page.variant ? "text-foreground" : "text-muted-foreground")}>
                             P{page.position + 1} → {page.variant ? VARIANT_LABELS[page.variant] : "ignored"}
@@ -31,6 +35,9 @@ export function FrameReviewRow({ frame, onIgnore, onReview, onPublish }: FrameRe
                     </div>
                 ))}
                 {frame.pages.length === 0 && <FramePreview frame={frame} page={undefined} size="sm" />}
+                {otherPages > 0 && (
+                    <span className="text-xs whitespace-nowrap text-muted-foreground">+{plural(otherPages, "other page")}</span>
+                )}
             </div>
 
             <div className="flex min-w-[220px] flex-1 flex-col gap-1.5">

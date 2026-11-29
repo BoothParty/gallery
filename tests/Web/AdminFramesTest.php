@@ -1,6 +1,8 @@
 <?php
 
+use App\Enums\FrameVariant;
 use App\Models\Frame;
+use App\Models\FramePage;
 use App\Models\User;
 use Database\Seeders\FrameSeeder;
 
@@ -177,4 +179,31 @@ it('sizes the format filter like the search input', function () {
     JS);
 
     expect($heights[1])->toBe($heights[0]);
+});
+
+it('shows only the mapped pages of a long design in the review tab', function () {
+    $frame = Frame::factory()->create(['name' => 'Amblot', 'canva_title' => '12-12-26_Amblot']);
+    foreach (range(0, 14) as $position) {
+        FramePage::factory()->for($frame)->create([
+            'position' => $position,
+            'variant' => match ($position) {
+                3 => FrameVariant::Single,
+                7 => FrameVariant::Quad,
+                default => null,
+            },
+        ]);
+    }
+    $unmapped = Frame::factory()->create(['name' => 'Sans variante', 'canva_title' => '13-12-26_Durand']);
+    FramePage::factory()->for($unmapped)->count(3)->sequence(['position' => 0], ['position' => 1], ['position' => 2])->create();
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->assertCount('[data-review-row="Amblot"] [data-review-page]', 2)
+        ->assertSeeIn('[data-review-row="Amblot"]', 'P4 → ×1')
+        ->assertSeeIn('[data-review-row="Amblot"]', 'P8 → ×4')
+        ->assertSeeIn('[data-review-row="Amblot"]', '+13 other pages')
+        ->assertCount('[data-review-row="Sans variante"] [data-review-page]', 1)
+        ->assertSeeIn('[data-review-row="Sans variante"]', '+2 other pages')
+        ->assertNoJavaScriptErrors();
 });
