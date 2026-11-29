@@ -249,7 +249,7 @@ export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageP
                         </div>
                     ) : (
                         <p className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
-                            No frame matches these filters.
+                            {library.length === 0 ? "No frame in the library yet." : "No frame matches these filters."}
                         </p>
                     )}
                 </TabsContent>

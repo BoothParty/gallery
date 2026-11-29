@@ -127,3 +127,12 @@ it('hides selected frames in bulk, only among the cards on screen', function () 
         ->assertDontSeeIn('[data-frame-card="Bohème champêtre"]', 'Hidden from clients')
         ->assertNoJavaScriptErrors();
 });
+
+it('says the library is empty rather than blaming filters', function () {
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->assertSee('No frame in the library yet.')
+        ->assertDontSee('No frame matches these filters.')
+        ->assertSeeIn('[data-tab-count=library]', '0')
+        ->assertNoJavaScriptErrors();
+});
