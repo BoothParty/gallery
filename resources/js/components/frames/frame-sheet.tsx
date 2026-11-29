@@ -45,7 +45,8 @@ const sectionLabel = "text-xs font-medium tracking-wide text-muted-foreground up
 export function FrameSheet({ frame, onClose, onChange, onPublish, onIgnore, onRequeue }: FrameSheetProps) {
     return (
         <Sheet open={frame !== null} onOpenChange={(open) => !open && onClose()}>
-            <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-[620px]">
+            {/* Same variant prefixes as SheetContent's own widths, so tailwind-merge replaces them. */}
+            <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-[620px]">
                 {frame && (
                     <FrameSheetBody
                         key={frame.id}

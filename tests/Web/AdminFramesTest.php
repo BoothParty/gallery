@@ -150,3 +150,14 @@ it('gives portrait and landscape cards the same preview height', function () {
 
     expect($heights)->toHaveCount(1);
 });
+
+it('opens a detail sheet wide enough for the page mapping', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->click('[aria-label="Edit the frame Terracotta"]')->assertSee('Library frame');
+
+    $width = $page->script("() => document.querySelector('[role=dialog]').getBoundingClientRect().width");
+
+    expect((int) $width)->toBe(620);
+});
