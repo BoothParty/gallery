@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { usePage } from "@inertiajs/react"
+import { router, usePage, usePoll } from "@inertiajs/react"
 import { toast } from "sonner"
 import { InboxIcon } from "lucide-react"
 
@@ -40,6 +40,31 @@ export default function FramesIndex({ frames: initialFrames, canva, ...sidebar }
             toast.error(canvaError)
         }
     }, [canvaError])
+
+    // The server's frames win: a sync may have brought new ones. Local edits are not saved yet anyway.
+    useEffect(() => setFrames(initialFrames), [initialFrames])
+
+    const startSync = () => router.post(route("admin.frames.sync"), {}, {
+        preserveScroll: true,
+        onSuccess: () => toast("Sync started"),
+    })
+
+    // While a sync runs, then while its pages download (bounded, so a failed export does not poll forever).
+    const awaitingImages = canva.last_synced_at !== null
+        && Date.now() - new Date(canva.last_synced_at).getTime() < 10 * 60 * 1000
+        && initialFrames.some((frame) => frame.status !== "ignored" && frame.pages.some((page) => page.image_url === null))
+    const polling = canva.syncing || awaitingImages
+    const { start, stop } = usePoll(5000, { only: ["frames", "canva"] }, { autoStart: false })
+
+    useEffect(() => {
+        if (polling) {
+            start()
+        } else {
+            stop()
+        }
+
+        return stop
+    }, [polling, start, stop])
 
     const [frames, setFrames] = useState(initialFrames)
     const [tab, setTab] = useState<Tab>("library")
@@ -114,7 +139,7 @@ export default function FramesIndex({ frames: initialFrames, canva, ...sidebar }
             title="Administration / Frames"
             sidebar={sidebar}
             description="Frames designed in Canva, offered to clients to get ideas and pick theirs."
-            actions={<CanvaSyncButton canva={canva} />}
+            actions={<CanvaSyncButton canva={canva} onSync={startSync} />}
         >
             <Tabs value={tab} onValueChange={(value) => changeTab(value as Tab)}>
                 <TabsList variant="line" className="mb-2">

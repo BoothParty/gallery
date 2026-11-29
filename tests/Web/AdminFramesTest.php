@@ -1,11 +1,13 @@
 <?php
 
 use App\Enums\FrameVariant;
+use App\Jobs\SyncCanvaFrames;
 use App\Models\CanvaConnection;
 use App\Models\Frame;
 use App\Models\FramePage;
 use App\Models\User;
 use Database\Seeders\FrameSeeder;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     $this->actingAs(User::factory()->create());
@@ -269,4 +271,42 @@ it('disconnects Canva from the sync menu', function () {
         ->assertNoJavaScriptErrors();
 
     expect(CanvaConnection::count())->toBe(0);
+});
+
+it('starts a sync and shows it running', function () {
+    config(['services.canva.client_id' => 'OC-test']);
+    CanvaConnection::factory()->create();
+    Queue::fake();
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('button[data-syncing]')
+        ->assertSee('Sync started')
+        ->assertPresent('button[data-syncing="true"]:disabled')
+        ->assertNoJavaScriptErrors();
+    Queue::assertPushed(SyncCanvaFrames::class);
+});
+
+it('shows a page image once it is downloaded', function () {
+    $frame = Frame::factory()->published()->create(['name' => 'Avec image']);
+    FramePage::factory()->for($frame)->single()->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0.png"]);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->assertPresent('[data-frame-card="Avec image"] img');
+});
+
+it('shows frames imported while the page was open', function () {
+    config(['services.canva.client_id' => 'OC-test']);
+    CanvaConnection::factory()->create();
+    Queue::fake();
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->click('button[data-syncing]')->assertSee('Sync started');
+
+    Frame::factory()->create(['canva_title' => 'Arrivé par la synchro']);
+
+    $page->click('[data-tab-count=review]')
+        ->assertSee('Arrivé par la synchro')
+        ->assertNoJavaScriptErrors();
 });
