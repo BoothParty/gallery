@@ -160,7 +160,7 @@ export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageP
                             placeholder="Search frames…"
                             className="max-w-xs"
                         />
-                        <div className="inline-flex rounded-md bg-muted p-0.5">
+                        <div className="inline-flex h-10 rounded-lg bg-muted p-1">
                             {([["all", "All formats"], ["portrait", ORIENTATION_LABELS.portrait], ["landscape", ORIENTATION_LABELS.landscape]] as const).map(([value, label]) => (
                                 <button
                                     key={value}
@@ -169,7 +169,7 @@ export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageP
                                     aria-pressed={orientation === value}
                                     onClick={() => setOrientation(value)}
                                     className={cn(
-                                        "rounded px-3 py-1 text-xs",
+                                        "rounded-md px-3.5 text-sm",
                                         orientation === value ? "bg-card shadow-xs" : "text-muted-foreground hover:text-foreground",
                                     )}
                                 >

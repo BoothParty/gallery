@@ -164,3 +164,17 @@ it('opens a detail sheet wide enough for the page mapping', function () {
 
     expect((int) $width)->toBe(620);
 });
+
+it('sizes the format filter like the search input', function () {
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->assertPresent('[data-orientation-filter=all]');
+
+    $heights = $page->script(<<<'JS'
+        () => [
+            Math.round(document.querySelector('[aria-label="Search frames"]').getBoundingClientRect().height),
+            Math.round(document.querySelector('[data-orientation-filter=all]').parentElement.getBoundingClientRect().height),
+        ]
+    JS);
+
+    expect($heights[1])->toBe($heights[0]);
+});
