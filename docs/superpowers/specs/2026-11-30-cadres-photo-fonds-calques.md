@@ -160,3 +160,27 @@ Libellés en anglais comme le reste de l'écran : « Background », « Overlay �
 
 - Nom des relations éventuelles vers les pages des emplacements.
 - Détail visuel des bascules et de l'encadrement des pages utilisées.
+
+## Révision de l'écran : pages à glisser (2026-11-30)
+
+La grille de bascules par page est remplacée par l'interaction validée sur la
+maquette https://claude.ai/artifact/CCx2XFaQmNUiBuDtudoyRS (le modèle et la
+ressource ne changent pas) :
+
+- Les pages du design en bande horizontale, défilable ; une page utilisée porte
+  ses étiquettes (`BG ×1 ×4`, `OV ×4`).
+- Tant qu'aucun emplacement n'est rempli : une seule grande zone « Drag the
+  background page here » = fond ×1 et ×4.
+- Ensuite, une grille : lignes Background / Overlay, colonnes ×1 / ×4. Déposer
+  sur une case remplit cette case ; sur l'en-tête de ligne, ×1 et ×4. Une case
+  se glisse vers une autre (la page déménage) ; lâchée hors des cases, elle est
+  retirée ; un bouton × la retire aussi.
+- Ligne « Result » : fond puis calque superposés, par variante. Pas de fausses
+  photos : leur position relève du correctif suivant.
+- Une page qui change de couche, ou qui est retirée, affiche un avis dans le
+  panneau avec « Undo ».
+- Clic sur une page puis sur une case : même résultat qu'un glisser (clavier,
+  tactile). Échap annule.
+- Glisser à la souris en Pointer Events, sans nouvelle dépendance
+  (`@dnd-kit/core` n'est présent qu'en dépendance indirecte).
+- L'aperçu en tête du panneau disparaît : la ligne Result le remplace.
