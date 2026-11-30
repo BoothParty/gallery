@@ -49,7 +49,8 @@ class DownloadCanvaFramePage implements ShouldQueue
      * Each export gets its own file names, since the disk serves images as
      * immutable and an overwritten path would stay stale. A download from an
      * export a newer one has replaced is dropped. Both images are downloaded
-     * before anything is stored, so a failure leaves the page as it was. The
+     * before anything is stored, so a failed download leaves the page as it
+     * was. The
      * first page gives the design's true ratio, sharper than the listing's
      * thumbnail.
      */

@@ -151,6 +151,19 @@ it('fails, keeping canva_synced_at, when either export fails', function () {
     Bus::assertNotDispatched(DownloadCanvaFramePage::class);
 });
 
+it('fails when the two exports disagree on the pages, the design having changed in between', function () {
+    $frame = Frame::factory()->create(['canva_synced_at' => null]);
+    Http::fake([...exportDone('E1', ['https://x.test/1.png', 'https://x.test/2.png']), ...exportDone('E2', ['https://x.test/1t.png'])]);
+
+    $job = (new ExportCanvaFrame($frame, now(), ['opaque' => 'E1', 'transparent' => 'E2'], now()))->withFakeQueueInteractions();
+    $job->handle(app(Canva::class));
+
+    $job->assertFailed();
+    expect($frame->fresh()->canva_synced_at)->toBeNull()
+        ->and($frame->pages()->count())->toBe(0);
+    Bus::assertNotDispatched(DownloadCanvaFramePage::class);
+});
+
 it('gives up after ten minutes of waiting', function () {
     $frame = Frame::factory()->create();
     Http::fake(['api.canva.com/rest/v1/exports/*' => Http::response(['job' => ['status' => 'in_progress']])]);

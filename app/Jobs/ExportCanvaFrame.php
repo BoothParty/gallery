@@ -82,6 +82,8 @@ class ExportCanvaFrame implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
         match (true) {
             in_array('failed', $statuses, true) => $this->fail(new RuntimeException("Canva could not export the design {$this->frame->canva_design_id}.")),
+            // Edited between the two exports: the next sync exports it again, the design being newer.
+            $statuses === ['success', 'success'] && count($exports['opaque']['urls']) !== count($exports['transparent']['urls']) => $this->fail(new RuntimeException("The design {$this->frame->canva_design_id} changed while it was exported.")),
             $statuses === ['success', 'success'] => $this->store($exports['opaque']['urls'], $exports['transparent']['urls']),
             $startedAt->diffInMinutes(now()) >= self::TIMEOUT => $this->fail(new RuntimeException('Canva took over '.self::TIMEOUT." minutes to export the design {$this->frame->canva_design_id}.")),
             default => self::dispatch($this->frame, $this->canvaUpdatedAt, $exportIds, $startedAt)->delay(10),
