@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\FrameCategory;
+use App\Enums\FrameLayer;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameStatus;
 use App\Enums\FrameVariant;
@@ -14,12 +15,13 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
  * A photobooth frame clients can pick from. Every frame comes from a Canva
- * design, whose pages carry its one-photo and four-photo variants.
+ * design. Each variant (one photo, four photos) has a background page, under
+ * the photos, and maybe an overlay page, over them; one page can serve both
+ * variants.
  *
  * @property string $canva_design_id
  * @property string $canva_title
@@ -45,6 +47,10 @@ class Frame extends Model
         'canva_updated_at',
         'canva_synced_at',
         'published_at',
+        'x1_background_page_id',
+        'x4_background_page_id',
+        'x1_overlay_page_id',
+        'x4_overlay_page_id',
     ];
 
     /**
@@ -94,8 +100,8 @@ class Frame extends Model
 
     /**
      * Restrict a query to the frames clients may browse: published, not
-     * hidden, and still with a page to show — a published frame can lose its
-     * last mapped page afterwards.
+     * hidden, and with a background to show — a published frame can lose its
+     * last background afterwards.
      *
      * @param  Builder<Frame>  $query
      */
@@ -103,32 +109,49 @@ class Frame extends Model
     {
         $query->where('status', FrameStatus::Published)
             ->whereNull('hidden_at')
-            ->whereHas('pages', fn (Builder $pages) => $pages->whereNotNull('variant'));
+            ->where(fn (Builder $slots) => $slots
+                ->whereNotNull(self::slotColumn(FrameLayer::Background, FrameVariant::Single))
+                ->orWhereNotNull(self::slotColumn(FrameLayer::Background, FrameVariant::Quad)));
     }
 
     /**
-     * Whether clients could find the frame (a category) and see it (a page
-     * mapped to a variant).
+     * Whether clients could find the frame (a category) and see it (a
+     * background).
      */
     public function canBePublished(): bool
     {
         return $this->categories->isNotEmpty()
-            && $this->pages()->whereNotNull('variant')->exists();
+            && count($this->missingVariants()) < count(FrameVariant::cases());
     }
 
     /**
-     * The variants no page carries yet, one-photo first.
+     * The variants without a background yet, one-photo first.
      *
      * @return list<FrameVariant>
      */
     public function missingVariants(): array
     {
-        $carried = $this->pages()->whereNotNull('variant')->pluck('variant')->all();
-
         return array_values(array_filter(
             FrameVariant::cases(),
-            fn (FrameVariant $variant) => ! in_array($variant, $carried, true),
+            fn (FrameVariant $variant) => $this->pageIdFor(FrameLayer::Background, $variant) === null,
         ));
+    }
+
+    /**
+     * The column holding the page of a layer for a variant, e.g.
+     * `x1_background_page_id`.
+     */
+    public static function slotColumn(FrameLayer $layer, FrameVariant $variant): string
+    {
+        return "{$variant->value}_{$layer->value}_page_id";
+    }
+
+    /**
+     * The id of the page in a layer for a variant, if any.
+     */
+    public function pageIdFor(FrameLayer $layer, FrameVariant $variant): ?int
+    {
+        return $this->getAttribute(self::slotColumn($layer, $variant));
     }
 
     /**
@@ -184,27 +207,30 @@ class Frame extends Model
     }
 
     /**
-     * Map one of the frame's pages to a variant, or leave it out with null.
-     * A variant sits on one page only, so the page that carried it is freed
-     * first, before the unique index would refuse the move.
+     * Put a page in a layer for a variant, or empty that slot with null. A
+     * page is never both background and overlay, so it leaves the other
+     * layer's slots.
      *
      * @throws InvalidArgumentException when the page belongs to another frame.
      */
-    public function assignVariant(FramePage $page, ?FrameVariant $variant): void
+    public function assignPage(FrameLayer $layer, FrameVariant $variant, ?FramePage $page): void
     {
-        if ($page->frame_id !== $this->id) {
+        if ($page !== null && $page->frame_id !== $this->id) {
             throw new InvalidArgumentException("Page {$page->id} does not belong to the frame “{$this->name}”.");
         }
 
-        DB::transaction(function () use ($page, $variant) {
-            if ($variant !== null) {
-                $this->pages()
-                    ->where('variant', $variant)
-                    ->whereKeyNot($page->getKey())
-                    ->update(['variant' => null]);
-            }
+        $this->setAttribute(self::slotColumn($layer, $variant), $page?->id);
 
-            $page->refresh()->update(['variant' => $variant]);
-        });
+        if ($page !== null) {
+            $otherLayer = $layer === FrameLayer::Background ? FrameLayer::Overlay : FrameLayer::Background;
+
+            foreach (FrameVariant::cases() as $otherVariant) {
+                if ($this->pageIdFor($otherLayer, $otherVariant) === $page->id) {
+                    $this->setAttribute(self::slotColumn($otherLayer, $otherVariant), null);
+                }
+            }
+        }
+
+        $this->save();
     }
 }

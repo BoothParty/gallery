@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\FrameCategory;
+use App\Enums\FrameLayer;
 use App\Enums\FrameStatus;
 use App\Enums\FrameVariant;
 use App\Exceptions\FrameNotPublishable;
@@ -10,6 +11,21 @@ use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+
+/**
+ * A frame with blank pages at positions 0 to $count - 1, none in a slot.
+ *
+ * @return array{Frame, list<FramePage>}
+ */
+function frameWithBlankPages(int $count): array
+{
+    $frame = Frame::factory()->create();
+    $pages = collect(range(0, $count - 1))
+        ->map(fn (int $position) => FramePage::factory()->for($frame)->create(['position' => $position]))
+        ->all();
+
+    return [$frame, $pages];
+}
 
 it('gets a public uuid, starts pending and has no categories by default', function () {
     $frame = Frame::create(Arr::except(Frame::factory()->raw(), ['categories', 'status']));
@@ -28,15 +44,8 @@ it('refuses two frames for the same Canva design', function () {
     Frame::factory()->create(['canva_design_id' => 'DAGabc']);
 })->throws(UniqueConstraintViolationException::class);
 
-it('refuses two pages carrying the same variant on one frame', function () {
-    $frame = Frame::factory()->create();
-    FramePage::factory()->for($frame)->single()->create(['position' => 0]);
-    FramePage::factory()->for($frame)->single()->create(['position' => 1]);
-})->throws(UniqueConstraintViolationException::class);
-
-it('allows several ignored pages and deletes pages with their frame', function () {
-    $frame = Frame::factory()->create();
-    FramePage::factory()->for($frame)->count(2)->sequence(['position' => 0], ['position' => 1])->create();
+it('deletes pages with their frame, slots filled or not', function () {
+    $frame = Frame::factory()->withPages()->create();
 
     expect($frame->pages)->toHaveCount(2);
 
@@ -51,7 +60,7 @@ it('casts categories to a collection of enums', function () {
     expect($frame->fresh()->categories->all())->toBe([FrameCategory::Wedding, FrameCategory::Party]);
 });
 
-it('publishes a frame with a category and a mapped page', function () {
+it('publishes a frame with a category and a background', function () {
     $frame = Frame::factory()->withPages()->create();
 
     $frame->publish();
@@ -64,9 +73,9 @@ it('refuses to publish without a category', function () {
     Frame::factory()->withPages()->create(['categories' => []])->publish();
 })->throws(FrameNotPublishable::class);
 
-it('refuses to publish without a mapped page', function () {
-    $frame = Frame::factory()->create();
-    FramePage::factory()->for($frame)->create(['position' => 0]);
+it('refuses to publish with only an overlay', function () {
+    [$frame, [$page]] = frameWithBlankPages(1);
+    $frame->assignPage(FrameLayer::Overlay, FrameVariant::Single, $page);
 
     $frame->publish();
 })->throws(FrameNotPublishable::class);
@@ -83,11 +92,11 @@ it('keeps the first publication date when published again', function () {
     expect($frame->fresh()->published_at->toDateString())->toBe('2026-11-01');
 });
 
-it('lists the variants without a page', function () {
-    $frame = Frame::factory()->create();
-    FramePage::factory()->for($frame)->single()->create(['position' => 0]);
+it('lists the variants without a background', function () {
+    [$frame, [$page]] = frameWithBlankPages(1);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $page);
 
-    expect($frame->missingVariants())->toBe([FrameVariant::Quad])
+    expect($frame->fresh()->missingVariants())->toBe([FrameVariant::Quad])
         ->and(Frame::factory()->withPages()->create()->missingVariants())->toBe([]);
 });
 
@@ -122,60 +131,84 @@ it('hides and shows a frame without touching its status', function () {
         ->and(Frame::visibleToClients()->count())->toBe(0);
 });
 
-it('moves a variant to another page, freeing the previous one', function () {
-    $frame = Frame::factory()->create();
-    $first = FramePage::factory()->for($frame)->single()->create(['position' => 0]);
-    $second = FramePage::factory()->for($frame)->create(['position' => 1]);
+it('puts a page in a slot and moves it from the page that had it', function () {
+    [$frame, [$first, $second]] = frameWithBlankPages(2);
 
-    $frame->assignVariant($second, FrameVariant::Single);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $first);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $second);
 
-    expect($first->fresh()->variant)->toBeNull()
-        ->and($second->fresh()->variant)->toBe(FrameVariant::Single);
+    expect($frame->fresh()->pageIdFor(FrameLayer::Background, FrameVariant::Single))->toBe($second->id);
 });
 
-it('ignores a page when given no variant', function () {
-    $frame = Frame::factory()->withPages()->create();
-    $page = $frame->pages->first();
+it('lets one page be the background of both variants', function () {
+    [$frame, [$page]] = frameWithBlankPages(1);
 
-    $frame->assignVariant($page, null);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $page);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Quad, $page);
 
-    expect($page->fresh()->variant)->toBeNull();
+    $frame->refresh();
+    expect($frame->pageIdFor(FrameLayer::Background, FrameVariant::Single))->toBe($page->id)
+        ->and($frame->pageIdFor(FrameLayer::Background, FrameVariant::Quad))->toBe($page->id)
+        ->and($frame->missingVariants())->toBe([]);
 });
 
-it('keeps things as they are when a page gets the variant it already has', function () {
+it('empties a slot with null, leaving the other variant alone', function () {
+    [$frame, [$page]] = frameWithBlankPages(1);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $page);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Quad, $page);
+
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, null);
+
+    $frame->refresh();
+    expect($frame->pageIdFor(FrameLayer::Background, FrameVariant::Single))->toBeNull()
+        ->and($frame->pageIdFor(FrameLayer::Background, FrameVariant::Quad))->toBe($page->id);
+});
+
+it('takes a page out of the other layer when it changes layer', function () {
+    [$frame, [$page]] = frameWithBlankPages(1);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $page);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Quad, $page);
+
+    $frame->assignPage(FrameLayer::Overlay, FrameVariant::Quad, $page);
+
+    $frame->refresh();
+    expect($frame->pageIdFor(FrameLayer::Background, FrameVariant::Single))->toBeNull()
+        ->and($frame->pageIdFor(FrameLayer::Background, FrameVariant::Quad))->toBeNull()
+        ->and($frame->pageIdFor(FrameLayer::Overlay, FrameVariant::Quad))->toBe($page->id);
+});
+
+it('allows an overlay on a variant without background', function () {
+    [$frame, [$page]] = frameWithBlankPages(1);
+
+    $frame->assignPage(FrameLayer::Overlay, FrameVariant::Single, $page);
+
+    $frame->refresh();
+    expect($frame->pageIdFor(FrameLayer::Overlay, FrameVariant::Single))->toBe($page->id)
+        ->and($frame->missingVariants())->toBe([FrameVariant::Single, FrameVariant::Quad]);
+});
+
+it('empties the slots of a deleted page', function () {
     $frame = Frame::factory()->withPages()->create();
-    $page = $frame->pages->first();
 
-    $frame->assignVariant($page, FrameVariant::Single);
+    $frame->pages()->where('position', 1)->delete();
 
-    expect($page->fresh()->variant)->toBe(FrameVariant::Single);
+    expect($frame->fresh()->pageIdFor(FrameLayer::Background, FrameVariant::Quad))->toBeNull();
 });
 
 it('refuses a page from another frame and changes nothing', function () {
     $frame = Frame::factory()->withPages()->create();
     $foreign = Frame::factory()->withPages()->create()->pages->first();
 
-    expect(fn () => $frame->assignVariant($foreign, FrameVariant::Quad))
+    expect(fn () => $frame->assignPage(FrameLayer::Overlay, FrameVariant::Quad, $foreign))
         ->toThrow(InvalidArgumentException::class)
-        ->and($foreign->fresh()->variant)->toBe(FrameVariant::Single);
+        ->and($frame->fresh()->pageIdFor(FrameLayer::Overlay, FrameVariant::Quad))->toBeNull();
 });
 
-it('hides from clients a published frame left without a mapped page', function () {
+it('hides from clients a published frame left without a background', function () {
     $frame = Frame::factory()->withPages()->published()->create();
 
-    $frame->pages->each(fn (FramePage $page) => $frame->assignVariant($page, null));
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, null);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Quad, null);
 
     expect(Frame::visibleToClients()->count())->toBe(0);
-});
-
-it('writes the variant even when the page model is stale', function () {
-    $frame = Frame::factory()->create();
-    [$first, $second] = FramePage::factory()->for($frame)->count(2)->sequence(['position' => 0], ['position' => 1])->create();
-
-    $frame->assignVariant($first, FrameVariant::Single);
-    $frame->assignVariant($second, FrameVariant::Single);
-    $frame->assignVariant($first, FrameVariant::Single);
-
-    expect($first->fresh()->variant)->toBe(FrameVariant::Single)
-        ->and($second->fresh()->variant)->toBeNull();
 });
