@@ -87,7 +87,25 @@ it('keeps Publish disabled for a design without category, and ignores then resto
         ->assertNoJavaScriptErrors();
 });
 
-it('sets background pages in the detail sheet, one page serving both variants', function () {
+it('starts with one drop zone that makes a page the background of both variants', function () {
+    $frame = Frame::factory()->create(['name' => 'Amblot', 'categories' => []]);
+    collect(range(0, 3))->each(fn (int $position) => FramePage::factory()->for($frame)->create(['position' => $position]));
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->click('[data-review-row="Amblot"] >> text=Review')
+        ->assertSee('Drag the background page here')
+        ->assertCount('[data-drop="background:x1"]', 0)
+        ->drag('[data-page-tile="1"]', '[data-drop="background:both"]')
+        ->assertSeeIn('[data-drop="background:x1"]', 'Page 2')
+        ->assertSeeIn('[data-drop="background:x4"]', 'Page 2')
+        ->assertSeeIn('[data-page-tile="1"]', 'BG ×1 ×4')
+        ->assertDontSee('Drag the background page here')
+        ->assertNoJavaScriptErrors();
+});
+
+it('fills one cell or a whole row, and moves a page between layers with an undo', function () {
     $this->seed(FrameSeeder::class);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
@@ -95,22 +113,37 @@ it('sets background pages in the detail sheet, one page serving both variants', 
     $page->click('[data-tab-count=review]')
         ->click('[data-review-row="Design sans titre"] >> text=Review')
         ->assertSee('New Canva design · to review')
-        ->assertAttribute('[data-page-layer="0-background"] >> text="×1"', 'aria-pressed', 'true')
-        ->assertAttribute('[data-page-layer="2-background"] >> text="×4"', 'aria-pressed', 'true')
-        ->assertAttribute('[data-page-layer="0-background"]', 'role', 'group')
-        ->assertAttribute('[data-page-layer="0-background"]', 'aria-label', 'Page 1 background')
-        ->click('[data-page-layer="0-background"] >> text="×4"')
-        ->assertAttribute('[data-page-layer="0-background"] >> text="×4"', 'aria-pressed', 'true')
-        ->assertAttribute('[data-page-layer="2-background"] >> text="×4"', 'aria-pressed', 'false')
-        ->click('[data-page-layer="0-overlay"] >> text="×4"')
-        ->assertAttribute('[data-page-layer="0-overlay"] >> text="×4"', 'aria-pressed', 'true')
-        ->assertAttribute('[data-page-layer="0-background"] >> text="×1"', 'aria-pressed', 'false')
-        ->assertSee('Pick a background page to publish this frame.')
-        ->click('[data-page-layer="0-background"] >> text="×1"')
-        ->assertAttribute('[data-page-layer="0-overlay"] >> text="×4"', 'aria-pressed', 'false')
+        ->assertSeeIn('[data-drop="background:x1"]', 'Page 1')
+        ->assertSeeIn('[data-drop="background:x4"]', 'Page 3')
+        ->drag('[data-page-tile="0"]', '[data-drop="background:x4"]')
+        ->assertSeeIn('[data-drop="background:x4"]', 'Page 1')
+        ->click('[data-page-tile="1"]')
+        ->click('[data-drop="overlay:both"]')
+        ->assertSeeIn('[data-drop="overlay:x1"]', 'Page 2')
+        ->assertSeeIn('[data-drop="overlay:x4"]', 'Page 2')
+        ->click('[data-page-tile="0"]')
+        ->click('[data-drop="overlay:x1"]')
+        ->assertSeeIn('[data-layers-notice]', 'Page 1 left Background')
+        ->assertSeeIn('[data-result="x1"]', 'No ×1 background')
+        ->click('[data-layers-notice] >> text=Undo')
+        ->assertSeeIn('[data-drop="background:x1"]', 'Page 1')
+        ->assertSeeIn('[data-drop="overlay:x1"]', 'Page 2')
         ->click('[role=dialog] [data-category-toggle=wedding]')
         ->click('Publish to library')
         ->assertSeeIn('[data-tab-count=library]', '15')
+        ->assertNoJavaScriptErrors();
+});
+
+it('removes a page dragged out of its cell', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->click('[data-review-row="Design sans titre"] >> text=Review')
+        ->drag('[data-slot="background:x4"]', '[role=dialog] [data-category-toggle=wedding]')
+        ->assertSeeIn('[data-drop="background:x4"]', 'Required')
+        ->assertSeeIn('[data-layers-notice]', 'Page 3 removed from Background ×4')
         ->assertNoJavaScriptErrors();
 });
 

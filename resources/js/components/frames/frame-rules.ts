@@ -67,6 +67,37 @@ export function assignPage(frame: FrameData, layer: FrameLayer, variant: FrameVa
     })
 }
 
+/** One slot of a frame: a layer for a variant. */
+export type FrameSlot = { layer: FrameLayer; variant: FrameVariant }
+
+/**
+ * Put a page in a layer for one variant or both, as a drop does. A page dragged out of another slot leaves it;
+ * the notice says when the page had to leave the other layer.
+ */
+export function placePage(
+    frame: FrameData,
+    pageId: number,
+    layer: FrameLayer,
+    target: FrameVariant | "both",
+    from: FrameSlot | null,
+): { frame: FrameData; notice: string | null } {
+    const variants = target === "both" ? VARIANTS : [target]
+    let next = frame
+
+    if (from && !(from.layer === layer && variants.includes(from.variant))) {
+        next = assignPage(next, from.layer, from.variant, null)
+    }
+
+    const before = rolesOf(next, pageId)
+    next = variants.reduce((current, variant) => assignPage(current, layer, variant, pageId), next)
+    const position = frame.pages.find((page) => page.id === pageId)?.position ?? 0
+
+    return {
+        frame: next,
+        notice: before && before.layer !== layer ? `Page ${position + 1} left ${LAYER_LABELS[before.layer]}: a page is never both.` : null,
+    }
+}
+
 /** The layer a page is used in and for which variants, or null when no slot uses it. */
 export function rolesOf(frame: FrameData, pageId: number): { layer: FrameLayer; variants: FrameVariant[] } | null {
     for (const layer of LAYERS) {
