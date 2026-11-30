@@ -171,14 +171,15 @@ ressource ne changent pas) :
   ses étiquettes (`BG ×1 ×4`, `OV ×4`).
 - Tant qu'aucun emplacement n'est rempli : une seule grande zone « Drag the
   background page here » = fond ×1 et ×4.
-- Ensuite, une grille : lignes Background / Overlay, colonnes ×1 / ×4. Déposer
-  sur une case remplit cette case ; sur l'en-tête de ligne, ×1 et ×4. Une case
-  se glisse vers une autre (la page déménage) ; lâchée hors des cases, elle est
-  retirée ; un bouton × la retire aussi.
+- Ensuite, une grille : lignes Background / Overlay, colonnes ×1 / ×4. Tant
+  qu'une même page sert aux deux variantes (ou que rien n'est posé), la ligne
+  n'a qu'une case large. Pendant un glisser, chaque ligne se découpe en cibles :
+  « ×1 only | ×1 + ×4 | ×4 only » sur une case large, « ×1 only | pont ×1 + ×4 |
+  ×4 only » sur deux cases. Une case se glisse vers une autre (la page
+  déménage) ; lâchée hors des cases, elle est retirée ; un bouton × la retire
+  aussi. Pas d'avis ni d'Undo (retirés à la demande de l'utilisateur).
 - Ligne « Result » : fond puis calque superposés, par variante. Pas de fausses
   photos : leur position relève du correctif suivant.
-- Une page qui change de couche, ou qui est retirée, affiche un avis dans le
-  panneau avec « Undo ».
 - Clic sur une page puis sur une case : même résultat qu'un glisser (clavier,
   tactile). Échap annule.
 - Glisser à la souris en Pointer Events, sans nouvelle dépendance

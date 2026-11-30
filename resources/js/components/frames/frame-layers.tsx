@@ -8,7 +8,7 @@ import {
     LAYERS,
     VARIANT_LABELS,
     VARIANTS,
-    assignPage,
+    clearSlot,
     placePage,
     rolesOf,
     type FrameSlot,
@@ -21,16 +21,21 @@ type FrameLayersProps = {
     onChange: (frame: FrameData) => void
 }
 
-/** A page picked up, by the pointer or by a click, and the slot it comes from if it was already placed. */
+/** A page picked up, by the pointer or by a click, and the cell it comes from if it was already placed. */
 type Lift = { pageId: number; from: FrameSlot | null }
 
 type Ghost = { pageId: number; x: number; y: number; tilt: number }
 
-/** `background:x1`, or `background:both` for a whole row. */
+/** `background:x1`, or `background:both` for both variants. */
 type DropKey = `${FrameLayer}:${FrameVariant | "both"}`
 
 const GHOST_WIDTH = 84
 const PHOTOS: Record<FrameVariant, string> = { x1: "1 photo", x4: "4 photos" }
+const TARGETS: { variant: FrameVariant | "both"; label: string }[] = [
+    { variant: "x1", label: "×1 only" },
+    { variant: "both", label: "×1 + ×4" },
+    { variant: "x4", label: "×4 only" },
+]
 const CHECKER = {
     backgroundImage: "linear-gradient(45deg,var(--muted) 25%,transparent 25%,transparent 75%,var(--muted) 75%),linear-gradient(45deg,var(--muted) 25%,transparent 25%,transparent 75%,var(--muted) 75%)",
     backgroundSize: "14px 14px",
@@ -38,18 +43,21 @@ const CHECKER = {
 }
 
 const parse = (key: DropKey) => key.split(":") as [FrameLayer, FrameVariant | "both"]
+const dropAt = ({ clientX, clientY }: PointerEvent) =>
+    (document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>("[data-drop]")?.dataset.drop as DropKey | undefined) ?? null
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
+const variantsLabel = (variants: FrameVariant[]) => variants.map((variant) => VARIANT_LABELS[variant]).join(" + ")
 
 /**
  * The pages of the design in a strip, dragged (or clicked, then placed) onto the frame's layers: one drop zone for
- * the background at first, then a grid of layer × variant with the result of each variant underneath.
+ * the background at first, then a row per layer whose cell spans ×1 and ×4 while one page serves both, with the
+ * result of each variant underneath.
  */
 export function FrameLayers({ frame, onChange }: FrameLayersProps) {
     const [lift, setLift] = useState<Lift | null>(null)
     const [over, setOver] = useState<DropKey | null>(null)
     const [ghost, setGhost] = useState<Ghost | null>(null)
     const [landing, setLanding] = useState<DropKey | "nowhere" | null>(null)
-    const [notice, setNotice] = useState<{ text: string; undo: FrameData } | null>(null)
     const ghostRef = useRef<HTMLDivElement>(null)
     const dragged = useRef(false)
 
@@ -59,21 +67,14 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
     function place(key: DropKey | null, { pageId, from }: Lift) {
         if (key) {
             const [layer, target] = parse(key)
-            const placed = placePage(frame, pageId, layer, target, from)
-            onChange(placed.frame)
-            setNotice(placed.notice ? { text: placed.notice, undo: frame } : null)
+            onChange(placePage(frame, pageId, layer, target, from))
         } else if (from) {
-            onChange(assignPage(frame, from.layer, from.variant, null))
-            setNotice({
-                text: `Page ${(pageOf(pageId)?.position ?? 0) + 1} removed from ${LAYER_LABELS[from.layer]} ${VARIANT_LABELS[from.variant]}.`,
-                undo: frame,
-            })
+            onChange(clearSlot(frame, from))
         }
         setLift(null)
     }
 
-    function startDrag(event: React.PointerEvent, lifted: Lift) {
-        let picked = lifted
+    function startDrag(event: React.PointerEvent, picked: Lift) {
         if (event.pointerType === "touch" || event.button !== 0) {
             return
         }
@@ -83,7 +84,6 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
         let moving = false
         let tilt = 0
         let lastX = event.clientX
-        let target: DropKey | null = null
 
         const move = (pointer: PointerEvent) => {
             if (!moving) {
@@ -95,27 +95,24 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
             }
             tilt = Math.max(-10, Math.min(10, tilt * 0.7 + (pointer.clientX - lastX) * 0.6))
             lastX = pointer.clientX
-            const zone = document.elementFromPoint(pointer.clientX, pointer.clientY)?.closest<HTMLElement>("[data-drop]")
-            target = (zone?.dataset.drop as DropKey | undefined) ?? null
-            setOver(target)
+            setOver(dropAt(pointer))
             setGhost({ pageId: picked.pageId, x: pointer.clientX, y: pointer.clientY, tilt })
         }
         const up = (end: PointerEvent) => {
             window.removeEventListener("pointermove", move)
             window.removeEventListener("pointerup", up)
             window.removeEventListener("pointercancel", up)
-            if (end.type === "pointercancel") {
-                target = null
-                picked = { ...picked, from: null }
-            }
             if (!moving) {
                 return
             }
             dragged.current = true
             setTimeout(() => { dragged.current = false })
             setOver(null)
-            place(target, picked)
-            setLanding(target ? (`${parse(target)[0]}:${parse(target)[1] === "both" ? "x1" : parse(target)[1]}` as DropKey) : "nowhere")
+            // A cancelled gesture puts the page back where it was. The targets appear once the drag starts, so a quick
+            // flick is resolved where the pointer is let go.
+            const dropped = end.type === "pointercancel" ? null : dropAt(end)
+            place(dropped, end.type === "pointercancel" ? { ...picked, from: null } : picked)
+            setLanding(dropped ?? "nowhere")
         }
 
         window.addEventListener("pointermove", move)
@@ -130,7 +127,10 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
         }
         const done = () => { setGhost(null); setLanding(null) }
         const element = ghostRef.current
-        const cell = landing === "nowhere" ? null : document.querySelector(`[data-drop="${landing}"] [data-slot]`)
+        const [layer, variant] = landing === "nowhere" ? [] : parse(landing)
+        const cell = layer
+            ? document.querySelector(`[data-cell="${layer}:${variant}"] [data-slot]`) ?? document.querySelector(`[data-cell^="${layer}:"] [data-slot]`)
+            : null
 
         if (!element || reducedMotion()) {
             return done()
@@ -162,20 +162,16 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
         return () => window.removeEventListener("keydown", cancel, true)
     }, [lift])
 
-    useEffect(() => {
-        if (!notice) {
-            return
-        }
-        const timer = setTimeout(() => setNotice(null), 6000)
-
-        return () => clearTimeout(timer)
-    }, [notice])
-
-    const zone = (key: DropKey) => ({
+    const target = (key: DropKey) => ({
         "data-drop": key,
         role: "button",
         tabIndex: 0,
-        onClick: () => lift && place(key, lift),
+        onClick: (event: React.MouseEvent) => {
+            event.stopPropagation()
+            if (lift) {
+                place(key, lift)
+            }
+        },
         onKeyDown: (event: React.KeyboardEvent) => {
             if (lift && (event.key === "Enter" || event.key === " ")) {
                 event.preventDefault()
@@ -183,24 +179,28 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
             }
         },
         className: cn(
-            "relative rounded-lg border-[1.5px] border-dashed transition-[background-color,border-color,transform] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            lift && "border-foreground/40 bg-muted/40",
+            "rounded-lg border-[1.5px] border-dashed outline-none transition-[background-color,border-color,transform] duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+            lift && "border-foreground/40",
             over === key && "scale-[1.02] border-solid border-foreground bg-muted",
         ),
     })
 
-    const cell = (layer: FrameLayer, variant: FrameVariant) => {
-        const key = `${layer}:${variant}` as const
-        const page = pageOf(frame.slots[layer][variant])
-        const from = { layer, variant }
+    /** One cell of a layer: the page serving `variants`, or an empty spot. */
+    const cell = (layer: FrameLayer, variants: FrameVariant[]) => {
+        const key = `${layer}:${variants.length === 2 ? "both" : variants[0]}`
+        const page = pageOf(frame.slots[layer][variants[0]])
+        const from = { layer, variants }
 
         return (
             <div
                 key={key}
-                {...zone(key)}
-                aria-label={`${LAYER_LABELS[layer]} ${VARIANT_LABELS[variant]}${page ? `, page ${page.position + 1}` : ", empty"}`}
+                data-cell={key}
                 style={layer === "overlay" && !page ? CHECKER : undefined}
-                className={cn(zone(key).className, "flex min-h-[118px] items-center gap-3 p-2")}
+                className={cn(
+                    "relative flex min-h-[118px] items-center gap-3 rounded-lg border-[1.5px] border-dashed p-2",
+                    variants.length === 2 && "col-span-2",
+                    page && "border-solid bg-card",
+                )}
             >
                 {page ? (
                     <>
@@ -208,30 +208,22 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
                             key={page.id}
                             data-slot={key}
                             onPointerDown={(event) => startDrag(event, { pageId: page.id, from })}
-                            onClick={(event) => {
-                                if (!lift) {
-                                    event.stopPropagation()
-                                    setLift({ pageId: page.id, from })
-                                }
-                            }}
+                            onClick={() => !dragged.current && setLift({ pageId: page.id, from })}
                             className={cn(
                                 "w-16 shrink-0 cursor-grab touch-none animate-in duration-300 fade-in zoom-in-90",
-                                lift?.from?.layer === layer && lift.from.variant === variant && "opacity-35",
+                                lift?.from?.layer === layer && lift.from.variants.join() === variants.join() && "opacity-35",
                             )}
                         >
                             <FramePreview frame={frame} page={page} size="sm" className="w-16" />
                         </div>
                         <span className="flex flex-col text-sm">
                             <span className="font-medium">Page {page.position + 1}</span>
-                            <span className="text-xs text-muted-foreground">{LAYER_LABELS[layer]} {VARIANT_LABELS[variant]}</span>
+                            <span className="text-xs text-muted-foreground">{LAYER_LABELS[layer]} {variantsLabel(variants)}</span>
                         </span>
                         <button
                             type="button"
-                            aria-label={`Remove page ${page.position + 1} from ${LAYER_LABELS[layer]} ${VARIANT_LABELS[variant]}`}
-                            onClick={(event) => {
-                                event.stopPropagation()
-                                place(null, { pageId: page.id, from })
-                            }}
+                            aria-label={`Remove page ${page.position + 1} from ${LAYER_LABELS[layer]} ${variantsLabel(variants)}`}
+                            onClick={() => place(null, { pageId: page.id, from })}
                             className="absolute top-1.5 right-1.5 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                         >
                             <XIcon className="size-3.5" />
@@ -239,9 +231,50 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
                     </>
                 ) : (
                     <span className="w-full text-center text-xs text-muted-foreground">
-                        {layer === "background" ? <>{LAYER_LABELS[layer]} {VARIANT_LABELS[variant]}<br />Required</> : "Optional"}
+                        {layer === "background" ? `Required for ${variantsLabel(variants)}` : `Optional · ${variantsLabel(variants)}`}
                     </span>
                 )}
+            </div>
+        )
+    }
+
+    /** A layer's cells: one spanning both variants while they share a page, else one per variant. */
+    const row = (layer: FrameLayer) => {
+        const shared = frame.slots[layer].x1 === frame.slots[layer].x4
+
+        return (
+            <div key={layer} className="contents">
+                <span className="flex flex-col justify-center px-2.5">
+                    <span className="text-sm font-semibold">{LAYER_LABELS[layer]}</span>
+                    <span className="text-[11px] text-muted-foreground">{layer === "background" ? "Required" : "Optional"}</span>
+                </span>
+                <div data-layer-row={layer} className="relative col-span-2 grid grid-cols-2 gap-2.5">
+                    {shared ? cell(layer, VARIANTS) : VARIANTS.map((variant) => cell(layer, [variant]))}
+                    {lift && (
+                        <div
+                            className={cn(
+                                "absolute inset-0 grid animate-in gap-1.5 duration-150 fade-in",
+                                // Over one wide cell, both variants take the middle; over two cells, each keeps its own and a bridge joins them.
+                                shared ? "grid-cols-[1fr_2fr_1fr]" : "grid-cols-[1fr_96px_1fr]",
+                            )}
+                        >
+                            {TARGETS.map(({ variant, label }) => {
+                                const key = `${layer}:${variant}` as const
+
+                                return (
+                                    <div
+                                        key={key}
+                                        {...target(key)}
+                                        aria-label={`${LAYER_LABELS[layer]} ${label}`}
+                                        className={cn(target(key).className, "grid place-items-center bg-card/95 text-xs font-medium")}
+                                    >
+                                        {label}
+                                    </div>
+                                )
+                            })}
+                        </div>
+                    )}
+                </div>
             </div>
         )
     }
@@ -287,7 +320,7 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
                                 type="button"
                                 data-page-tile={page.position}
                                 aria-pressed={lifted}
-                                aria-label={`Page ${page.position + 1}${roles ? `, ${LAYER_LABELS[roles.layer]} ${roles.variants.map((variant) => VARIANT_LABELS[variant]).join(" ")}` : ""}`}
+                                aria-label={`Page ${page.position + 1}${roles ? `, ${LAYER_LABELS[roles.layer]} ${variantsLabel(roles.variants)}` : ""}`}
                                 onPointerDown={(event) => startDrag(event, { pageId: page.id, from: null })}
                                 onClick={() => !dragged.current && setLift(lifted ? null : { pageId: page.id, from: null })}
                                 className="group flex w-[84px] shrink-0 cursor-grab flex-col gap-1.5 text-left outline-none"
@@ -300,7 +333,7 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
                                         "w-[84px] transition-[transform,box-shadow,opacity] duration-200 group-hover:-translate-y-0.5 group-hover:shadow-md group-focus-visible:ring-2 group-focus-visible:ring-ring",
                                         roles && "ring-2 ring-foreground",
                                         lifted && "-translate-y-1.5 -rotate-2 shadow-lg ring-2 ring-foreground",
-                                        lift?.pageId === page.id && ghost && "opacity-35",
+                                        lift?.pageId === page.id && !lift.from && ghost && "opacity-35",
                                     )}
                                 />
                                 <span className="flex min-h-[18px] flex-wrap items-center gap-1 text-xs font-medium">
@@ -332,22 +365,16 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
                                 {VARIANT_LABELS[variant]} <span className="font-normal text-muted-foreground">{PHOTOS[variant]}</span>
                             </span>
                         ))}
-                        {LAYERS.map((layer) => (
-                            <div key={layer} className="contents">
-                                <div {...zone(`${layer}:both`)} aria-label={`${LAYER_LABELS[layer]} for ×1 and ×4`} className={cn(zone(`${layer}:both`).className, "flex flex-col justify-center px-2.5", !lift && "border-transparent")}>
-                                    <span className="text-sm font-semibold">{LAYER_LABELS[layer]}</span>
-                                    <span className="text-[11px] text-muted-foreground">
-                                        {lift ? "×1 + ×4" : layer === "background" ? "Required" : "Optional"}
-                                    </span>
-                                </div>
-                                {VARIANTS.map((variant) => cell(layer, variant))}
-                            </div>
-                        ))}
+                        {LAYERS.map(row)}
                         <span className="flex items-center pl-2.5 text-sm font-semibold">Result</span>
                         {VARIANTS.map(result)}
                     </div>
                 ) : (
-                    <div {...zone("background:both")} aria-label="Background for ×1 and ×4" className={cn(zone("background:both").className, "grid min-h-[200px] place-items-center p-6 text-center")}>
+                    <div
+                        {...target("background:both")}
+                        aria-label="Background for ×1 and ×4"
+                        className={cn(target("background:both").className, "grid min-h-[200px] place-items-center p-6 text-center", lift && "bg-muted/40")}
+                    >
                         <div className="flex flex-col items-center gap-1.5">
                             <ArrowDownToLineIcon className="mb-1 size-7 text-muted-foreground" />
                             <span className="font-medium">{lift ? `Drop page ${(pageOf(lift.pageId)?.position ?? 0) + 1} here` : "Drag the background page here"}</span>
@@ -355,18 +382,6 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
                                 It becomes the background of ×1 and ×4. You can then give ×4 its own background and add overlays.
                             </span>
                         </div>
-                    </div>
-                )}
-                {notice && (
-                    <div data-layers-notice role="status" className="flex animate-in items-center gap-3 rounded-lg bg-foreground py-1.5 pr-1.5 pl-3.5 text-sm text-background duration-200 fade-in slide-in-from-bottom-1">
-                        <span className="flex-1">{notice.text}</span>
-                        <button
-                            type="button"
-                            onClick={() => { onChange(notice.undo); setNotice(null) }}
-                            className="rounded-md bg-background/15 px-2.5 py-1 font-medium hover:bg-background/25"
-                        >
-                            Undo
-                        </button>
                     </div>
                 )}
             </section>

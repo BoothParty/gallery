@@ -96,16 +96,16 @@ it('starts with one drop zone that makes a page the background of both variants'
     $page->click('[data-tab-count=review]')
         ->click('[data-review-row="Amblot"] >> text=Review')
         ->assertSee('Drag the background page here')
-        ->assertCount('[data-drop="background:x1"]', 0)
         ->drag('[data-page-tile="1"]', '[data-drop="background:both"]')
-        ->assertSeeIn('[data-drop="background:x1"]', 'Page 2')
-        ->assertSeeIn('[data-drop="background:x4"]', 'Page 2')
+        ->assertSeeIn('[data-cell="background:both"]', 'Page 2')
+        ->assertSeeIn('[data-cell="background:both"]', 'Background ×1 + ×4')
+        ->assertSeeIn('[data-cell="overlay:both"]', 'Optional')
         ->assertSeeIn('[data-page-tile="1"]', 'BG ×1 ×4')
         ->assertDontSee('Drag the background page here')
         ->assertNoJavaScriptErrors();
 });
 
-it('fills one cell or a whole row, and moves a page between layers with an undo', function () {
+it('splits a shared cell when a page goes to one variant, and merges it back', function () {
     $this->seed(FrameSeeder::class);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
@@ -113,21 +113,25 @@ it('fills one cell or a whole row, and moves a page between layers with an undo'
     $page->click('[data-tab-count=review]')
         ->click('[data-review-row="Design sans titre"] >> text=Review')
         ->assertSee('New Canva design · to review')
-        ->assertSeeIn('[data-drop="background:x1"]', 'Page 1')
-        ->assertSeeIn('[data-drop="background:x4"]', 'Page 3')
-        ->drag('[data-page-tile="0"]', '[data-drop="background:x4"]')
-        ->assertSeeIn('[data-drop="background:x4"]', 'Page 1')
+        ->assertSeeIn('[data-cell="background:x1"]', 'Page 1')
+        ->assertSeeIn('[data-cell="background:x4"]', 'Page 3')
+        ->drag('[data-page-tile="0"]', '[data-layer-row="background"] [data-cell="background:x4"]')
+        ->assertSeeIn('[data-cell="background:both"]', 'Page 1')
         ->click('[data-page-tile="1"]')
         ->click('[data-drop="overlay:both"]')
-        ->assertSeeIn('[data-drop="overlay:x1"]', 'Page 2')
-        ->assertSeeIn('[data-drop="overlay:x4"]', 'Page 2')
+        ->assertSeeIn('[data-cell="overlay:both"]', 'Page 2')
+        ->click('[data-page-tile="2"]')
+        ->click('[data-drop="overlay:x4"]')
+        ->assertSeeIn('[data-cell="overlay:x1"]', 'Page 2')
+        ->assertSeeIn('[data-cell="overlay:x4"]', 'Page 3')
         ->click('[data-page-tile="0"]')
         ->click('[data-drop="overlay:x1"]')
-        ->assertSeeIn('[data-layers-notice]', 'Page 1 left Background')
+        ->assertSeeIn('[data-cell="background:both"]', 'Required')
         ->assertSeeIn('[data-result="x1"]', 'No ×1 background')
-        ->click('[data-layers-notice] >> text=Undo')
-        ->assertSeeIn('[data-drop="background:x1"]', 'Page 1')
-        ->assertSeeIn('[data-drop="overlay:x1"]', 'Page 2')
+        ->click('[data-page-tile="0"]')
+        ->click('[data-drop="background:both"]')
+        ->assertSeeIn('[data-cell="background:both"]', 'Page 1')
+        ->assertSeeIn('[data-cell="overlay:x1"]', 'Optional')
         ->click('[role=dialog] [data-category-toggle=wedding]')
         ->click('Publish to library')
         ->assertSeeIn('[data-tab-count=library]', '15')
@@ -142,8 +146,8 @@ it('removes a page dragged out of its cell', function () {
     $page->click('[data-tab-count=review]')
         ->click('[data-review-row="Design sans titre"] >> text=Review')
         ->drag('[data-slot="background:x4"]', '[role=dialog] [data-category-toggle=wedding]')
-        ->assertSeeIn('[data-drop="background:x4"]', 'Required')
-        ->assertSeeIn('[data-layers-notice]', 'Page 3 removed from Background ×4')
+        ->assertSeeIn('[data-cell="background:x4"]', 'Required')
+        ->assertSeeIn('[data-cell="background:x1"]', 'Page 1')
         ->assertNoJavaScriptErrors();
 });
 
