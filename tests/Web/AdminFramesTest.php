@@ -348,6 +348,27 @@ it('shows a page image once it is downloaded', function () {
     $page->assertPresent('[data-frame-card="Avec image"] img');
 });
 
+it('lays the transparent version of an overlay page over the background', function () {
+    $frame = Frame::factory()->create(['name' => 'Calque']);
+    $background = FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => 'frames/x/0.png', 'transparent_image_path' => 'frames/x/0-transparent.png']);
+    $overlay = FramePage::factory()->for($frame)->create(['position' => 1, 'image_path' => 'frames/x/1.png', 'transparent_image_path' => 'frames/x/1-transparent.png']);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $background);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Quad, $background);
+    $frame->assignPage(FrameLayer::Overlay, FrameVariant::Single, $overlay);
+    $frame->assignPage(FrameLayer::Overlay, FrameVariant::Quad, $overlay);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->click('[data-review-row="Calque"] >> text=Review')
+        ->assertAttributeContains('[data-cell="overlay:both"] img', 'src', '1-transparent.png')
+        ->assertAttributeContains('[data-cell="background:both"] img', 'src', '0.png')
+        ->assertAttributeDoesntContain('[data-cell="background:both"] img', 'src', 'transparent')
+        ->assertAttributeContains('[data-result="x1"] img >> nth=1', 'src', '1-transparent.png')
+        ->assertAttributeContains('[data-page-tile="1"] img', 'src', '1.png')
+        ->assertAttributeDoesntContain('[data-page-tile="1"] img', 'src', 'transparent');
+});
+
 it('shows frames imported while the page was open', function () {
     config(['services.canva.client_id' => 'OC-test']);
     CanvaConnection::factory()->create();
