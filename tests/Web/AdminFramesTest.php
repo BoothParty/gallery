@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\FrameLayer;
 use App\Enums\FrameVariant;
 use App\Jobs\SyncCanvaFrames;
 use App\Models\CanvaConnection;
@@ -86,7 +87,7 @@ it('keeps Publish disabled for a design without category, and ignores then resto
         ->assertNoJavaScriptErrors();
 });
 
-it('maps a page to a variant in the detail sheet, freeing the previous one', function () {
+it('sets background pages in the detail sheet, one page serving both variants', function () {
     $this->seed(FrameSeeder::class);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
@@ -94,10 +95,17 @@ it('maps a page to a variant in the detail sheet, freeing the previous one', fun
     $page->click('[data-tab-count=review]')
         ->click('[data-review-row="Design sans titre"] >> text=Review')
         ->assertSee('New Canva design · to review')
-        ->assertAttribute('[data-page-variant="0"] >> text="×1"', 'aria-pressed', 'true')
-        ->click('[data-page-variant="1"] >> text="×1"')
-        ->assertAttribute('[data-page-variant="1"] >> text="×1"', 'aria-pressed', 'true')
-        ->assertAttribute('[data-page-variant="0"] >> text="Ignore"', 'aria-pressed', 'true')
+        ->assertAttribute('[data-page-layer="0-background"] >> text="×1"', 'aria-pressed', 'true')
+        ->assertAttribute('[data-page-layer="2-background"] >> text="×4"', 'aria-pressed', 'true')
+        ->click('[data-page-layer="0-background"] >> text="×4"')
+        ->assertAttribute('[data-page-layer="0-background"] >> text="×4"', 'aria-pressed', 'true')
+        ->assertAttribute('[data-page-layer="2-background"] >> text="×4"', 'aria-pressed', 'false')
+        ->click('[data-page-layer="0-overlay"] >> text="×4"')
+        ->assertAttribute('[data-page-layer="0-overlay"] >> text="×4"', 'aria-pressed', 'true')
+        ->assertAttribute('[data-page-layer="0-background"] >> text="×1"', 'aria-pressed', 'false')
+        ->assertSee('Pick a background page to publish this frame.')
+        ->click('[data-page-layer="0-background"] >> text="×1"')
+        ->assertAttribute('[data-page-layer="0-overlay"] >> text="×4"', 'aria-pressed', 'false')
         ->click('[role=dialog] [data-category-toggle=wedding]')
         ->click('Publish to library')
         ->assertSeeIn('[data-tab-count=library]', '15')
@@ -184,18 +192,12 @@ it('sizes the format filter like the search input', function () {
     expect($heights[1])->toBe($heights[0]);
 });
 
-it('shows only the mapped pages of a long design in the review tab', function () {
+it('shows only the used pages of a long design in the review tab', function () {
     $frame = Frame::factory()->create(['name' => 'Amblot', 'canva_title' => '12-12-26_Amblot']);
-    foreach (range(0, 14) as $position) {
-        FramePage::factory()->for($frame)->create([
-            'position' => $position,
-            'variant' => match ($position) {
-                3 => FrameVariant::Single,
-                7 => FrameVariant::Quad,
-                default => null,
-            },
-        ]);
-    }
+    $pages = collect(range(0, 14))->map(fn (int $position) => FramePage::factory()->for($frame)->create(['position' => $position]));
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $pages[3]);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Quad, $pages[3]);
+    $frame->assignPage(FrameLayer::Overlay, FrameVariant::Quad, $pages[7]);
     $unmapped = Frame::factory()->create(['name' => 'Sans variante', 'canva_title' => '13-12-26_Durand']);
     FramePage::factory()->for($unmapped)->count(3)->sequence(['position' => 0], ['position' => 1], ['position' => 2])->create();
 
@@ -203,8 +205,8 @@ it('shows only the mapped pages of a long design in the review tab', function ()
 
     $page->click('[data-tab-count=review]')
         ->assertCount('[data-review-row="Amblot"] [data-review-page]', 2)
-        ->assertSeeIn('[data-review-row="Amblot"]', 'P4 → ×1')
-        ->assertSeeIn('[data-review-row="Amblot"]', 'P8 → ×4')
+        ->assertSeeIn('[data-review-row="Amblot"]', 'P4 → background ×1 ×4')
+        ->assertSeeIn('[data-review-row="Amblot"]', 'P8 → overlay ×4')
         ->assertSeeIn('[data-review-row="Amblot"]', '+13 other pages')
         ->assertCount('[data-review-row="Sans variante"] [data-review-page]', 1)
         ->assertSeeIn('[data-review-row="Sans variante"]', '+2 other pages')
@@ -214,12 +216,17 @@ it('shows only the mapped pages of a long design in the review tab', function ()
 it('lines review rows up whatever their orientation and page count', function () {
     $this->seed(FrameSeeder::class);
     $long = Frame::factory()->landscape()->create(['name' => 'Amblot']);
-    foreach (range(0, 4) as $position) {
-        FramePage::factory()->for($long)->create(['position' => $position, 'variant' => $position === 2 ? FrameVariant::Single : null]);
-    }
+    $longPages = collect(range(0, 4))->map(fn (int $position) => FramePage::factory()->for($long)->create(['position' => $position]));
+    $long->assignPage(FrameLayer::Background, FrameVariant::Single, $longPages[2]);
+    $layered = Frame::factory()->create(['name' => 'Quatre couches']);
+    $layeredPages = collect(range(0, 4))->map(fn (int $position) => FramePage::factory()->for($layered)->create(['position' => $position]));
+    $layered->assignPage(FrameLayer::Background, FrameVariant::Single, $layeredPages[0]);
+    $layered->assignPage(FrameLayer::Background, FrameVariant::Quad, $layeredPages[1]);
+    $layered->assignPage(FrameLayer::Overlay, FrameVariant::Single, $layeredPages[2]);
+    $layered->assignPage(FrameLayer::Overlay, FrameVariant::Quad, $layeredPages[3]);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
-    $page->click('[data-tab-count=review]')->assertCount('[data-review-row]', 4);
+    $page->click('[data-tab-count=review]')->assertCount('[data-review-row]', 5);
 
     $layout = $page->script(<<<'JS'
         () => ({
@@ -289,7 +296,7 @@ it('starts a sync and shows it running', function () {
 
 it('shows a page image once it is downloaded', function () {
     $frame = Frame::factory()->published()->create(['name' => 'Avec image']);
-    FramePage::factory()->for($frame)->single()->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0.png"]);
+    FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0.png"]);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 
@@ -319,7 +326,7 @@ it('keeps polling until a just imported frame gets its pages', function () {
     $page = browserPage(fn () => visit(route('admin.frames.index')));
     $page->click('[data-tab-count=review]')->assertSee('Tout juste importé');
 
-    FramePage::factory()->for($frame)->single()->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0-1.png"]);
+    FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0-1.png"]);
 
     $page->assertPresent('[data-review-row="'.$frame->name.'"] img');
 });

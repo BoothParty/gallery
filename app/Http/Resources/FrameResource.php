@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Enums\FrameCategory;
+use App\Enums\FrameLayer;
 use App\Enums\FrameVariant;
 use App\Models\Frame;
 use App\Models\FramePage;
@@ -16,21 +17,12 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class FrameResource extends JsonResource
 {
     /**
-     * Whether the frame can be published, and which variants it lacks, are
-     * worked out from the pages already loaded rather than with a query per
-     * frame; they follow the same rules as `Frame::canBePublished()` and
-     * `Frame::missingVariants()`.
+     * Slots are sent as page ids, per layer then per variant.
      *
      * @return array<string, mixed>
      */
     public function toArray(Request $request): array
     {
-        $mapped = $this->pages->pluck('variant')->filter();
-        $missing = array_values(array_filter(
-            FrameVariant::cases(),
-            fn (FrameVariant $variant) => ! $mapped->contains($variant),
-        ));
-
         return [
             'id' => $this->uuid,
             'name' => $this->name,
@@ -48,12 +40,16 @@ class FrameResource extends JsonResource
                 'edit_url' => $this->canva_edit_url,
                 'updated_at' => $this->canva_updated_at?->toIso8601String(),
             ],
-            'can_be_published' => $this->categories->isNotEmpty() && $mapped->isNotEmpty(),
-            'missing_variants' => array_map(fn (FrameVariant $variant) => $variant->value, $missing),
+            'slots' => collect(FrameLayer::cases())->mapWithKeys(fn (FrameLayer $layer) => [
+                $layer->value => collect(FrameVariant::cases())->mapWithKeys(fn (FrameVariant $variant) => [
+                    $variant->value => $this->pageIdFor($layer, $variant),
+                ])->all(),
+            ])->all(),
+            'can_be_published' => $this->canBePublished(),
+            'missing_variants' => array_map(fn (FrameVariant $variant) => $variant->value, $this->missingVariants()),
             'pages' => $this->pages->map(fn (FramePage $page) => [
                 'id' => $page->id,
                 'position' => $page->position,
-                'variant' => $page->variant?->value,
                 // Missing until the Canva sync has downloaded the page.
                 'image_url' => $page->image_path ? SignedStorageUrl::for($page->image_path) : null,
             ])->all(),

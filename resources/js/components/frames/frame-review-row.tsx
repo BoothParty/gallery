@@ -1,7 +1,7 @@
 import { CircleAlertIcon } from "lucide-react"
 
 import { FramePreview } from "@/components/frames/frame-preview"
-import { CATEGORY_LABELS, ORIENTATION_LABELS, VARIANT_LABELS, canBePublished, coverPage, plural, warningFor } from "@/components/frames/frame-rules"
+import { CATEGORY_LABELS, LAYERS, ORIENTATION_LABELS, VARIANT_LABELS, canBePublished, coverPage, plural, rolesOf, warningFor } from "@/components/frames/frame-rules"
 import type { FrameData } from "@/components/frames/types"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -18,9 +18,9 @@ type FrameReviewRowProps = {
 export function FrameReviewRow({ frame, onIgnore, onReview, onPublish }: FrameReviewRowProps) {
     const warning = warningFor(frame)
     const publishable = canBePublished(frame)
-    // Designs can run to dozens of pages: only the mapped ones (or the first) are shown, the sheet lists them all.
-    const mapped = frame.pages.filter((page) => page.variant !== null)
-    const shownPages = mapped.length > 0 ? mapped : frame.pages.slice(0, 1)
+    // Designs can run to dozens of pages: only the used ones (backgrounds first) or the first are shown, the sheet lists them all.
+    const used = LAYERS.flatMap((layer) => frame.pages.filter((page) => rolesOf(frame, page.id)?.layer === layer))
+    const shownPages = used.length > 0 ? used.slice(0, 2) : frame.pages.slice(0, 1)
     const otherPages = frame.pages.length - shownPages.length
     const landscape = frame.width > frame.height
 
@@ -28,9 +28,10 @@ export function FrameReviewRow({ frame, onIgnore, onReview, onPublish }: FrameRe
         <div data-review-row={frame.name} className="flex flex-wrap items-center gap-5 rounded-lg border bg-card p-4">
             {/* Fixed-size slots and a fixed-width strip: rows line up whatever the orientation or page count. */}
             <div className="flex w-[296px] shrink-0 items-start gap-3">
-                {/* Always two slots (×1 and ×4), so the counter never moves. */}
+                {/* Always two slots, so the counter never moves. */}
                 {[0, 1].map((index) => {
                     const page = shownPages[index]
+                    const roles = page ? rolesOf(frame, page.id) : null
 
                     return (
                         <div key={page?.id ?? `empty-${index}`} data-review-page={page ? "" : undefined} className="flex w-24 flex-col items-center gap-1.5">
@@ -39,11 +40,10 @@ export function FrameReviewRow({ frame, onIgnore, onReview, onPublish }: FrameRe
                                     <FramePreview frame={frame} page={page} size="sm" className={landscape ? "w-24" : "h-24 w-auto"} />
                                 )}
                             </div>
-                            {page && (
-                                <span className={cn("text-[11px] tabular-nums", page.variant ? "text-foreground" : "text-muted-foreground")}>
-                                    P{page.position + 1} → {page.variant ? VARIANT_LABELS[page.variant] : "ignored"}
-                                </span>
-                            )}
+                            {/* Two lines whatever the label, so rows keep one height. */}
+                            <span className={cn("h-8 text-center text-[11px] leading-4 tabular-nums", roles ? "text-foreground" : "text-muted-foreground")}>
+                                {page && `P${page.position + 1} → ${roles ? `${roles.layer} ${roles.variants.map((variant) => VARIANT_LABELS[variant]).join(" ")}` : "unused"}`}
+                            </span>
                         </div>
                     )
                 })}

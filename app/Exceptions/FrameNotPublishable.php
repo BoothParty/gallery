@@ -6,8 +6,8 @@ use App\Models\Frame;
 use RuntimeException;
 
 /**
- * A frame was published before it had a category and a page mapped to a
- * variant: clients could neither find it nor see it.
+ * A frame was published before it had a category and a background page:
+ * clients could neither find it nor see it.
  */
 class FrameNotPublishable extends RuntimeException
 {

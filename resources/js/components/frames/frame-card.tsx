@@ -44,7 +44,7 @@ export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCard
                 <div className="flex items-center gap-2">
                     <span className="min-w-0 flex-1 truncate font-medium" title={frame.name}>{frame.name}</span>
                     {VARIANTS.map((variant) => {
-                        const carried = frame.pages.some((page) => page.variant === variant)
+                        const carried = frame.slots.background[variant] !== null
 
                         return (
                             <span
