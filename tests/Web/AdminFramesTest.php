@@ -97,6 +97,8 @@ it('sets background pages in the detail sheet, one page serving both variants', 
         ->assertSee('New Canva design · to review')
         ->assertAttribute('[data-page-layer="0-background"] >> text="×1"', 'aria-pressed', 'true')
         ->assertAttribute('[data-page-layer="2-background"] >> text="×4"', 'aria-pressed', 'true')
+        ->assertAttribute('[data-page-layer="0-background"]', 'role', 'group')
+        ->assertAttribute('[data-page-layer="0-background"]', 'aria-label', 'Page 1 background')
         ->click('[data-page-layer="0-background"] >> text="×4"')
         ->assertAttribute('[data-page-layer="0-background"] >> text="×4"', 'aria-pressed', 'true')
         ->assertAttribute('[data-page-layer="2-background"] >> text="×4"', 'aria-pressed', 'false')
@@ -216,8 +218,9 @@ it('shows only the used pages of a long design in the review tab', function () {
 it('lines review rows up whatever their orientation and page count', function () {
     $this->seed(FrameSeeder::class);
     $long = Frame::factory()->landscape()->create(['name' => 'Amblot']);
-    $longPages = collect(range(0, 4))->map(fn (int $position) => FramePage::factory()->for($long)->create(['position' => $position]));
-    $long->assignPage(FrameLayer::Background, FrameVariant::Single, $longPages[2]);
+    $longPages = collect(range(0, 13))->map(fn (int $position) => FramePage::factory()->for($long)->create(['position' => $position]));
+    $long->assignPage(FrameLayer::Background, FrameVariant::Single, $longPages[12]);
+    $long->assignPage(FrameLayer::Background, FrameVariant::Quad, $longPages[12]);
     $layered = Frame::factory()->create(['name' => 'Quatre couches']);
     $layeredPages = collect(range(0, 4))->map(fn (int $position) => FramePage::factory()->for($layered)->create(['position' => $position]));
     $layered->assignPage(FrameLayer::Background, FrameVariant::Single, $layeredPages[0]);
@@ -233,12 +236,14 @@ it('lines review rows up whatever their orientation and page count', function ()
             heights: [...new Set([...document.querySelectorAll('[data-review-row]')].map((row) => Math.round(row.getBoundingClientRect().height)))],
             titles: [...new Set([...document.querySelectorAll('[data-review-title]')].map((title) => Math.round(title.getBoundingClientRect().left)))],
             counters: [...new Set([...document.querySelectorAll('[data-review-more]')].map((counter) => Math.round(counter.getBoundingClientRect().left)))],
+            overflowingLabels: [...document.querySelectorAll('[data-review-page] > span:last-child')].filter((label) => label.scrollHeight > label.clientHeight).length,
         })
     JS);
 
     expect($layout['heights'])->toHaveCount(1)
         ->and($layout['titles'])->toHaveCount(1)
-        ->and($layout['counters'])->toHaveCount(1);
+        ->and($layout['counters'])->toHaveCount(1)
+        ->and($layout['overflowingLabels'])->toBe(0);
 });
 
 it('offers to connect Canva, then to sync once connected', function () {

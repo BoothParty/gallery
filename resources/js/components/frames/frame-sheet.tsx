@@ -139,7 +139,13 @@ function FrameSheetBody({ frame, onClose, onChange, onPublish, onIgnore, onReque
                                     <span className="text-sm font-medium">Page {page.position + 1}</span>
                                 </div>
                                 {LAYERS.map((layer) => (
-                                    <div key={layer} data-page-layer={`${page.position}-${layer}`} className="flex items-center gap-2">
+                                    <div
+                                        key={layer}
+                                        role="group"
+                                        aria-label={`Page ${page.position + 1} ${layer}`}
+                                        data-page-layer={`${page.position}-${layer}`}
+                                        className="flex items-center gap-2"
+                                    >
                                         <span className="w-16 text-xs text-muted-foreground">{LAYER_LABELS[layer]}</span>
                                         <div className="flex flex-1 rounded-md bg-muted p-0.5">
                                             {VARIANTS.map((variant) => {
