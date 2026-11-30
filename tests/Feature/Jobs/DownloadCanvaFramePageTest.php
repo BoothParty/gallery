@@ -92,3 +92,33 @@ it('drops an older export that runs after a newer one', function () {
 it('is dropped, not failed, once its page is gone', function () {
     expect((new ReflectionClass(DownloadCanvaFramePage::class))->getProperty('deleteWhenMissingModels')->getDefaultValue())->toBeTrue();
 });
+
+it('stores the transparent version beside the normal one', function () {
+    $frame = Frame::factory()->create(['canva_synced_at' => now()]);
+    Storage::disk('s3')->put("frames/{$frame->uuid}/2-1-transparent.png", 'old');
+    $page = FramePage::factory()->for($frame)->create(['position' => 2, 'transparent_image_path' => "frames/{$frame->uuid}/2-1-transparent.png"]);
+    Http::fake([
+        'x.test/3.png' => Http::response(UploadedFile::fake()->image('p.png', 10, 15)->getContent()),
+        'x.test/3t.png' => Http::response('transparent png'),
+    ]);
+
+    (new DownloadCanvaFramePage($page, 'https://x.test/3.png', $frame->canva_synced_at, 'https://x.test/3t.png'))->handle();
+
+    $path = "frames/{$frame->uuid}/2-{$frame->canva_synced_at->timestamp}-transparent.png";
+    expect($page->fresh()->transparent_image_path)->toBe($path)
+        ->and(Storage::disk('s3')->get($path))->toBe('transparent png');
+    Storage::disk('s3')->assertMissing("frames/{$frame->uuid}/2-1-transparent.png");
+    Storage::disk('s3')->assertExists($page->fresh()->image_path);
+});
+
+it('touches nothing when the transparent download fails', function () {
+    $page = FramePage::factory()->create(['position' => 0]);
+    Http::fake([
+        'x.test/1.png' => Http::response(UploadedFile::fake()->image('p.png', 10, 15)->getContent()),
+        'x.test/1t.png' => Http::response('', 500),
+    ]);
+
+    expect(fn () => (new DownloadCanvaFramePage($page, 'https://x.test/1.png', now(), 'https://x.test/1t.png'))->handle())->toThrow(Exception::class)
+        ->and($page->fresh()->image_path)->toBeNull()
+        ->and($page->fresh()->transparent_image_path)->toBeNull();
+});

@@ -52,6 +52,7 @@ class FrameResource extends JsonResource
                 'position' => $page->position,
                 // Missing until the Canva sync has downloaded the page.
                 'image_url' => $page->image_path ? SignedStorageUrl::for($page->image_path) : null,
+                'transparent_image_url' => $page->transparent_image_path ? SignedStorageUrl::for($page->transparent_image_path) : null,
             ])->all(),
         ];
     }
