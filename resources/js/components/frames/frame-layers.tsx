@@ -200,6 +200,8 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
                     "relative flex min-h-[118px] items-center gap-3 rounded-lg border-[1.5px] border-dashed p-2",
                     variants.length === 2 && "col-span-2",
                     page && "border-solid bg-card",
+                    // While a page is picked up, only the drop targets show over the row.
+                    lift && "invisible",
                 )}
             >
                 {page ? (
@@ -266,7 +268,7 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
                                         key={key}
                                         {...target(key)}
                                         aria-label={`${LAYER_LABELS[layer]} ${label}`}
-                                        className={cn(target(key).className, "grid place-items-center bg-card/95 text-xs font-medium")}
+                                        className={cn(target(key).className, "grid place-items-center bg-card text-xs font-medium")}
                                     >
                                         {label}
                                     </div>
