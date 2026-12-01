@@ -19,7 +19,8 @@ import { cn } from "@/lib/utils"
 
 type FrameLayersProps = {
     frame: FrameData
-    onChange: (frame: FrameData) => void
+    /** Gets the new slots of the frame, to be saved. */
+    onChange: (change: { slots: FrameData["slots"] }) => void
 }
 
 /** A page picked up, by the pointer or by a click, and the cell it comes from if it was already placed. */
@@ -64,9 +65,9 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
     function place(key: DropKey | null, { pageId, from }: Lift) {
         if (key) {
             const [layer, target] = parse(key)
-            onChange(placePage(frame, pageId, layer, target, from))
+            onChange({ slots: placePage(frame, pageId, layer, target, from).slots })
         } else if (from) {
-            onChange(clearSlot(frame, from))
+            onChange({ slots: clearSlot(frame, from).slots })
         }
         setLift(null)
     }

@@ -42,10 +42,10 @@ export function warningFor(frame: FrameData): string | null {
         return "No background page."
     }
     if (missing.includes("x4")) {
-        return "No ×4 variant in this design."
+        return "No ×4 background page."
     }
     if (missing.includes("x1")) {
-        return "No ×1 variant in this design."
+        return "No ×1 background page."
     }
 
     return null
