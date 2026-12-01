@@ -304,6 +304,23 @@ it('offers to connect Canva, then to sync once connected', function () {
         ->assertNoJavaScriptErrors();
 });
 
+it('gives the sync button and its menu the same height', function () {
+    config(['services.canva.client_id' => 'OC-test']);
+    CanvaConnection::factory()->create();
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->assertPresent('[aria-label="Canva sync options"]');
+
+    $heights = $page->script(<<<'JS'
+        () => [
+            Math.round(document.querySelector('button[data-syncing]').getBoundingClientRect().height),
+            Math.round(document.querySelector('[aria-label="Canva sync options"]').getBoundingClientRect().height),
+        ]
+    JS);
+
+    expect($heights[1])->toBe($heights[0]);
+});
+
 it('shows no Canva button when Canva is not configured', function () {
     config(['services.canva.client_id' => null]);
 
