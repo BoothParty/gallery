@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
+import { usePage } from "@inertiajs/react"
 import { ArrowDownToLineIcon, XIcon } from "lucide-react"
 
 import { CHECKER, FramePreview } from "@/components/frames/frame-preview"
@@ -13,7 +14,7 @@ import {
     rolesOf,
     type FrameSlot,
 } from "@/components/frames/frame-rules"
-import type { FrameData, FrameLayer, FrameVariant } from "@/components/frames/types"
+import type { FrameData, FrameLayer, FrameVariant, SamplePhotos } from "@/components/frames/types"
 import { cn } from "@/lib/utils"
 
 type FrameLayersProps = {
@@ -49,6 +50,7 @@ const variantsLabel = (variants: FrameVariant[]) => variants.map((variant) => VA
  * result of each variant underneath.
  */
 export function FrameLayers({ frame, onChange }: FrameLayersProps) {
+    const { samplePhotos } = usePage<{ samplePhotos: SamplePhotos }>().props
     const [lift, setLift] = useState<Lift | null>(null)
     const [over, setOver] = useState<DropKey | null>(null)
     const [ghost, setGhost] = useState<Ghost | null>(null)
@@ -277,6 +279,7 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
     }
 
     const result = (variant: FrameVariant) => {
+        const samplePhoto = samplePhotos[frame.orientation][variant]
         const background = pageOf(frame.slots.background[variant])
         const overlay = pageOf(frame.slots.overlay[variant])
 
@@ -285,6 +288,7 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
                 {background ? (
                     <div className="relative w-[124px] shadow-md">
                         <FramePreview frame={frame} page={background} size="md" />
+                        <img src={samplePhoto} alt="" className="absolute inset-0 size-full object-cover" />
                         {/* The transparent version, else the normal export while it downloads. */}
                         {(overlay?.transparent_image_url ?? overlay?.image_url) && (
                             <img src={overlay.transparent_image_url ?? overlay.image_url ?? undefined} alt="" className="absolute inset-0 size-full object-cover" />
