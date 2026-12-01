@@ -123,11 +123,7 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                                     type="button"
                                     data-category-toggle={category}
                                     aria-pressed={active}
-                                    onClick={() => onChange({
-                                        categories: active
-                                            ? frame.categories.filter((other) => other !== category)
-                                            : [...frame.categories, category],
-                                    })}
+                                    onClick={() => onChange(active ? { remove_category: category } : { add_category: category })}
                                     className={cn(
                                         "rounded-full border px-3 py-1 text-xs",
                                         active ? "border-foreground bg-foreground text-background" : "bg-card hover:border-foreground/40",

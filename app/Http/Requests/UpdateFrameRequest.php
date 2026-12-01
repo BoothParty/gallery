@@ -43,8 +43,9 @@ class UpdateFrameRequest extends FormRequest
 
         return [
             'name' => ['sometimes', 'required', 'string', 'max:255'],
-            'categories' => ['sometimes', 'array'],
-            'categories.*' => ['distinct', Rule::enum(FrameCategory::class)],
+            // One category at a time: two quick toggles land right whatever order the server takes them in.
+            'add_category' => ['sometimes', 'prohibits:remove_category', Rule::enum(FrameCategory::class)],
+            'remove_category' => ['sometimes', Rule::enum(FrameCategory::class)],
             'orientation' => ['sometimes', Rule::enum(FrameOrientation::class)],
             'hidden' => ['sometimes', 'boolean'],
             'slots' => ['sometimes', 'array:background,overlay'],

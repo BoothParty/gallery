@@ -41,8 +41,12 @@ export type FrameData = {
     pages: FramePageData[]
 }
 
-/** What the screen saves on one frame: the fields `UpdateFrameRequest` takes. */
-export type FrameChange = Partial<Pick<FrameData, "name" | "categories" | "orientation" | "hidden" | "slots">>
+/**
+ * What the screen saves on one frame: the fields `UpdateFrameRequest` takes.
+ * Categories go one at a time, so two quick toggles never undo each other.
+ */
+export type FrameChange = Partial<Pick<FrameData, "name" | "orientation" | "hidden" | "slots">>
+    & { add_category?: FrameCategory; remove_category?: FrameCategory }
 
 /** Stand-ins for the guests' photos, by orientation and variant: transparent images the size of the frame. */
 export type SamplePhotos = Record<FrameOrientation, Record<FrameVariant, string>>

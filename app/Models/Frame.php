@@ -163,6 +163,20 @@ class Frame extends Model
     }
 
     /**
+     * Add a category the frame does not have yet, or take one away.
+     */
+    public function changeCategory(FrameCategory $category, bool $add): void
+    {
+        $has = $this->categories->contains($category);
+
+        if ($add && ! $has) {
+            $this->update(['categories' => $this->categories->push($category)]);
+        } elseif (! $add && $has) {
+            $this->update(['categories' => $this->categories->reject(fn (FrameCategory $each) => $each === $category)->values()]);
+        }
+    }
+
+    /**
      * Put the frame in the library. The first publication date is kept when
      * it comes back after a review.
      *

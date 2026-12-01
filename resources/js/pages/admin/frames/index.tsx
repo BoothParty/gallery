@@ -112,8 +112,17 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
             })
     }
 
-    const save = (frame: FrameData, change: FrameChange) =>
-        send("patch", route("admin.frames.update", frame.id), change, [frame.id], (current) => ({ ...current, ...change }))
+    const save = (frame: FrameData, change: FrameChange) => {
+        const { add_category: added, remove_category: removed, ...fields } = change
+
+        send("patch", route("admin.frames.update", frame.id), change, [frame.id], (current) => ({
+            ...current,
+            ...fields,
+            categories: added && !current.categories.includes(added)
+                ? [...current.categories, added]
+                : current.categories.filter((category) => category !== removed),
+        }))
+    }
 
     const publish = (frame: FrameData) => send(
         "post", route("admin.frames.publish", frame.id), {}, [frame.id],

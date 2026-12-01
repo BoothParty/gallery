@@ -127,22 +127,32 @@ it('sends a signed URL for the pages already downloaded', function () {
             ->where('frames.0.pages.1.transparent_image_url', null));
 });
 
-it('saves the name, categories and format of a frame', function () {
-    $frame = Frame::factory()->create(['name' => 'Ancien', 'categories' => [], 'orientation' => FrameOrientation::Portrait]);
+it('saves the name and format of a frame', function () {
+    $frame = Frame::factory()->create(['name' => 'Ancien', 'orientation' => FrameOrientation::Portrait]);
 
-    $this->patch(route('admin.frames.update', $frame), ['name' => '  Nouveau  ', 'categories' => ['wedding', 'party'], 'orientation' => 'landscape'])
+    $this->patch(route('admin.frames.update', $frame), ['name' => '  Nouveau  ', 'orientation' => 'landscape'])
         ->assertRedirect(route('admin.frames.index'));
 
     $frame->refresh();
     expect($frame->name)->toBe('Nouveau')
-        ->and($frame->categories->all())->toBe([FrameCategory::Wedding, FrameCategory::Party])
         ->and($frame->orientation)->toBe(FrameOrientation::Landscape);
+});
+
+it('adds and removes one category at a time, whatever order the requests arrive in', function () {
+    $frame = Frame::factory()->create(['categories' => ['wedding']]);
+
+    $this->patch(route('admin.frames.update', $frame), ['add_category' => 'party'])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.update', $frame), ['add_category' => 'birthday']);
+    $this->patch(route('admin.frames.update', $frame), ['add_category' => 'party']);
+    $this->patch(route('admin.frames.update', $frame), ['remove_category' => 'wedding']);
+
+    expect($frame->refresh()->categories->all())->toBe([FrameCategory::Party, FrameCategory::Birthday]);
 });
 
 it('only touches the fields it is sent', function () {
     $frame = Frame::factory()->create(['name' => 'Garde', 'categories' => ['wedding']]);
 
-    $this->patch(route('admin.frames.update', $frame), ['categories' => []])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.update', $frame), ['remove_category' => 'wedding'])->assertSessionHasNoErrors();
 
     expect($frame->refresh()->name)->toBe('Garde')->and($frame->categories)->toBeEmpty();
 });
@@ -202,7 +212,7 @@ it('refuses an empty name or an unknown category', function () {
     $frame = Frame::factory()->create(['name' => 'Garde']);
 
     $this->patch(route('admin.frames.update', $frame), ['name' => '   '])->assertSessionHasErrors('name');
-    $this->patch(route('admin.frames.update', $frame), ['categories' => ['nope']])->assertSessionHasErrors('categories.0');
+    $this->patch(route('admin.frames.update', $frame), ['add_category' => 'nope'])->assertSessionHasErrors('add_category');
 
     expect($frame->refresh()->name)->toBe('Garde');
 });

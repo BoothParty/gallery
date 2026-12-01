@@ -49,7 +49,14 @@ class FrameController extends Controller
     public function update(UpdateFrameRequest $request, Frame $frame): RedirectResponse
     {
         DB::transaction(function () use ($request, $frame) {
-            $frame->update($request->safe()->only(['name', 'categories', 'orientation']));
+            // Two changes of the same frame wait for each other rather than overwrite each other.
+            $frame = $frame->newQuery()->lockForUpdate()->findOrFail($frame->id);
+
+            $frame->update($request->safe()->only(['name', 'orientation']));
+
+            if ($request->has('add_category') || $request->has('remove_category')) {
+                $frame->changeCategory(FrameCategory::from($request->validated('add_category') ?? $request->validated('remove_category')), $request->has('add_category'));
+            }
 
             if ($request->has('hidden') && $request->boolean('hidden') !== $frame->isHidden()) {
                 $request->boolean('hidden') ? $frame->hide() : $frame->show();
@@ -74,16 +81,10 @@ class FrameController extends Controller
      */
     public function bulkUpdate(BulkUpdateFramesRequest $request): RedirectResponse
     {
-        $frames = Frame::query()->whereIn('uuid', $request->validated('frames'))->get();
-
-        DB::transaction(fn () => $frames->each(function (Frame $frame) use ($request) {
+        DB::transaction(fn () => Frame::query()->whereIn('uuid', $request->validated('frames'))->lockForUpdate()->get()->each(function (Frame $frame) use ($request) {
             match (true) {
-                $request->has('add_category') => $frame->update([
-                    'categories' => $frame->categories->push(FrameCategory::from($request->validated('add_category')))->unique()->values(),
-                ]),
-                $request->has('remove_category') => $frame->update([
-                    'categories' => $frame->categories->reject(fn (FrameCategory $category) => $category->value === $request->validated('remove_category'))->values(),
-                ]),
+                $request->has('add_category') => $frame->changeCategory(FrameCategory::from($request->validated('add_category')), true),
+                $request->has('remove_category') => $frame->changeCategory(FrameCategory::from($request->validated('remove_category')), false),
                 $request->has('orientation') => $frame->update(['orientation' => $request->validated('orientation')]),
                 $request->boolean('hidden') && ! $frame->isHidden() => $frame->hide(),
                 ! $request->boolean('hidden') && $frame->isHidden() => $frame->show(),
