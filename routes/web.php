@@ -103,6 +103,10 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::put('contracts/{contract}/notion-page', [AdminNotionPageController::class, 'contract'])->name('contracts.notion-page');
     Route::resource('contracts', AdminContractController::class)->only(['index', 'store', 'destroy']);
     Route::post('frames/sync', [AdminFrameController::class, 'sync'])->name('frames.sync');
+    Route::patch('frames', [AdminFrameController::class, 'bulkUpdate'])->name('frames.bulk-update');
+    Route::post('frames/{frame}/publish', [AdminFrameController::class, 'publish'])->name('frames.publish');
+    Route::post('frames/{frame}/ignore', [AdminFrameController::class, 'ignore'])->name('frames.ignore');
+    Route::post('frames/{frame}/requeue', [AdminFrameController::class, 'requeue'])->name('frames.requeue');
     Route::resource('frames', AdminFrameController::class)->only(['index', 'update']);
     Route::get('canva/connect', [AdminCanvaConnectionController::class, 'connect'])->name('canva.connect');
     Route::get('canva/callback', [AdminCanvaConnectionController::class, 'callback'])->name('canva.callback');

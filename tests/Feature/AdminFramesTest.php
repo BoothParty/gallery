@@ -3,6 +3,7 @@
 use App\Enums\FrameCategory;
 use App\Enums\FrameLayer;
 use App\Enums\FrameOrientation;
+use App\Enums\FrameStatus;
 use App\Enums\FrameVariant;
 use App\Jobs\SyncCanvaFrames;
 use App\Models\CanvaConnection;
@@ -217,4 +218,60 @@ it('finds frames by uuid and keeps guests out of updates', function () {
 
 it('writes the page slots through assignPage only', function () {
     expect(Frame::make(['x1_background_page_id' => 3])->x1_background_page_id)->toBeNull();
+});
+
+it('publishes a frame, ignores it, and sends it back to review', function () {
+    $frame = Frame::factory()->withPages()->create(['categories' => ['wedding']]);
+
+    $this->post(route('admin.frames.publish', $frame))->assertRedirect(route('admin.frames.index'));
+    expect($frame->refresh()->status)->toBe(FrameStatus::Published);
+
+    $this->post(route('admin.frames.ignore', $frame))->assertRedirect(route('admin.frames.index'));
+    expect($frame->refresh()->status)->toBe(FrameStatus::Ignored);
+
+    $this->post(route('admin.frames.requeue', $frame))->assertRedirect(route('admin.frames.index'));
+    expect($frame->refresh()->status)->toBe(FrameStatus::Pending);
+});
+
+it('says why a frame cannot be published', function () {
+    $frame = Frame::factory()->create(['name' => 'Vide', 'categories' => []]);
+
+    $this->post(route('admin.frames.publish', $frame))
+        ->assertSessionHasErrors(['frame' => 'The frame “Vide” needs a category and a background page before it is published.']);
+
+    expect($frame->refresh()->status)->toBe(FrameStatus::Pending);
+});
+
+it('changes the selected frames in bulk', function () {
+    [$first, $second] = Frame::factory()->count(2)->create(['categories' => ['wedding'], 'orientation' => FrameOrientation::Portrait]);
+    $other = Frame::factory()->create(['categories' => []]);
+    $ids = [$first->uuid, $second->uuid];
+
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'add_category' => 'party'])->assertRedirect(route('admin.frames.index'));
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'add_category' => 'party']);
+    expect($first->refresh()->categories->all())->toBe([FrameCategory::Wedding, FrameCategory::Party])
+        ->and($other->refresh()->categories)->toBeEmpty();
+
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'remove_category' => 'wedding']);
+    expect($second->refresh()->categories->all())->toBe([FrameCategory::Party]);
+
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'orientation' => 'landscape']);
+    expect($first->refresh()->orientation)->toBe(FrameOrientation::Landscape);
+
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'hidden' => true]);
+    expect($first->refresh()->isHidden())->toBeTrue()->and($other->refresh()->isHidden())->toBeFalse();
+
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'hidden' => false]);
+    expect($second->refresh()->isHidden())->toBeFalse();
+});
+
+it('asks for exactly one bulk change on known frames', function () {
+    $frame = Frame::factory()->create();
+
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => [$frame->uuid]])->assertSessionHasErrors();
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => [$frame->uuid], 'hidden' => true, 'orientation' => 'landscape'])->assertSessionHasErrors();
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => ['inconnu'], 'hidden' => true])->assertSessionHasErrors('frames.0');
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => [], 'hidden' => true])->assertSessionHasErrors('frames');
+
+    expect($frame->refresh()->isHidden())->toBeFalse();
 });

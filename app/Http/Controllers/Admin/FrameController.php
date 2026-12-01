@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\FrameCategory;
 use App\Enums\FrameLayer;
 use App\Enums\FrameVariant;
+use App\Exceptions\FrameNotPublishable;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\BulkUpdateFramesRequest;
 use App\Http\Requests\UpdateFrameRequest;
 use App\Http\Resources\FrameResource;
 use App\Jobs\SyncCanvaFrames;
@@ -14,6 +17,7 @@ use App\Services\AdminDashboardDataService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -61,6 +65,60 @@ class FrameController extends Controller
                 }
             }
         });
+
+        return to_route('admin.frames.index');
+    }
+
+    /**
+     * Applies one change to every frame selected in the library.
+     */
+    public function bulkUpdate(BulkUpdateFramesRequest $request): RedirectResponse
+    {
+        $frames = Frame::query()->whereIn('uuid', $request->validated('frames'))->get();
+
+        DB::transaction(fn () => $frames->each(function (Frame $frame) use ($request) {
+            match (true) {
+                $request->has('add_category') => $frame->update([
+                    'categories' => $frame->categories->push(FrameCategory::from($request->validated('add_category')))->unique()->values(),
+                ]),
+                $request->has('remove_category') => $frame->update([
+                    'categories' => $frame->categories->reject(fn (FrameCategory $category) => $category->value === $request->validated('remove_category'))->values(),
+                ]),
+                $request->has('orientation') => $frame->update(['orientation' => $request->validated('orientation')]),
+                $request->boolean('hidden') && ! $frame->isHidden() => $frame->hide(),
+                ! $request->boolean('hidden') && $frame->isHidden() => $frame->show(),
+                default => null,
+            };
+        }));
+
+        return to_route('admin.frames.index');
+    }
+
+    /**
+     * Puts the frame in the library; a frame clients could not find or see
+     * is turned down with the reason.
+     */
+    public function publish(Frame $frame): RedirectResponse
+    {
+        try {
+            $frame->publish();
+        } catch (FrameNotPublishable $exception) {
+            throw ValidationException::withMessages(['frame' => $exception->getMessage()]);
+        }
+
+        return to_route('admin.frames.index');
+    }
+
+    public function ignore(Frame $frame): RedirectResponse
+    {
+        $frame->ignore();
+
+        return to_route('admin.frames.index');
+    }
+
+    public function requeue(Frame $frame): RedirectResponse
+    {
+        $frame->requeue();
 
         return to_route('admin.frames.index');
     }
