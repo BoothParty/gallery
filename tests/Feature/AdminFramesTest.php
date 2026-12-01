@@ -1,5 +1,9 @@
 <?php
 
+use App\Enums\FrameCategory;
+use App\Enums\FrameLayer;
+use App\Enums\FrameOrientation;
+use App\Enums\FrameVariant;
 use App\Jobs\SyncCanvaFrames;
 use App\Models\CanvaConnection;
 use App\Models\Frame;
@@ -120,4 +124,97 @@ it('sends a signed URL for the pages already downloaded', function () {
             ->where('frames.0.pages.0.transparent_image_url', fn ($url) => str_contains($url, "frames/{$frame->uuid}/0-transparent.png"))
             ->where('frames.0.pages.1.image_url', null)
             ->where('frames.0.pages.1.transparent_image_url', null));
+});
+
+it('saves the name, categories and format of a frame', function () {
+    $frame = Frame::factory()->create(['name' => 'Ancien', 'categories' => [], 'orientation' => FrameOrientation::Portrait]);
+
+    $this->patch(route('admin.frames.update', $frame), ['name' => '  Nouveau  ', 'categories' => ['wedding', 'party'], 'orientation' => 'landscape'])
+        ->assertRedirect(route('admin.frames.index'));
+
+    $frame->refresh();
+    expect($frame->name)->toBe('Nouveau')
+        ->and($frame->categories->all())->toBe([FrameCategory::Wedding, FrameCategory::Party])
+        ->and($frame->orientation)->toBe(FrameOrientation::Landscape);
+});
+
+it('only touches the fields it is sent', function () {
+    $frame = Frame::factory()->create(['name' => 'Garde', 'categories' => ['wedding']]);
+
+    $this->patch(route('admin.frames.update', $frame), ['categories' => []])->assertSessionHasNoErrors();
+
+    expect($frame->refresh()->name)->toBe('Garde')->and($frame->categories)->toBeEmpty();
+});
+
+it('hides a frame from clients and shows it again', function () {
+    $frame = Frame::factory()->create();
+
+    $this->patch(route('admin.frames.update', $frame), ['hidden' => true]);
+    expect($frame->refresh()->isHidden())->toBeTrue();
+
+    $this->patch(route('admin.frames.update', $frame), ['hidden' => false]);
+    expect($frame->refresh()->isHidden())->toBeFalse();
+});
+
+it('saves the background and overlay pages of each variant', function () {
+    $frame = Frame::factory()->create();
+    [$first, $second] = FramePage::factory()->for($frame)->count(2)->sequence(['position' => 0], ['position' => 1])->create();
+
+    $this->patch(route('admin.frames.update', $frame), ['slots' => [
+        'background' => ['x1' => $first->id, 'x4' => $first->id],
+        'overlay' => ['x1' => null, 'x4' => $second->id],
+    ]])->assertSessionHasNoErrors();
+
+    $frame->refresh();
+    expect($frame->pageIdFor(FrameLayer::Background, FrameVariant::Single))->toBe($first->id)
+        ->and($frame->pageIdFor(FrameLayer::Background, FrameVariant::Quad))->toBe($first->id)
+        ->and($frame->pageIdFor(FrameLayer::Overlay, FrameVariant::Single))->toBeNull()
+        ->and($frame->pageIdFor(FrameLayer::Overlay, FrameVariant::Quad))->toBe($second->id);
+
+    $this->patch(route('admin.frames.update', $frame), ['slots' => [
+        'background' => ['x1' => $second->id, 'x4' => $second->id],
+        'overlay' => ['x1' => $first->id, 'x4' => null],
+    ]])->assertSessionHasNoErrors();
+
+    $frame->refresh();
+    expect($frame->pageIdFor(FrameLayer::Background, FrameVariant::Single))->toBe($second->id)
+        ->and($frame->pageIdFor(FrameLayer::Overlay, FrameVariant::Single))->toBe($first->id)
+        ->and($frame->pageIdFor(FrameLayer::Overlay, FrameVariant::Quad))->toBeNull();
+});
+
+it('refuses a page of another frame, or one page in both layers', function () {
+    $frame = Frame::factory()->create();
+    $page = FramePage::factory()->for($frame)->create(['position' => 0]);
+    $foreign = FramePage::factory()->create();
+    $slots = ['background' => ['x1' => null, 'x4' => null], 'overlay' => ['x1' => null, 'x4' => null]];
+
+    $this->patch(route('admin.frames.update', $frame), ['slots' => array_replace_recursive($slots, ['background' => ['x1' => $foreign->id]])])
+        ->assertSessionHasErrors('slots.background.x1');
+
+    $this->patch(route('admin.frames.update', $frame), ['slots' => array_replace_recursive($slots, ['background' => ['x1' => $page->id], 'overlay' => ['x4' => $page->id]])])
+        ->assertSessionHasErrors('slots');
+
+    expect($frame->refresh()->pageIdFor(FrameLayer::Background, FrameVariant::Single))->toBeNull();
+});
+
+it('refuses an empty name or an unknown category', function () {
+    $frame = Frame::factory()->create(['name' => 'Garde']);
+
+    $this->patch(route('admin.frames.update', $frame), ['name' => '   '])->assertSessionHasErrors('name');
+    $this->patch(route('admin.frames.update', $frame), ['categories' => ['nope']])->assertSessionHasErrors('categories.0');
+
+    expect($frame->refresh()->name)->toBe('Garde');
+});
+
+it('finds frames by uuid and keeps guests out of updates', function () {
+    $frame = Frame::factory()->create();
+
+    $this->patch(route('admin.frames.update', $frame->id), ['name' => 'X'])->assertNotFound();
+
+    auth()->logout();
+    $this->patch(route('admin.frames.update', $frame), ['name' => 'X'])->assertRedirect(route('login'));
+});
+
+it('writes the page slots through assignPage only', function () {
+    expect(Frame::make(['x1_background_page_id' => 3])->x1_background_page_id)->toBeNull();
 });

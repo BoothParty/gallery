@@ -32,7 +32,11 @@ class Frame extends Model
     /** @use HasFactory<FrameFactory> */
     use HasFactory, HasUuids;
 
-    /** @var list<string> */
+    /**
+     * The page slots are left out: only `assignPage()` writes them.
+     *
+     * @var list<string>
+     */
     protected $fillable = [
         'name',
         'status',
@@ -47,10 +51,6 @@ class Frame extends Model
         'canva_updated_at',
         'canva_synced_at',
         'published_at',
-        'x1_background_page_id',
-        'x4_background_page_id',
-        'x1_overlay_page_id',
-        'x4_overlay_page_id',
     ];
 
     /**
@@ -72,6 +72,14 @@ class Frame extends Model
     public function uniqueIds(): array
     {
         return ['uuid'];
+    }
+
+    /**
+     * Routes find frames by the id the admin screen knows.
+     */
+    public function getRouteKeyName(): string
+    {
+        return 'uuid';
     }
 
     /**

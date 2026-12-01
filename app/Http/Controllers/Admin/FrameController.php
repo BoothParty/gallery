@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\FrameLayer;
+use App\Enums\FrameVariant;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\UpdateFrameRequest;
 use App\Http\Resources\FrameResource;
 use App\Jobs\SyncCanvaFrames;
 use App\Models\CanvaConnection;
@@ -10,6 +13,7 @@ use App\Models\Frame;
 use App\Services\AdminDashboardDataService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -32,6 +36,33 @@ class FrameController extends Controller
                 config('frames.sample_photos'),
             ),
         ]);
+    }
+
+    /**
+     * Saves one change made on the screen. Page slots go through
+     * `assignPage()`, so a page never stays in both layers.
+     */
+    public function update(UpdateFrameRequest $request, Frame $frame): RedirectResponse
+    {
+        DB::transaction(function () use ($request, $frame) {
+            $frame->update($request->safe()->only(['name', 'categories', 'orientation']));
+
+            if ($request->has('hidden') && $request->boolean('hidden') !== $frame->isHidden()) {
+                $request->boolean('hidden') ? $frame->hide() : $frame->show();
+            }
+
+            foreach ($request->validated('slots') ?? [] as $layer => $variants) {
+                foreach ($variants as $variant => $pageId) {
+                    $frame->assignPage(
+                        FrameLayer::from($layer),
+                        FrameVariant::from($variant),
+                        $pageId === null ? null : $frame->pages->find($pageId),
+                    );
+                }
+            }
+        });
+
+        return to_route('admin.frames.index');
     }
 
     /**
