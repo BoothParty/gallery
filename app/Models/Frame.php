@@ -194,6 +194,19 @@ class Frame extends Model
     }
 
     /**
+     * Turn down a change that would leave a frame in the library that clients
+     * could not find or see.
+     *
+     * @throws FrameNotPublishable
+     */
+    public function ensureStillPublishable(): void
+    {
+        if ($this->status === FrameStatus::Published && ! $this->canBePublished()) {
+            throw FrameNotPublishable::toStay($this);
+        }
+    }
+
+    /**
      * Set the frame aside, whether it was waiting for review or in the
      * library.
      */

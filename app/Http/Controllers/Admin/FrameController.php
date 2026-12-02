@@ -43,13 +43,13 @@ class FrameController extends Controller
     }
 
     /**
-     * Saves one change made on the screen. Page slots go through
+     * Saves one change made on the screen. Two changes of the same frame wait
+     * for each other rather than overwrite each other. Page slots go through
      * `assignPage()`, so a page never stays in both layers.
      */
     public function update(UpdateFrameRequest $request, Frame $frame): RedirectResponse
     {
-        DB::transaction(function () use ($request, $frame) {
-            // Two changes of the same frame wait for each other rather than overwrite each other.
+        $this->keepingPublishable(fn () => DB::transaction(function () use ($request, $frame) {
             $frame = $frame->newQuery()->lockForUpdate()->findOrFail($frame->id);
 
             $frame->update($request->safe()->only(['name', 'orientation']));
@@ -62,16 +62,16 @@ class FrameController extends Controller
                 $request->boolean('hidden') ? $frame->hide() : $frame->show();
             }
 
-            foreach ($request->validated('slots') ?? [] as $layer => $variants) {
-                foreach ($variants as $variant => $pageId) {
-                    $frame->assignPage(
-                        FrameLayer::from($layer),
-                        FrameVariant::from($variant),
-                        $pageId === null ? null : $frame->pages->find($pageId),
-                    );
-                }
+            foreach ($request->validated('assignments') ?? [] as $assignment) {
+                $frame->assignPage(
+                    FrameLayer::from($assignment['layer']),
+                    FrameVariant::from($assignment['variant']),
+                    $assignment['page_id'] === null ? null : $frame->pages->find($assignment['page_id']),
+                );
             }
-        });
+
+            $frame->ensureStillPublishable();
+        }));
 
         return to_route('admin.frames.index');
     }
@@ -81,7 +81,7 @@ class FrameController extends Controller
      */
     public function bulkUpdate(BulkUpdateFramesRequest $request): RedirectResponse
     {
-        DB::transaction(fn () => Frame::query()->whereIn('uuid', $request->validated('frames'))->lockForUpdate()->get()->each(function (Frame $frame) use ($request) {
+        $this->keepingPublishable(fn () => DB::transaction(fn () => Frame::query()->whereIn('uuid', $request->validated('frames'))->lockForUpdate()->get()->each(function (Frame $frame) use ($request) {
             match (true) {
                 $request->has('add_category') => $frame->changeCategory(FrameCategory::from($request->validated('add_category')), true),
                 $request->has('remove_category') => $frame->changeCategory(FrameCategory::from($request->validated('remove_category')), false),
@@ -90,7 +90,9 @@ class FrameController extends Controller
                 ! $request->boolean('hidden') && $frame->isHidden() => $frame->show(),
                 default => null,
             };
-        }));
+
+            $frame->ensureStillPublishable();
+        })));
 
         return to_route('admin.frames.index');
     }
@@ -101,11 +103,7 @@ class FrameController extends Controller
      */
     public function publish(Frame $frame): RedirectResponse
     {
-        try {
-            $frame->publish();
-        } catch (FrameNotPublishable $exception) {
-            throw ValidationException::withMessages(['frame' => $exception->getMessage()]);
-        }
+        $this->keepingPublishable($frame->publish(...));
 
         return to_route('admin.frames.index');
     }
@@ -137,6 +135,19 @@ class FrameController extends Controller
         SyncCanvaFrames::dispatch();
 
         return to_route('admin.frames.index');
+    }
+
+    /**
+     * Runs a change, turning down with the reason one that would leave a
+     * frame in the library that clients could not find or see.
+     */
+    private function keepingPublishable(callable $change): void
+    {
+        try {
+            $change();
+        } catch (FrameNotPublishable $exception) {
+            throw ValidationException::withMessages(['frame' => $exception->getMessage()]);
+        }
     }
 
     /**

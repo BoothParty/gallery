@@ -41,12 +41,15 @@ export type FrameData = {
     pages: FramePageData[]
 }
 
+/** One slot change as the server takes it: a page put in a layer for a variant, or that slot emptied with null. */
+export type SlotAssignment = { layer: FrameLayer; variant: FrameVariant; page_id: number | null }
+
 /**
  * What the screen saves on one frame: the fields `UpdateFrameRequest` takes.
- * Categories go one at a time, so two quick toggles never undo each other.
+ * Categories go one at a time and slots one change after another, so two quick changes never undo each other.
  */
-export type FrameChange = Partial<Pick<FrameData, "name" | "orientation" | "hidden" | "slots">>
-    & { add_category?: FrameCategory; remove_category?: FrameCategory }
+export type FrameChange = Partial<Pick<FrameData, "name" | "orientation" | "hidden">>
+    & { add_category?: FrameCategory; remove_category?: FrameCategory; assignments?: SlotAssignment[] }
 
 /** Stand-ins for the guests' photos, by orientation and variant: transparent images the size of the frame. */
 export type SamplePhotos = Record<FrameOrientation, Record<FrameVariant, string>>

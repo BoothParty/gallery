@@ -9,7 +9,7 @@ import { FrameBulkBar } from "@/components/frames/frame-bulk-bar"
 import { FrameCard } from "@/components/frames/frame-card"
 import { FrameIgnoredRow, FrameReviewRow } from "@/components/frames/frame-review-row"
 import { FrameSheet } from "@/components/frames/frame-sheet"
-import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, matchesSearch, plural, withRules } from "@/components/frames/frame-rules"
+import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, applyAssignments, matchesSearch, plural, withRules } from "@/components/frames/frame-rules"
 import type { CanvaState, FrameCategory, FrameChange, FrameData, FrameOrientation } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -113,10 +113,10 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
     }
 
     const save = (frame: FrameData, change: FrameChange) => {
-        const { add_category: added, remove_category: removed, ...fields } = change
+        const { add_category: added, remove_category: removed, assignments = [], ...fields } = change
 
         send("patch", route("admin.frames.update", frame.id), change, [frame.id], (current) => ({
-            ...current,
+            ...applyAssignments(current, assignments),
             ...fields,
             categories: added && !current.categories.includes(added)
                 ? [...current.categories, added]

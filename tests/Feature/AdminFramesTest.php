@@ -167,13 +167,14 @@ it('hides a frame from clients and shows it again', function () {
     expect($frame->refresh()->isHidden())->toBeFalse();
 });
 
-it('saves the background and overlay pages of each variant', function () {
+it('places pages one slot change at a time, in the order sent', function () {
     $frame = Frame::factory()->create();
     [$first, $second] = FramePage::factory()->for($frame)->count(2)->sequence(['position' => 0], ['position' => 1])->create();
 
-    $this->patch(route('admin.frames.update', $frame), ['slots' => [
-        'background' => ['x1' => $first->id, 'x4' => $first->id],
-        'overlay' => ['x1' => null, 'x4' => $second->id],
+    $this->patch(route('admin.frames.update', $frame), ['assignments' => [
+        ['layer' => 'background', 'variant' => 'x1', 'page_id' => $first->id],
+        ['layer' => 'background', 'variant' => 'x4', 'page_id' => $first->id],
+        ['layer' => 'overlay', 'variant' => 'x4', 'page_id' => $second->id],
     ]])->assertSessionHasNoErrors();
 
     $frame->refresh();
@@ -182,30 +183,63 @@ it('saves the background and overlay pages of each variant', function () {
         ->and($frame->pageIdFor(FrameLayer::Overlay, FrameVariant::Single))->toBeNull()
         ->and($frame->pageIdFor(FrameLayer::Overlay, FrameVariant::Quad))->toBe($second->id);
 
-    $this->patch(route('admin.frames.update', $frame), ['slots' => [
-        'background' => ['x1' => $second->id, 'x4' => $second->id],
-        'overlay' => ['x1' => $first->id, 'x4' => null],
+    $this->patch(route('admin.frames.update', $frame), ['assignments' => [
+        ['layer' => 'overlay', 'variant' => 'x4', 'page_id' => null],
+        ['layer' => 'overlay', 'variant' => 'x1', 'page_id' => $first->id],
     ]])->assertSessionHasNoErrors();
 
     $frame->refresh();
-    expect($frame->pageIdFor(FrameLayer::Background, FrameVariant::Single))->toBe($second->id)
+    expect($frame->pageIdFor(FrameLayer::Background, FrameVariant::Single))->toBeNull()
+        ->and($frame->pageIdFor(FrameLayer::Background, FrameVariant::Quad))->toBeNull()
         ->and($frame->pageIdFor(FrameLayer::Overlay, FrameVariant::Single))->toBe($first->id)
         ->and($frame->pageIdFor(FrameLayer::Overlay, FrameVariant::Quad))->toBeNull();
 });
 
-it('refuses a page of another frame, or one page in both layers', function () {
+it('keeps both of two quick drops, whatever order they reach the server in', function () {
+    $frame = Frame::factory()->create();
+    [$first, $second] = FramePage::factory()->for($frame)->count(2)->sequence(['position' => 0], ['position' => 1])->create();
+
+    $this->patch(route('admin.frames.update', $frame), ['assignments' => [['layer' => 'background', 'variant' => 'x4', 'page_id' => $second->id]]]);
+    $this->patch(route('admin.frames.update', $frame), ['assignments' => [['layer' => 'background', 'variant' => 'x1', 'page_id' => $first->id]]]);
+
+    $frame->refresh();
+    expect($frame->pageIdFor(FrameLayer::Background, FrameVariant::Single))->toBe($first->id)
+        ->and($frame->pageIdFor(FrameLayer::Background, FrameVariant::Quad))->toBe($second->id);
+});
+
+it('refuses a page of another frame, or an unknown slot', function () {
     $frame = Frame::factory()->create();
     $page = FramePage::factory()->for($frame)->create(['position' => 0]);
     $foreign = FramePage::factory()->create();
-    $slots = ['background' => ['x1' => null, 'x4' => null], 'overlay' => ['x1' => null, 'x4' => null]];
 
-    $this->patch(route('admin.frames.update', $frame), ['slots' => array_replace_recursive($slots, ['background' => ['x1' => $foreign->id]])])
-        ->assertSessionHasErrors('slots.background.x1');
+    $this->patch(route('admin.frames.update', $frame), ['assignments' => [
+        ['layer' => 'background', 'variant' => 'x1', 'page_id' => $page->id],
+        ['layer' => 'background', 'variant' => 'x4', 'page_id' => $foreign->id],
+    ]])->assertSessionHasErrors('assignments.1.page_id');
 
-    $this->patch(route('admin.frames.update', $frame), ['slots' => array_replace_recursive($slots, ['background' => ['x1' => $page->id], 'overlay' => ['x4' => $page->id]])])
-        ->assertSessionHasErrors('slots');
+    $this->patch(route('admin.frames.update', $frame), ['assignments' => [['layer' => 'side', 'variant' => 'x2', 'page_id' => $page->id]]])
+        ->assertSessionHasErrors(['assignments.0.layer', 'assignments.0.variant']);
 
     expect($frame->refresh()->pageIdFor(FrameLayer::Background, FrameVariant::Single))->toBeNull();
+});
+
+it('keeps a published frame publishable', function () {
+    $frame = Frame::factory()->withPages()->published()->create(['name' => 'Garde', 'categories' => ['wedding']]);
+    $error = ['frame' => 'The frame “Garde” needs a category and a background page to stay in the library.'];
+
+    $this->patch(route('admin.frames.update', $frame), ['remove_category' => 'wedding'])->assertSessionHasErrors($error);
+    $this->patch(route('admin.frames.update', $frame), ['assignments' => [
+        ['layer' => 'background', 'variant' => 'x1', 'page_id' => null],
+        ['layer' => 'background', 'variant' => 'x4', 'page_id' => null],
+    ]])->assertSessionHasErrors($error);
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => [$frame->uuid], 'remove_category' => 'wedding'])->assertSessionHasErrors($error);
+
+    $frame->refresh();
+    expect($frame->categories->all())->toBe([FrameCategory::Wedding])
+        ->and($frame->missingVariants())->toBe([]);
+
+    $this->patch(route('admin.frames.update', $frame), ['assignments' => [['layer' => 'background', 'variant' => 'x4', 'page_id' => null]]])
+        ->assertSessionHasNoErrors();
 });
 
 it('refuses an empty name or an unknown category', function () {
