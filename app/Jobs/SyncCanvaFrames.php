@@ -49,6 +49,12 @@ class SyncCanvaFrames implements ShouldBeUnique, ShouldQueue
     public int $uniqueFor = 3600;
 
     /**
+     * Releases do not count, only errors such as a Canva outage: as many as
+     * the worker's --tries, which retryUntil() overrides.
+     */
+    public int $maxExceptions = 3;
+
+    /**
      * Tell the frames screen a sync is queued or running.
      */
     public static function markSyncing(): void

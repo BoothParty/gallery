@@ -144,5 +144,6 @@ it('keeps retrying a rate limited sync for an hour, and never holds its lock lon
     $job = new SyncCanvaFrames;
 
     expect($job->retryUntil()->between(now()->addMinutes(59), now()->addMinutes(61)))->toBeTrue()
-        ->and($job->uniqueFor)->toBe(3600);
+        ->and($job->uniqueFor)->toBe(3600)
+        ->and($job->maxExceptions)->toBe(3);
 });
