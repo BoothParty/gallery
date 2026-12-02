@@ -22,6 +22,7 @@ return new class extends Migration
             $table->string('canva_title');
             $table->text('canva_edit_url');
             $table->timestamp('canva_updated_at')->nullable();
+            $table->timestamp('canva_synced_at')->nullable();
             $table->timestamp('published_at')->nullable();
             $table->timestamps();
         });

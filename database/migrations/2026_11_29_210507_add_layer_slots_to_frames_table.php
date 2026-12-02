@@ -5,8 +5,9 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * A page no longer carries a variant: the frame points at the background and
- * overlay page of each variant, so one page can serve both variants.
+ * The frame points at the background and overlay page of each variant, so
+ * one page can serve both variants. Apart from the frames table, since these
+ * keys point at frame_pages, which itself points at frames.
  */
 return new class extends Migration
 {
@@ -19,20 +20,10 @@ return new class extends Migration
                 $table->foreignId($column)->nullable()->constrained('frame_pages')->nullOnDelete();
             }
         });
-
-        Schema::table('frame_pages', function (Blueprint $table) {
-            $table->dropUnique(['frame_id', 'variant']);
-            $table->dropColumn('variant');
-        });
     }
 
     public function down(): void
     {
-        Schema::table('frame_pages', function (Blueprint $table) {
-            $table->string('variant')->nullable()->after('image_path');
-            $table->unique(['frame_id', 'variant']);
-        });
-
         Schema::table('frames', function (Blueprint $table) {
             foreach (self::SLOTS as $column) {
                 $table->dropConstrainedForeignId($column);

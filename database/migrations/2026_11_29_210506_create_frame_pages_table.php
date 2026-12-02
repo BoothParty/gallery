@@ -13,11 +13,12 @@ return new class extends Migration
             $table->foreignId('frame_id')->constrained()->cascadeOnDelete();
             $table->unsignedSmallInteger('position');
             $table->string('image_path')->nullable();
-            $table->string('variant')->nullable();
+            $table->string('transparent_image_path')->nullable();
+            $table->string('thumbnail_path')->nullable();
+            $table->string('transparent_thumbnail_path')->nullable();
             $table->timestamps();
 
             $table->unique(['frame_id', 'position']);
-            $table->unique(['frame_id', 'variant']);
         });
     }
 
