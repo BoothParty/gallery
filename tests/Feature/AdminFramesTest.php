@@ -114,17 +114,41 @@ it('refuses to sync without a connection, or without Canva', function () {
     Queue::assertNothingPushed();
 });
 
-it('sends a signed URL for the pages already downloaded', function () {
+it('sends the thumbnail of every page, the full image of backgrounds and the transparent versions of overlays', function () {
     $frame = Frame::factory()->create();
-    FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0.png", 'transparent_image_path' => "frames/{$frame->uuid}/0-transparent.png"]);
-    FramePage::factory()->for($frame)->create(['position' => 1]);
+    $background = FramePage::factory()->for($frame)->downloaded('frames/0')->create(['position' => 0]);
+    $overlay = FramePage::factory()->for($frame)->downloaded('frames/1')->create(['position' => 1]);
+    FramePage::factory()->for($frame)->downloaded('frames/2')->create(['position' => 2]);
+    FramePage::factory()->for($frame)->create(['position' => 3]);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $background);
+    $frame->assignPage(FrameLayer::Overlay, FrameVariant::Quad, $overlay);
 
     $this->get(route('admin.frames.index'))
         ->assertInertia(fn ($page) => $page
-            ->where('frames.0.pages.0.image_url', fn ($url) => str_contains($url, "frames/{$frame->uuid}/0.png"))
-            ->where('frames.0.pages.0.transparent_image_url', fn ($url) => str_contains($url, "frames/{$frame->uuid}/0-transparent.png"))
+            ->where('frames.0.pages.0.thumbnail_url', fn ($url) => str_contains($url, 'frames/0-thumb.webp'))
+            ->where('frames.0.pages.0.image_url', fn ($url) => str_contains($url, 'frames/0.png'))
+            ->where('frames.0.pages.0.transparent_thumbnail_url', null)
+            ->where('frames.0.pages.0.transparent_image_url', null)
+            ->where('frames.0.pages.1.thumbnail_url', fn ($url) => str_contains($url, 'frames/1-thumb.webp'))
             ->where('frames.0.pages.1.image_url', null)
-            ->where('frames.0.pages.1.transparent_image_url', null));
+            ->where('frames.0.pages.1.transparent_thumbnail_url', fn ($url) => str_contains($url, 'frames/1-transparent-thumb.webp'))
+            ->where('frames.0.pages.1.transparent_image_url', fn ($url) => str_contains($url, 'frames/1-transparent.png'))
+            ->where('frames.0.pages.2.thumbnail_url', fn ($url) => str_contains($url, 'frames/2-thumb.webp'))
+            ->where('frames.0.pages.2.image_url', null)
+            ->where('frames.0.pages.2.transparent_thumbnail_url', null)
+            ->where('frames.0.pages.2.transparent_image_url', null)
+            ->where('frames.0.pages.3.thumbnail_url', null));
+});
+
+it('sends the full images in place of thumbnails not made yet', function () {
+    $frame = Frame::factory()->create();
+    $overlay = FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => 'frames/0.png', 'transparent_image_path' => 'frames/0-transparent.png']);
+    $frame->assignPage(FrameLayer::Overlay, FrameVariant::Single, $overlay);
+
+    $this->get(route('admin.frames.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('frames.0.pages.0.thumbnail_url', fn ($url) => str_contains($url, 'frames/0.png'))
+            ->where('frames.0.pages.0.transparent_thumbnail_url', fn ($url) => str_contains($url, 'frames/0-transparent.png')));
 });
 
 it('saves the name and format of a frame', function () {

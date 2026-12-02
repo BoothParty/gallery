@@ -3,7 +3,7 @@ import { createPortal } from "react-dom"
 import { usePage } from "@inertiajs/react"
 import { ArrowDownToLineIcon, XIcon } from "lucide-react"
 
-import { CHECKER, FramePreview } from "@/components/frames/frame-preview"
+import { CHECKER, FramePreview, pageImageUrl } from "@/components/frames/frame-preview"
 import {
     LAYER_LABELS,
     LAYERS,
@@ -283,13 +283,13 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
         const background = pageOf(frame.slots.background[variant])
         const overlay = pageOf(frame.slots.overlay[variant])
         // The transparent version, else the normal export while it downloads.
-        const overlayUrl = overlay?.transparent_image_url ?? overlay?.image_url
+        const overlayUrl = pageImageUrl(overlay, { transparent: true, full: true })
 
         return (
             <div key={variant} data-result={variant} className="flex justify-center py-1">
                 {background ? (
                     <div className="relative w-[124px] shadow-md">
-                        <FramePreview frame={frame} page={background} size="md" />
+                        <FramePreview frame={frame} page={background} size="md" full />
                         <img src={samplePhoto} alt="" className="absolute inset-0 size-full object-cover" />
                         {overlayUrl && <img src={overlayUrl} alt="" className="absolute inset-0 size-full object-cover" />}
                     </div>

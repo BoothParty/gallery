@@ -24,4 +24,18 @@ class FramePageFactory extends Factory
             'position' => 0,
         ];
     }
+
+    /**
+     * A page the sync has downloaded: both versions and their thumbnails,
+     * named after `$name` the way the download job names them.
+     */
+    public function downloaded(string $name): static
+    {
+        return $this->state([
+            'image_path' => "{$name}.png",
+            'transparent_image_path' => "{$name}-transparent.png",
+            'thumbnail_path' => "{$name}-thumb.webp",
+            'transparent_thumbnail_path' => "{$name}-transparent-thumb.webp",
+        ]);
+    }
 }

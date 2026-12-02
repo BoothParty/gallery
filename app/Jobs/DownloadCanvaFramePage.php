@@ -10,16 +10,26 @@ use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Intervention\Image\Drivers\Gd\Driver;
+use Intervention\Image\Encoders\WebpEncoder;
+use Intervention\Image\ImageManager;
 use RuntimeException;
 use Throwable;
 
 /**
  * Stores one exported page of a Canva design on S3, as designed and without
- * background, in place of the previous export of that page.
+ * background, each with a WebP thumbnail, in place of the previous export of
+ * that page.
  */
 class DownloadCanvaFramePage implements ShouldQueue
 {
     use Queueable;
+
+    /**
+     * Longest edge, in pixels, of a thumbnail. The admin screen shows pages
+     * at 172 CSS px at most, so this covers 2x screens.
+     */
+    public const THUMBNAIL_EDGE = 400;
 
     /**
      * Canva's link stays valid for 24 hours, plenty for a few retries.
@@ -52,9 +62,9 @@ class DownloadCanvaFramePage implements ShouldQueue
      * Each export gets its own file names, since the disk serves images as
      * immutable and an overwritten path would stay stale. A download from an
      * export a newer one has replaced is dropped. Both images are downloaded
-     * together, before anything is stored, so a failed download leaves the
-     * page as it was. The first page gives the design's true ratio, sharper
-     * than the listing's thumbnail.
+     * together, and their thumbnails made, before anything is stored, so a
+     * failed download leaves the page as it was. The first page gives the
+     * design's true ratio, sharper than the listing's thumbnail.
      */
     public function handle(): void
     {
@@ -73,12 +83,28 @@ class DownloadCanvaFramePage implements ShouldQueue
         );
         $name = "frames/{$frame->uuid}/{$this->page->position}-{$this->canvaUpdatedAt->timestamp}";
 
+        $thumbnail = $this->thumbnail($image);
+        $transparentThumbnail = $this->thumbnail($transparent);
+
         $this->store('image_path', "{$name}.png", $image);
         $this->store('transparent_image_path', "{$name}-transparent.png", $transparent);
+        $this->store('thumbnail_path', "{$name}-thumb.webp", $thumbnail);
+        $this->store('transparent_thumbnail_path', "{$name}-transparent-thumb.webp", $transparentThumbnail);
 
         if ($this->page->position === 0 && ($size = getimagesizefromstring($image)) !== false) {
             $frame->update(['width' => $size[0], 'height' => $size[1]]);
         }
+    }
+
+    /**
+     * A WebP of the image no larger than `THUMBNAIL_EDGE`, transparency kept.
+     */
+    private function thumbnail(string $image): string
+    {
+        return (new ImageManager(new Driver))->decodeBinary($image)
+            ->scaleDown(width: self::THUMBNAIL_EDGE, height: self::THUMBNAIL_EDGE)
+            ->encode(new WebpEncoder(quality: 80))
+            ->toString();
     }
 
     /**

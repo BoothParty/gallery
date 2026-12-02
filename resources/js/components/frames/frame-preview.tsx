@@ -19,15 +19,29 @@ type FramePreviewProps = {
     dimmed?: boolean
     /** The page without background, over a checkerboard; the normal export until that version is downloaded. */
     transparent?: boolean
+    /** The full export rather than its thumbnail, for the result shown larger. */
+    full?: boolean
     className?: string
+}
+
+/**
+ * The URL of a page's image: its thumbnail, or its full export with `full`. The server sends the full export only for a
+ * background and the version without background only for an overlay, so right after a page is moved, before the
+ * server answers, each falls back on what the page already has: the thumbnail, then the normal export.
+ */
+export function pageImageUrl(page: FramePageData | undefined, { transparent = false, full = false } = {}): string | null {
+    const opaque = (full ? page?.image_url : null) ?? page?.thumbnail_url ?? null
+    const clear = (full ? page?.transparent_image_url : null) ?? page?.transparent_thumbnail_url ?? null
+
+    return transparent ? clear ?? opaque : opaque
 }
 
 /**
  * A page of a frame: its Canva export when there is one, otherwise a blank
  * sheet at the frame's ratio with its name, for pages the sync has not exported.
  */
-export function FramePreview({ frame, page, size, dimmed = false, transparent = false, className }: FramePreviewProps) {
-    const imageUrl = transparent ? page?.transparent_image_url ?? page?.image_url : page?.image_url
+export function FramePreview({ frame, page, size, dimmed = false, transparent = false, full = false, className }: FramePreviewProps) {
+    const imageUrl = pageImageUrl(page, { transparent, full })
 
     return (
         <div

@@ -24,17 +24,25 @@ class FramePage extends Model
         'position',
         'image_path',
         'transparent_image_path',
+        'thumbnail_path',
+        'transparent_thumbnail_path',
     ];
 
     /**
-     * A page deleted through its model takes its images with it, once the
-     * deletion is committed. The database cascade from a deleted frame skips
-     * model events: `Frame` deletes its pages through here first.
+     * A page deleted through its model takes its images and their thumbnails
+     * with it, once the deletion is committed. The database cascade from a
+     * deleted frame skips model events: `Frame` deletes its pages through
+     * here first.
      */
     protected static function booting(): void
     {
         static::deleted(function (FramePage $page): void {
-            $paths = array_values(array_filter([$page->image_path, $page->transparent_image_path]));
+            $paths = array_values(array_filter([
+                $page->image_path,
+                $page->transparent_image_path,
+                $page->thumbnail_path,
+                $page->transparent_thumbnail_path,
+            ]));
 
             if ($paths !== []) {
                 DB::afterCommit(fn () => Storage::disk('s3')->delete($paths));
@@ -64,5 +72,24 @@ class FramePage extends Model
     public function transparentImageUrl(): ?string
     {
         return $this->transparent_image_path ? SignedStorageUrl::for($this->transparent_image_path) : null;
+    }
+
+    /**
+     * A small WebP of the page, or the page itself when it was downloaded
+     * before thumbnails existed; null until the sync has downloaded it.
+     */
+    public function thumbnailUrl(): ?string
+    {
+        return $this->thumbnail_path ? SignedStorageUrl::for($this->thumbnail_path) : $this->imageUrl();
+    }
+
+    /**
+     * A small WebP of the page without background, or that version itself
+     * when it was downloaded before thumbnails existed; null until the sync
+     * has downloaded it.
+     */
+    public function transparentThumbnailUrl(): ?string
+    {
+        return $this->transparent_thumbnail_path ? SignedStorageUrl::for($this->transparent_thumbnail_path) : $this->transparentImageUrl();
     }
 }

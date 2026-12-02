@@ -59,7 +59,7 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
         && Date.now() - new Date(canva.last_synced_at).getTime() < 10 * 60 * 1000
         // A frame just imported has no page at all until its export succeeds.
         && frames.some((frame) => frame.status !== "ignored"
-            && (frame.pages.length === 0 || frame.pages.some((page) => page.image_url === null)))
+            && (frame.pages.length === 0 || frame.pages.some((page) => page.thumbnail_url === null)))
     const polling = canva.syncing || awaitingImages
     const { start, stop } = usePoll(5000, { only: ["frames", "canva"] }, { autoStart: false })
 
