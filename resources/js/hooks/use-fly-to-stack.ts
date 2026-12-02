@@ -1,12 +1,9 @@
 import { useCallback } from 'react';
 
 import { MAX_STACK_THUMBNAILS, STACK_ELEMENT_ID, THUMBNAIL_OFFSET, THUMBNAIL_SIZE } from '@/components/party/selection-stack';
+import { prefersReducedMotion } from '@/lib/motion';
 
 const FLIGHT_DURATION = 620;
-
-function prefersReducedMotion(): boolean {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 /**
  * Sends a clone of the tapped thumbnail flying towards the selection stack, then

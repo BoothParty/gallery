@@ -3,8 +3,10 @@
 namespace Database\Seeders;
 
 use App\Enums\FrameCategory;
+use App\Enums\FrameLayer;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameStatus;
+use App\Enums\FrameVariant;
 use App\Models\Frame;
 use Illuminate\Database\Seeder;
 
@@ -68,7 +70,10 @@ class FrameSeeder extends Seeder
 
             $pages = collect(range(0, $pageCount - 1))->map(fn (int $position) => $frame->pages()->create(['position' => $position]));
 
-            $frame->update(collect($slots)->mapWithKeys(fn (int $position, string $slot) => ["{$slot}_page_id" => $pages[$position]->id])->all());
+            foreach ($slots as $slot => $position) {
+                [$variant, $layer] = explode('_', $slot);
+                $frame->assignPage(FrameLayer::from($layer), FrameVariant::from($variant), $pages[$position]);
+            }
         }
     }
 }

@@ -27,6 +27,15 @@ class Canva
     public const string SCOPES = 'folder:read design:meta:read design:content:read';
 
     /**
+     * Whether the app has a Canva client id: without one, the frames screen
+     * offers neither connection nor sync.
+     */
+    public static function isConfigured(): bool
+    {
+        return filled(config('services.canva.client_id'));
+    }
+
+    /**
      * Where Canva asks the admin to let the app read the frames folder.
      */
     public function authorizeUrl(string $state, string $codeChallenge): string

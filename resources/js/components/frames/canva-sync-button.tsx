@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils"
 
 type CanvaSyncButtonProps = {
     canva: CanvaState
-    /** Starts a sync; absent while the sync cannot be started from here. */
-    onSync?: () => void
+    /** Starts a sync. */
+    onSync: () => void
 }
 
 /**
@@ -36,7 +36,7 @@ export function CanvaSyncButton({ canva, onSync }: CanvaSyncButtonProps) {
             <Button
                 variant="outline"
                 className="rounded-r-none"
-                disabled={canva.syncing || !onSync}
+                disabled={canva.syncing}
                 data-syncing={canva.syncing}
                 onClick={onSync}
             >

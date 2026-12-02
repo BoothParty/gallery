@@ -1,4 +1,4 @@
-import type { FrameCategory, FrameData, FrameLayer, FramePageData, FrameVariant, SlotAssignment } from "@/components/frames/types"
+import type { FrameCategory, FrameChange, FrameData, FrameLayer, FramePageData, FrameVariant, SlotAssignment } from "@/components/frames/types"
 
 export const CATEGORIES: FrameCategory[] = ["wedding", "birthday", "baptism", "corporate", "party", "holidays"]
 
@@ -61,10 +61,10 @@ export function assignPage(frame: FrameData, layer: FrameLayer, variant: FrameVa
         VARIANTS.map((each) => [each, pageId !== null && frame.slots[other][each] === pageId ? null : frame.slots[other][each]]),
     ) as Record<FrameVariant, number | null>
 
-    return withRules({
+    return {
         ...frame,
         slots: { ...frame.slots, [layer]: { ...frame.slots[layer], [variant]: pageId }, [other]: freed } as FrameData["slots"],
-    })
+    }
 }
 
 /** Where a dragged page comes from: a layer, for one variant or both. */
@@ -91,8 +91,21 @@ export function applyAssignments(frame: FrameData, assignments: SlotAssignment[]
     return assignments.reduce((current, { layer, variant, page_id }) => assignPage(current, layer, variant, page_id), frame)
 }
 
+/** A change as the server applies it (`Frame::applyChange()`), to show it before the server answers. */
+export function applyChange(frame: FrameData, change: FrameChange): FrameData {
+    const { add_category: added, remove_category: removed, assignments = [], ...fields } = change
+
+    return {
+        ...applyAssignments(frame, assignments),
+        ...fields,
+        categories: added && !frame.categories.includes(added)
+            ? [...frame.categories, added]
+            : frame.categories.filter((category) => category !== removed),
+    }
+}
+
 /** The layer a page is used in and for which variants, or null when no slot uses it. */
-export function rolesOf(frame: FrameData, pageId: number): { layer: FrameLayer; variants: FrameVariant[] } | null {
+export function rolesOf(frame: FrameData, pageId: number): FrameSlot | null {
     for (const layer of LAYERS) {
         const variants = VARIANTS.filter((variant) => frame.slots[layer][variant] === pageId)
 
@@ -102,11 +115,6 @@ export function rolesOf(frame: FrameData, pageId: number): { layer: FrameLayer; 
     }
 
     return null
-}
-
-/** Recompute what the server works out, after a local change. */
-export function withRules(frame: FrameData): FrameData {
-    return { ...frame, can_be_published: canBePublished(frame), missing_variants: missingVariants(frame) }
 }
 
 /** The background page of a variant, if it has one. */

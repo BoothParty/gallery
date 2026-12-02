@@ -6,9 +6,12 @@ use App\Models\FramePage;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Http\Client\Pool;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
+use Throwable;
 
 /**
  * Stores one exported page of a Canva design on S3, as designed and without
@@ -36,23 +39,22 @@ class DownloadCanvaFramePage implements ShouldQueue
     /**
      * @param  string  $url  Canva's download link, valid for 24 hours.
      * @param  CarbonInterface  $canvaUpdatedAt  The Canva date of the export that queued this download.
-     * @param  string|null  $transparentUrl  The same page without background.
+     * @param  string  $transparentUrl  The same page without background.
      */
     public function __construct(
         public FramePage $page,
         public string $url,
         public CarbonInterface $canvaUpdatedAt,
-        public ?string $transparentUrl = null,
+        public string $transparentUrl,
     ) {}
 
     /**
      * Each export gets its own file names, since the disk serves images as
      * immutable and an overwritten path would stay stale. A download from an
      * export a newer one has replaced is dropped. Both images are downloaded
-     * before anything is stored, so a failed download leaves the page as it
-     * was. The
-     * first page gives the design's true ratio, sharper than the listing's
-     * thumbnail.
+     * together, before anything is stored, so a failed download leaves the
+     * page as it was. The first page gives the design's true ratio, sharper
+     * than the listing's thumbnail.
      */
     public function handle(): void
     {
@@ -62,15 +64,17 @@ class DownloadCanvaFramePage implements ShouldQueue
             return;
         }
 
-        $image = Http::timeout(60)->get($this->url)->throw()->body();
-        $transparent = $this->transparentUrl === null ? null : Http::timeout(60)->get($this->transparentUrl)->throw()->body();
+        [$image, $transparent] = array_map(
+            fn (Response|Throwable $response) => $response instanceof Throwable ? throw $response : $response->throw()->body(),
+            Http::pool(fn (Pool $pool) => [
+                $pool->timeout(60)->get($this->url),
+                $pool->timeout(60)->get($this->transparentUrl),
+            ]),
+        );
         $name = "frames/{$frame->uuid}/{$this->page->position}-{$this->canvaUpdatedAt->timestamp}";
 
         $this->store('image_path', "{$name}.png", $image);
-
-        if ($transparent !== null) {
-            $this->store('transparent_image_path', "{$name}-transparent.png", $transparent);
-        }
+        $this->store('transparent_image_path', "{$name}-transparent.png", $transparent);
 
         if ($this->page->position === 0 && ($size = getimagesizefromstring($image)) !== false) {
             $frame->update(['width' => $size[0], 'height' => $size[1]]);

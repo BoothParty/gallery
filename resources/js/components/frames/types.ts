@@ -27,17 +27,11 @@ export type FrameData = {
     width: number
     height: number
     categories: FrameCategory[]
-    published_at: string | null
-    created_at: string | null
     canva: {
-        design_id: string
         title: string
         edit_url: string
-        updated_at: string | null
     }
     slots: FrameSlots
-    can_be_published: boolean
-    missing_variants: FrameVariant[]
     pages: FramePageData[]
 }
 

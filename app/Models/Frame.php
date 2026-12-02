@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Arr;
 use InvalidArgumentException;
 
 /**
@@ -63,6 +64,19 @@ class Frame extends Model
         'status' => FrameStatus::Pending->value,
         'categories' => '[]',
     ];
+
+    /**
+     * The database deletes the pages of a deleted frame on its own, but
+     * without model events: deleting them through their model first lets
+     * each one remove its images from S3. A query-builder delete skips both
+     * hooks and leaves the images behind.
+     */
+    protected static function booting(): void
+    {
+        static::deleting(function (Frame $frame): void {
+            $frame->pages()->get()->each->delete();
+        });
+    }
 
     /**
      * The public `uuid` is generated; the primary key stays an integer.
@@ -163,17 +177,60 @@ class Frame extends Model
     }
 
     /**
-     * Add a category the frame does not have yet, or take one away.
+     * Give the frame a category it does not have yet.
      */
-    public function changeCategory(FrameCategory $category, bool $add): void
+    public function addCategory(FrameCategory $category): void
     {
-        $has = $this->categories->contains($category);
-
-        if ($add && ! $has) {
+        if (! $this->categories->contains($category)) {
             $this->update(['categories' => $this->categories->push($category)]);
-        } elseif (! $add && $has) {
+        }
+    }
+
+    /**
+     * Take a category away from the frame, if it has it.
+     */
+    public function removeCategory(FrameCategory $category): void
+    {
+        if ($this->categories->contains($category)) {
             $this->update(['categories' => $this->categories->reject(fn (FrameCategory $each) => $each === $category)->values()]);
         }
+    }
+
+    /**
+     * Apply one change made on the frames screen, in the order the fields
+     * come in `UpdateFrameRequest`, then turn it down if it would leave a
+     * frame in the library that clients could not find or see. Page slots go
+     * through `assignPage()`, so a page never stays in both layers.
+     *
+     * @param  array{name?: string, orientation?: string, add_category?: string, remove_category?: string, hidden?: bool|int|string, assignments?: list<array{layer: string, variant: string, page_id: int|null}>}  $change
+     *
+     * @throws FrameNotPublishable
+     */
+    public function applyChange(array $change): void
+    {
+        $this->update(Arr::only($change, ['name', 'orientation']));
+
+        if (isset($change['add_category'])) {
+            $this->addCategory(FrameCategory::from($change['add_category']));
+        }
+
+        if (isset($change['remove_category'])) {
+            $this->removeCategory(FrameCategory::from($change['remove_category']));
+        }
+
+        if (array_key_exists('hidden', $change)) {
+            filter_var($change['hidden'], FILTER_VALIDATE_BOOLEAN) ? $this->hide() : $this->show();
+        }
+
+        foreach ($change['assignments'] ?? [] as $assignment) {
+            $this->assignPage(
+                FrameLayer::from($assignment['layer']),
+                FrameVariant::from($assignment['variant']),
+                $assignment['page_id'] === null ? null : $this->pages->find($assignment['page_id']),
+            );
+        }
+
+        $this->ensureStillPublishable();
     }
 
     /**
@@ -224,11 +281,12 @@ class Frame extends Model
     }
 
     /**
-     * Keep the frame out of the clients' catalogue without changing its status.
+     * Keep the frame out of the clients' catalogue without changing its
+     * status. A frame already hidden keeps the date it was hidden.
      */
     public function hide(): void
     {
-        $this->update(['hidden_at' => now()]);
+        $this->update(['hidden_at' => $this->hidden_at ?? now()]);
     }
 
     public function show(): void

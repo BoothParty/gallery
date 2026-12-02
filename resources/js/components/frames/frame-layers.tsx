@@ -14,6 +14,7 @@ import {
     type FrameSlot,
 } from "@/components/frames/frame-rules"
 import type { FrameData, FrameLayer, FrameVariant, SamplePhotos, SlotAssignment } from "@/components/frames/types"
+import { prefersReducedMotion } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
 type FrameLayersProps = {
@@ -41,7 +42,6 @@ const TARGETS: { variant: FrameVariant | "both"; label: string }[] = [
 const parse = (key: DropKey) => key.split(":") as [FrameLayer, FrameVariant | "both"]
 const dropAt = ({ clientX, clientY }: PointerEvent) =>
     (document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>("[data-drop]")?.dataset.drop as DropKey | undefined) ?? null
-const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 const variantsLabel = (variants: FrameVariant[]) => variants.map((variant) => VARIANT_LABELS[variant]).join(" + ")
 
 /**
@@ -129,7 +129,7 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
             ? document.querySelector(`[data-cell="${layer}:${variant}"] [data-slot]`) ?? document.querySelector(`[data-cell^="${layer}:"] [data-slot]`)
             : null
 
-        if (!element || reducedMotion()) {
+        if (!element || prefersReducedMotion()) {
             return done()
         }
         if (!cell) {
@@ -282,6 +282,8 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
         const samplePhoto = samplePhotos[frame.orientation][variant]
         const background = pageOf(frame.slots.background[variant])
         const overlay = pageOf(frame.slots.overlay[variant])
+        // The transparent version, else the normal export while it downloads.
+        const overlayUrl = overlay?.transparent_image_url ?? overlay?.image_url
 
         return (
             <div key={variant} data-result={variant} className="flex justify-center py-1">
@@ -289,10 +291,7 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
                     <div className="relative w-[124px] shadow-md">
                         <FramePreview frame={frame} page={background} size="md" />
                         <img src={samplePhoto} alt="" className="absolute inset-0 size-full object-cover" />
-                        {/* The transparent version, else the normal export while it downloads. */}
-                        {(overlay?.transparent_image_url ?? overlay?.image_url) && (
-                            <img src={overlay.transparent_image_url ?? overlay.image_url ?? undefined} alt="" className="absolute inset-0 size-full object-cover" />
-                        )}
+                        {overlayUrl && <img src={overlayUrl} alt="" className="absolute inset-0 size-full object-cover" />}
                     </div>
                 ) : (
                     <div
@@ -394,7 +393,7 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
                 <div
                     ref={ghostRef}
                     className="pointer-events-none fixed top-0 left-0 z-[100] origin-top-left overflow-hidden rounded-sm shadow-2xl ring-2 ring-foreground"
-                    style={{ width: GHOST_WIDTH, transform: `translate(${ghost.x - GHOST_WIDTH / 2}px, ${ghost.y - 60}px) rotate(${reducedMotion() ? 0 : ghost.tilt}deg) scale(1.04)` }}
+                    style={{ width: GHOST_WIDTH, transform: `translate(${ghost.x - GHOST_WIDTH / 2}px, ${ghost.y - 60}px) rotate(${prefersReducedMotion() ? 0 : ghost.tilt}deg) scale(1.04)` }}
                 >
                     <FramePreview frame={frame} page={pageOf(ghost.pageId)} size="md" className="rounded-none border-0" />
                 </div>,

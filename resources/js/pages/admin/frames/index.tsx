@@ -9,13 +9,15 @@ import { FrameBulkBar } from "@/components/frames/frame-bulk-bar"
 import { FrameCard } from "@/components/frames/frame-card"
 import { FrameIgnoredRow, FrameReviewRow } from "@/components/frames/frame-review-row"
 import { FrameSheet } from "@/components/frames/frame-sheet"
-import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, applyAssignments, matchesSearch, plural, withRules } from "@/components/frames/frame-rules"
+import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, applyChange, matchesSearch, plural } from "@/components/frames/frame-rules"
+import { pill, segment } from "@/components/frames/frame-ui"
 import type { CanvaState, FrameCategory, FrameChange, FrameData, FrameOrientation } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Toaster } from "@/components/ui/sonner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { onAnyFailure } from "@/lib/request-failure"
 import { cn } from "@/lib/utils"
 
 type PageProps = SidebarData & { frames: FrameData[], canva: CanvaState }
@@ -24,10 +26,14 @@ type Tab = "library" | "review" | "ignored"
 
 type Payload = NonNullable<Parameters<typeof router.post>[1]>
 
-const pill = (active: boolean) => cn(
-    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors",
-    active ? "border-foreground bg-foreground text-background" : "bg-card hover:border-foreground/40",
-)
+/** What a tab shows when it has nothing to list. */
+function EmptyState({ children }: { children: React.ReactNode }) {
+    return (
+        <p className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
+            {children}
+        </p>
+    )
+}
 
 /**
  * Frames designed in Canva. Every change is saved as it is made: the screen
@@ -97,36 +103,23 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
         setSaving((count) => count + 1)
         router
             .optimistic<PageProps>((props) => ({
-                frames: props.frames.map((frame) => ids.includes(frame.id) ? withRules(change(frame)) : frame),
+                frames: props.frames.map((frame) => ids.includes(frame.id) ? change(frame) : frame),
             }))[method](url, data, {
                 preserveScroll: true,
                 only: ["frames"],
                 onSuccess: () => success && toast(success),
-                onError: (errors) => toast.error(Object.values(errors)[0] ?? "This change could not be saved."),
-                onHttpException: () => {
-                    toast.error("This change could not be saved.")
-
-                    return false
-                },
+                ...onAnyFailure((errors) => toast.error(Object.values(errors ?? {})[0] ?? "This change could not be saved.")),
                 onFinish: () => setSaving((count) => count - 1),
             })
     }
 
-    const save = (frame: FrameData, change: FrameChange) => {
-        const { add_category: added, remove_category: removed, assignments = [], ...fields } = change
-
-        send("patch", route("admin.frames.update", frame.id), change, [frame.id], (current) => ({
-            ...applyAssignments(current, assignments),
-            ...fields,
-            categories: added && !current.categories.includes(added)
-                ? [...current.categories, added]
-                : current.categories.filter((category) => category !== removed),
-        }))
-    }
+    const save = (id: string, change: FrameChange) => send(
+        "patch", route("admin.frames.update", id), change, [id], (current) => applyChange(current, change),
+    )
 
     const publish = (frame: FrameData) => send(
         "post", route("admin.frames.publish", frame.id), {}, [frame.id],
-        (current) => ({ ...current, status: "published", published_at: current.published_at ?? new Date().toISOString() }),
+        (current) => ({ ...current, status: "published" }),
         `“${frame.name}” added to the library`,
     )
 
@@ -156,15 +149,14 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
         return next
     })
 
-    const updateSelected = (data: Payload, change: (frame: FrameData) => FrameData, success?: string) => {
+    const updateSelected = (change: FrameChange, success?: string) => {
         const ids = selected.map((frame) => frame.id)
 
-        send("patch", route("admin.frames.bulk-update"), { frames: ids, ...data }, ids, change, success)
+        send("patch", route("admin.frames.bulk-update"), { frames: ids, ...change }, ids, (frame) => applyChange(frame, change), success)
     }
 
     const setSelectedVisibility = (hidden: boolean) => updateSelected(
         { hidden },
-        (frame) => ({ ...frame, hidden }),
         hidden ? `${plural(selected.length, "frame")} hidden from clients` : `${plural(selected.length, "frame")} visible in the catalogue`,
     )
 
@@ -172,6 +164,8 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
         setTab(value)
         setSelection(new Set())
     }
+
+    const openFrame = frames.find((frame) => frame.id === openId) ?? null
 
     const counts: Record<Tab, number> = { library: library.length, review: review.length, ignored: ignored.length }
 
@@ -206,7 +200,7 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
                             <InboxIcon className="size-4 text-muted-foreground" />
                             <span className="flex min-w-0 flex-1 flex-col">
                                 <span className="text-sm font-medium">
-                                    {review.length} new Canva design{review.length > 1 ? "s" : ""} to review
+                                    {plural(review.length, "new Canva design")} to review
                                 </span>
                                 <span className="text-xs text-muted-foreground">
                                     Pick their background and overlay pages and add a category before publishing them.
@@ -232,10 +226,7 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
                                     data-orientation-filter={value}
                                     aria-pressed={orientation === value}
                                     onClick={() => setOrientation(value)}
-                                    className={cn(
-                                        "rounded-md px-3.5 text-sm",
-                                        orientation === value ? "bg-card shadow-xs" : "text-muted-foreground hover:text-foreground",
-                                    )}
+                                    className={segment(orientation === value, "rounded-md px-3.5 text-sm")}
                                 >
                                     {label}
                                 </button>
@@ -266,7 +257,7 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
                                 data-category-filter={value}
                                 aria-pressed={category === value}
                                 onClick={() => setCategory(value)}
-                                className={pill(category === value)}
+                                className={pill(category === value, "inline-flex items-center gap-1.5 transition-colors")}
                             >
                                 {value === "all" ? "All" : CATEGORY_LABELS[value]}
                                 <span className="tabular-nums opacity-60">
@@ -280,14 +271,8 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
                         frames={selected}
                         onToggleCategory={(category, everyFrameHasIt) => updateSelected(
                             everyFrameHasIt ? { remove_category: category } : { add_category: category },
-                            (frame) => ({
-                                ...frame,
-                                categories: everyFrameHasIt
-                                    ? frame.categories.filter((other) => other !== category)
-                                    : frame.categories.includes(category) ? frame.categories : [...frame.categories, category],
-                            }),
                         )}
-                        onOrientation={(value) => updateSelected({ orientation: value }, (frame) => ({ ...frame, orientation: value }))}
+                        onOrientation={(value) => updateSelected({ orientation: value })}
                         onVisibility={setSelectedVisibility}
                         onClear={() => setSelection(new Set())}
                     />
@@ -312,9 +297,7 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
                             ))}
                         </div>
                     ) : (
-                        <p className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
-                            {library.length === 0 ? "No frame in the library yet." : "No frame matches these filters."}
-                        </p>
+                        <EmptyState>{library.length === 0 ? "No frame in the library yet." : "No frame matches these filters."}</EmptyState>
                     )}
                 </TabsContent>
 
@@ -329,26 +312,22 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
                         />
                     ))}
                     {review.length === 0 && (
-                        <p className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
-                            All caught up. New designs from the Canva folder will show up here.
-                        </p>
+                        <EmptyState>All caught up. New designs from the Canva folder will show up here.</EmptyState>
                     )}
                 </TabsContent>
 
                 <TabsContent value="ignored" className="flex flex-col gap-2">
                     {ignored.map((frame) => <FrameIgnoredRow key={frame.id} frame={frame} onRequeue={() => requeue(frame)} />)}
                     {ignored.length === 0 && (
-                        <p className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
-                            No ignored design.
-                        </p>
+                        <EmptyState>No ignored design.</EmptyState>
                     )}
                 </TabsContent>
             </Tabs>
 
             <FrameSheet
-                frame={frames.find((frame) => frame.id === openId) ?? null}
+                frame={openFrame}
                 onClose={() => setOpenId(null)}
-                onChange={(change) => openId && save(frames.find((frame) => frame.id === openId)!, change)}
+                onChange={(change) => openFrame && save(openFrame.id, change)}
                 saving={saving > 0}
                 onPublish={publish}
                 onIgnore={ignore}

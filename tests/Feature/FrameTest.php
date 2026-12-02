@@ -10,6 +10,7 @@ use App\Models\FramePage;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -52,6 +53,61 @@ it('deletes pages with their frame, slots filled or not', function () {
     $frame->delete();
 
     expect(FramePage::count())->toBe(0);
+});
+
+it('deletes the images of its pages with a frame deleted through its model', function () {
+    Storage::fake('s3');
+    $frame = Frame::factory()->create();
+    FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => 'frames/0.png', 'transparent_image_path' => 'frames/0t.png']);
+    FramePage::factory()->for($frame)->create(['position' => 1]);
+    Storage::disk('s3')->put('frames/0.png', 'png');
+    Storage::disk('s3')->put('frames/0t.png', 'png');
+
+    $frame->delete();
+
+    expect(FramePage::count())->toBe(0);
+    Storage::disk('s3')->assertMissing(['frames/0.png', 'frames/0t.png']);
+});
+
+it('deletes the images of a page deleted through its model', function () {
+    Storage::fake('s3');
+    $page = FramePage::factory()->create(['image_path' => 'frames/0.png', 'transparent_image_path' => 'frames/0t.png']);
+    Storage::disk('s3')->put('frames/0.png', 'png');
+    Storage::disk('s3')->put('frames/0t.png', 'png');
+    Storage::disk('s3')->put('frames/other.png', 'png');
+
+    $page->delete();
+
+    Storage::disk('s3')->assertMissing(['frames/0.png', 'frames/0t.png']);
+    Storage::disk('s3')->assertExists('frames/other.png');
+});
+
+it('has no image URL until the sync has downloaded the page', function () {
+    $page = FramePage::factory()->create(['image_path' => null, 'transparent_image_path' => null]);
+
+    expect($page->imageUrl())->toBeNull()
+        ->and($page->transparentImageUrl())->toBeNull();
+});
+
+it('adds and removes a category only once', function () {
+    $frame = Frame::factory()->create(['categories' => [FrameCategory::Wedding]]);
+
+    $frame->addCategory(FrameCategory::Wedding);
+    $frame->addCategory(FrameCategory::Party);
+    expect($frame->fresh()->categories->all())->toBe([FrameCategory::Wedding, FrameCategory::Party]);
+
+    $frame->removeCategory(FrameCategory::Wedding);
+    $frame->removeCategory(FrameCategory::Wedding);
+    expect($frame->fresh()->categories->all())->toBe([FrameCategory::Party]);
+});
+
+it('keeps the date a frame was first hidden', function () {
+    $frame = Frame::factory()->create(['hidden_at' => now()->subDay()->startOfSecond()]);
+    $hiddenAt = $frame->hidden_at;
+
+    $frame->hide();
+
+    expect($frame->fresh()->hidden_at->equalTo($hiddenAt))->toBeTrue();
 });
 
 it('casts categories to a collection of enums', function () {

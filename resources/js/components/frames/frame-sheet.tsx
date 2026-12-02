@@ -3,6 +3,7 @@ import { ArrowUpRightIcon } from "lucide-react"
 
 import { FrameLayers } from "@/components/frames/frame-layers"
 import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, canBePublished } from "@/components/frames/frame-rules"
+import { pill, segment } from "@/components/frames/frame-ui"
 import type { FrameChange, FrameData } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -27,31 +28,17 @@ const EYEBROWS = {
     ignored: "Ignored design",
 } as const
 
-const segment = (active: boolean) => cn(
-    "flex-1 rounded px-2.5 py-1 text-xs whitespace-nowrap",
-    active ? "bg-card shadow-xs" : "text-muted-foreground hover:text-foreground",
-)
-
 const sectionLabel = "text-xs font-medium tracking-wide text-muted-foreground uppercase"
 
 /** Everything an admin sets on one frame: its name, the background and overlay pages of each variant, categories, format and visibility. */
-export function FrameSheet({ frame, onClose, onChange, saving, onPublish, onIgnore, onRequeue }: FrameSheetProps) {
+export function FrameSheet(props: FrameSheetProps) {
+    const { frame, onClose } = props
+
     return (
         <Sheet open={frame !== null} onOpenChange={(open) => !open && onClose()}>
             {/* Same variant prefixes as SheetContent's own widths, so tailwind-merge replaces them. */}
             <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-[620px]">
-                {frame && (
-                    <FrameSheetBody
-                        key={frame.id}
-                        frame={frame}
-                        onClose={onClose}
-                        onChange={onChange}
-                        saving={saving}
-                        onPublish={onPublish}
-                        onIgnore={onIgnore}
-                        onRequeue={onRequeue}
-                    />
-                )}
+                {frame && <FrameSheetBody key={frame.id} {...props} frame={frame} />}
             </SheetContent>
         </Sheet>
     )
@@ -124,10 +111,7 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                                     data-category-toggle={category}
                                     aria-pressed={active}
                                     onClick={() => onChange(active ? { remove_category: category } : { add_category: category })}
-                                    className={cn(
-                                        "rounded-full border px-3 py-1 text-xs",
-                                        active ? "border-foreground bg-foreground text-background" : "bg-card hover:border-foreground/40",
-                                    )}
+                                    className={pill(active)}
                                 >
                                     {CATEGORY_LABELS[category]}
                                 </button>
@@ -145,7 +129,7 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                                     key={orientation}
                                     type="button"
                                     aria-pressed={frame.orientation === orientation}
-                                    className={segment(frame.orientation === orientation)}
+                                    className={segment(frame.orientation === orientation, "flex-1 rounded px-2.5 py-1 text-xs whitespace-nowrap")}
                                     onClick={() => onChange({ orientation })}
                                 >
                                     {ORIENTATION_LABELS[orientation]}

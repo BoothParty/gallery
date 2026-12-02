@@ -1,5 +1,6 @@
 import { FramePreview } from "@/components/frames/frame-preview"
-import { CATEGORY_LABELS, ORIENTATION_LABELS, VARIANT_LABELS, VARIANTS, coverPage } from "@/components/frames/frame-rules"
+import { ORIENTATION_LABELS, VARIANT_LABELS, VARIANTS, coverPage } from "@/components/frames/frame-rules"
+import { CategoryBadges } from "@/components/frames/frame-ui"
 import type { FrameData } from "@/components/frames/types"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
@@ -62,9 +63,7 @@ export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCard
                 </div>
                 <div className="flex items-center gap-2">
                     <div className="flex min-w-0 flex-1 flex-wrap gap-1">
-                        {frame.categories.length > 0
-                            ? frame.categories.map((category) => <Badge key={category} variant="neutral">{CATEGORY_LABELS[category]}</Badge>)
-                            : <Badge variant="warning">No category</Badge>}
+                        <CategoryBadges categories={frame.categories} />
                     </div>
                     <span className="text-xs text-muted-foreground">{ORIENTATION_LABELS[frame.orientation]}</span>
                 </div>
