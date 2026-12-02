@@ -86,9 +86,7 @@ it('deletes the images and thumbnails of a page deleted through its model', func
 it('has no image URL until the sync has downloaded the page', function () {
     $page = FramePage::factory()->create();
 
-    expect($page->imageUrl())->toBeNull()
-        ->and($page->transparentImageUrl())->toBeNull()
-        ->and($page->thumbnailUrl())->toBeNull()
+    expect($page->thumbnailUrl())->toBeNull()
         ->and($page->transparentThumbnailUrl())->toBeNull();
 });
 

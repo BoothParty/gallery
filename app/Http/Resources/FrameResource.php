@@ -17,20 +17,19 @@ class FrameResource extends JsonResource
 {
     /**
      * Slots are sent as page ids, per layer then per variant. Each page comes
-     * with its thumbnail; the full export only for a background, shown larger
-     * in the result, and the version without background only for an overlay.
-     * Page image URLs are null until the Canva sync has downloaded the page.
+     * with its thumbnail, and with the thumbnail of its version without
+     * background only when it is an overlay: the screen never shows a page
+     * larger than a thumbnail. Page image URLs are null until the Canva sync
+     * has downloaded the page.
      *
      * @return array<string, mixed>
      */
     public function toArray(Request $request): array
     {
-        $pageIdsIn = fn (FrameLayer $layer) => array_map(
-            fn (FrameVariant $variant) => $this->pageIdFor($layer, $variant),
+        $overlays = array_map(
+            fn (FrameVariant $variant) => $this->pageIdFor(FrameLayer::Overlay, $variant),
             FrameVariant::cases(),
         );
-        $backgrounds = $pageIdsIn(FrameLayer::Background);
-        $overlays = $pageIdsIn(FrameLayer::Overlay);
 
         return [
             'id' => $this->uuid,
@@ -50,18 +49,12 @@ class FrameResource extends JsonResource
                     $variant->value => $this->pageIdFor($layer, $variant),
                 ])->all(),
             ])->all(),
-            'pages' => $this->pages->map(function (FramePage $page) use ($backgrounds, $overlays) {
-                $overlay = in_array($page->id, $overlays, true);
-
-                return [
-                    'id' => $page->id,
-                    'position' => $page->position,
-                    'thumbnail_url' => $page->thumbnailUrl(),
-                    'image_url' => in_array($page->id, $backgrounds, true) ? $page->imageUrl() : null,
-                    'transparent_thumbnail_url' => $overlay ? $page->transparentThumbnailUrl() : null,
-                    'transparent_image_url' => $overlay ? $page->transparentImageUrl() : null,
-                ];
-            })->all(),
+            'pages' => $this->pages->map(fn (FramePage $page) => [
+                'id' => $page->id,
+                'position' => $page->position,
+                'thumbnail_url' => $page->thumbnailUrl(),
+                'transparent_thumbnail_url' => in_array($page->id, $overlays, true) ? $page->transparentThumbnailUrl() : null,
+            ])->all(),
         ];
     }
 }

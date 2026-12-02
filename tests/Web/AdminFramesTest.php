@@ -486,8 +486,8 @@ it('lays the transparent version of an overlay page over the background', functi
         ->assertAttributeContains('[data-cell="overlay:both"] img', 'src', '1-transparent-thumb.webp')
         ->assertAttributeContains('[data-cell="background:both"] img', 'src', '0-thumb.webp')
         ->assertAttributeDoesntContain('[data-cell="background:both"] img', 'src', 'transparent')
-        ->assertAttributeContains('[data-result="x1"] img >> nth=0', 'src', '0.png')
-        ->assertAttributeContains('[data-result="x1"] img >> nth=2', 'src', '1-transparent.png')
+        ->assertAttributeContains('[data-result="x1"] img >> nth=0', 'src', '0-thumb.webp')
+        ->assertAttributeContains('[data-result="x1"] img >> nth=2', 'src', '1-transparent-thumb.webp')
         ->assertAttributeContains('[data-page-tile="1"] img', 'src', '1-thumb.webp')
         ->assertAttributeDoesntContain('[data-page-tile="1"] img', 'src', 'transparent');
 });

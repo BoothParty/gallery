@@ -282,14 +282,14 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
         const samplePhoto = samplePhotos[frame.orientation][variant]
         const background = pageOf(frame.slots.background[variant])
         const overlay = pageOf(frame.slots.overlay[variant])
-        // The transparent version, else the normal export while it downloads.
-        const overlayUrl = pageImageUrl(overlay, { transparent: true, full: true })
+        // The transparent version, else the normal one until the server sends it.
+        const overlayUrl = pageImageUrl(overlay, { transparent: true })
 
         return (
             <div key={variant} data-result={variant} className="flex justify-center py-1">
                 {background ? (
                     <div className="relative w-[124px] shadow-md">
-                        <FramePreview frame={frame} page={background} size="md" full />
+                        <FramePreview frame={frame} page={background} size="md" />
                         <img src={samplePhoto} alt="" className="absolute inset-0 size-full object-cover" />
                         {overlayUrl && <img src={overlayUrl} alt="" className="absolute inset-0 size-full object-cover" />}
                     </div>

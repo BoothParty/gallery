@@ -59,28 +59,14 @@ class FramePage extends Model
     }
 
     /**
-     * The page as exported from Canva; null until the sync has downloaded it.
-     */
-    public function imageUrl(): ?string
-    {
-        return $this->image_path ? SignedStorageUrl::for($this->image_path) : null;
-    }
-
-    /**
-     * The same page without background; null until the sync has downloaded it.
-     */
-    public function transparentImageUrl(): ?string
-    {
-        return $this->transparent_image_path ? SignedStorageUrl::for($this->transparent_image_path) : null;
-    }
-
-    /**
      * A small WebP of the page, or the page itself when it was downloaded
      * before thumbnails existed; null until the sync has downloaded it.
      */
     public function thumbnailUrl(): ?string
     {
-        return $this->thumbnail_path ? SignedStorageUrl::for($this->thumbnail_path) : $this->imageUrl();
+        $path = $this->thumbnail_path ?? $this->image_path;
+
+        return $path ? SignedStorageUrl::for($path) : null;
     }
 
     /**
@@ -90,6 +76,8 @@ class FramePage extends Model
      */
     public function transparentThumbnailUrl(): ?string
     {
-        return $this->transparent_thumbnail_path ? SignedStorageUrl::for($this->transparent_thumbnail_path) : $this->transparentImageUrl();
+        $path = $this->transparent_thumbnail_path ?? $this->transparent_image_path;
+
+        return $path ? SignedStorageUrl::for($path) : null;
     }
 }

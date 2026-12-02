@@ -32,7 +32,7 @@ it('lists every frame with its pages, newest first', function () {
             ->where('frames.0.status', 'pending')
             ->where('frames.0.slots', ['background' => ['x1' => null, 'x4' => null], 'overlay' => ['x1' => null, 'x4' => null]])
             ->missing('frames.0.pages.0.variant')
-            ->where('frames.0.pages.0.image_url', null)
+            ->where('frames.0.pages.0.thumbnail_url', null)
             ->where('frames.1.id', $older->uuid)
             ->missing('frames.1.can_be_published')
             ->missing('frames.1.missing_variants')
@@ -114,7 +114,7 @@ it('refuses to sync without a connection, or without Canva', function () {
     Queue::assertNothingPushed();
 });
 
-it('sends the thumbnail of every page, the full image of backgrounds and the transparent versions of overlays', function () {
+it('sends the thumbnail of every page, and of the transparent version of overlays only', function () {
     $frame = Frame::factory()->create();
     $background = FramePage::factory()->for($frame)->downloaded('frames/0')->create(['position' => 0]);
     $overlay = FramePage::factory()->for($frame)->downloaded('frames/1')->create(['position' => 1]);
@@ -126,17 +126,14 @@ it('sends the thumbnail of every page, the full image of backgrounds and the tra
     $this->get(route('admin.frames.index'))
         ->assertInertia(fn ($page) => $page
             ->where('frames.0.pages.0.thumbnail_url', fn ($url) => str_contains($url, 'frames/0-thumb.webp'))
-            ->where('frames.0.pages.0.image_url', fn ($url) => str_contains($url, 'frames/0.png'))
             ->where('frames.0.pages.0.transparent_thumbnail_url', null)
-            ->where('frames.0.pages.0.transparent_image_url', null)
+            ->missing('frames.0.pages.0.image_url')
+            ->missing('frames.0.pages.0.transparent_image_url')
             ->where('frames.0.pages.1.thumbnail_url', fn ($url) => str_contains($url, 'frames/1-thumb.webp'))
-            ->where('frames.0.pages.1.image_url', null)
             ->where('frames.0.pages.1.transparent_thumbnail_url', fn ($url) => str_contains($url, 'frames/1-transparent-thumb.webp'))
-            ->where('frames.0.pages.1.transparent_image_url', fn ($url) => str_contains($url, 'frames/1-transparent.png'))
+            ->missing('frames.0.pages.1.transparent_image_url')
             ->where('frames.0.pages.2.thumbnail_url', fn ($url) => str_contains($url, 'frames/2-thumb.webp'))
-            ->where('frames.0.pages.2.image_url', null)
             ->where('frames.0.pages.2.transparent_thumbnail_url', null)
-            ->where('frames.0.pages.2.transparent_image_url', null)
             ->where('frames.0.pages.3.thumbnail_url', null));
 });
 
