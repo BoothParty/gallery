@@ -156,6 +156,36 @@ it('removes a page dragged out of its cell', function () {
         ->assertNoJavaScriptErrors();
 });
 
+it('drags pages with the keyboard, and puts one back with Escape without closing the sheet', function () {
+    $frame = Frame::factory()->create(['name' => 'Amblot', 'categories' => []]);
+    collect(range(0, 2))->each(fn (int $position) => FramePage::factory()->for($frame)->create(['position' => $position]));
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    // dnd-kit listens for the keys of a drag from the task after the one picking the page up, which the browser may
+    // run after the test's next key: each pick-up gets a short pause.
+    $page->click('[data-tab-count=review]')
+        ->click('[data-review-row="Amblot"] >> text=Review')
+        ->keys('[data-page-tile="0"]', 'Enter')
+        ->assertSee('Drop page 1 here')
+        ->wait(0.2)
+        ->keys('[data-page-tile="0"]', 'Escape')
+        ->assertSee('Drag the background page here')
+        ->assertVisible('[role=dialog]')
+        ->keys('[data-page-tile="0"]', 'Enter')
+        ->assertSee('Drop page 1 here')
+        ->wait(0.2)
+        ->keys('[data-page-tile="0"]', 'Enter')
+        ->assertSeeIn('[data-cell="background:both"]', 'Page 1')
+        ->keys('[data-page-tile="2"]', 'Enter')
+        ->assertVisible('[data-drop="overlay:x1"]')
+        ->wait(0.2)
+        ->keys('[data-page-tile="2"]', ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'Enter'])
+        ->assertSeeIn('[data-cell="overlay:x1"]', 'Page 3')
+        ->assertSeeIn('[data-cell="background:both"]', 'Page 1')
+        ->assertNoJavaScriptErrors();
+});
+
 it('renames and hides a library frame from its sheet', function () {
     $this->seed(FrameSeeder::class);
 
