@@ -9,6 +9,7 @@ use App\Models\FramePage;
 use App\Services\Canva;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     config(['services.canva.client_id' => 'OC-test']);
@@ -57,7 +58,25 @@ it('maps pages by position on success, keeping variants and dropping extra pages
         ->toBe([0 => FrameVariant::Single, 1 => null])
         ->and($frame->fresh()->canva_synced_at->equalTo($updatedAt))->toBeTrue();
     Bus::assertDispatchedTimes(DownloadCanvaFramePage::class, 2);
-    Bus::assertDispatched(DownloadCanvaFramePage::class, fn ($job) => $job->page->position === 1 && $job->url === 'https://x.test/2.png');
+    Bus::assertDispatched(DownloadCanvaFramePage::class, fn ($job) => $job->page->position === 1
+        && $job->url === 'https://x.test/2.png'
+        && $job->canvaUpdatedAt->equalTo($updatedAt));
+});
+
+it('deletes the images of the pages the design lost', function () {
+    Storage::fake('s3');
+    $frame = Frame::factory()->create();
+    FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => 'frames/0.png']);
+    FramePage::factory()->for($frame)->create(['position' => 1, 'image_path' => 'frames/1.png']);
+    Storage::disk('s3')->put('frames/0.png', 'kept');
+    Storage::disk('s3')->put('frames/1.png', 'gone');
+    Http::fake(['api.canva.com/rest/v1/exports/E1' => Http::response(['job' => ['id' => 'E1', 'status' => 'success', 'urls' => ['https://x.test/1.png']]])]);
+
+    (new ExportCanvaFrame($frame, now(), 'E1', now()))->handle(app(Canva::class));
+
+    Storage::disk('s3')->assertExists('frames/0.png');
+    Storage::disk('s3')->assertMissing('frames/1.png');
+    expect($frame->pages()->count())->toBe(1);
 });
 
 it('records the Canva date it was started with, not a newer one', function () {

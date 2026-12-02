@@ -70,6 +70,16 @@ it('creates nothing on a wrong state or a refusal', function () {
     expect(CanvaConnection::count())->toBe(0);
 });
 
+it('creates nothing on a malformed code', function () {
+    session(['canva.state' => 'abc', 'canva.verifier' => 'v']);
+    Http::fake();
+
+    $this->get(route('admin.canva.callback', ['code' => ['x'], 'state' => 'abc']))->assertRedirect(route('admin.frames.index'));
+
+    expect(CanvaConnection::count())->toBe(0);
+    Http::assertNothingSent();
+});
+
 it('creates nothing when Canva turns the code down', function () {
     Http::fake(['api.canva.com/rest/v1/oauth/token' => Http::response(['error' => 'invalid_grant'], 400)]);
     session(['canva.state' => 'abc', 'canva.verifier' => 'v']);

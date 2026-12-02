@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\FramePage;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Http;
@@ -28,17 +29,32 @@ class DownloadCanvaFramePage implements ShouldQueue
     public $backoff = [10, 60];
 
     /**
-     * @param  string  $url  Canva's download link, valid for 24 hours.
+     * A page the design lost since the export has nothing left to store.
      */
-    public function __construct(public FramePage $page, public string $url) {}
+    public $deleteWhenMissingModels = true;
 
+    /**
+     * @param  string  $url  Canva's download link, valid for 24 hours.
+     * @param  CarbonInterface  $canvaUpdatedAt  The Canva date of the export that queued this download.
+     */
+    public function __construct(public FramePage $page, public string $url, public CarbonInterface $canvaUpdatedAt) {}
+
+    /**
+     * Each export gets its own file name, since the disk serves images as
+     * immutable and an overwritten path would stay stale. A download from an
+     * export a newer one has replaced is dropped. The first page gives the
+     * design's true ratio, sharper than the listing's thumbnail.
+     */
     public function handle(): void
     {
-        $image = Http::timeout(60)->get($this->url)->throw()->body();
         $frame = $this->page->frame;
-        // A new name per export: the disk serves images as immutable, so an overwritten path would stay stale.
-        $version = $frame->canva_synced_at?->timestamp ?? now()->timestamp;
-        $path = "frames/{$frame->uuid}/{$this->page->position}-{$version}.png";
+
+        if ($frame->canva_synced_at?->greaterThan($this->canvaUpdatedAt)) {
+            return;
+        }
+
+        $image = Http::timeout(60)->get($this->url)->throw()->body();
+        $path = "frames/{$frame->uuid}/{$this->page->position}-{$this->canvaUpdatedAt->timestamp}.png";
         $previous = $this->page->image_path;
 
         if (! Storage::disk('s3')->put($path, $image)) {
@@ -51,7 +67,6 @@ class DownloadCanvaFramePage implements ShouldQueue
             Storage::disk('s3')->delete($previous);
         }
 
-        // The first page gives the design's true ratio, sharper than the listing's thumbnail.
         if ($this->page->position === 0 && ($size = getimagesizefromstring($image)) !== false) {
             $frame->update(['width' => $size[0], 'height' => $size[1]]);
         }

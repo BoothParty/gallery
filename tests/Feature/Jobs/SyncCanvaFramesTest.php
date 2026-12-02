@@ -118,7 +118,26 @@ it('comes back later when Canva rate limits the folder listing', function () {
     $job->handle(app(Canva::class));
 
     $job->assertReleased(60);
-    expect(CanvaConnection::count())->toBe(1);
+    expect(CanvaConnection::count())->toBe(1)
+        ->and(Cache::has(SyncCanvaFrames::FLAG))->toBeTrue();
+});
+
+it('imports and refreshes a design Canva lists without a title', function () {
+    $day = now()->subDay()->startOfSecond();
+    $known = Frame::factory()->create(['canva_design_id' => 'DK', 'canva_updated_at' => $day, 'canva_synced_at' => $day]);
+    $untitled = function (string $id): array {
+        $item = canvaDesign($id, now()->timestamp);
+        unset($item['design']['title']);
+
+        return $item;
+    };
+    fakeCanvaFolder([$untitled('DNEW'), $untitled('DK')]);
+
+    (new SyncCanvaFrames)->handle(app(Canva::class));
+
+    expect(Frame::firstWhere('canva_design_id', 'DNEW')->name)->toBe('Untitled design')
+        ->and($known->fresh()->canva_title)->toBe('Untitled design');
+    Bus::assertDispatchedTimes(ExportCanvaFrame::class, 2);
 });
 
 it('keeps retrying a rate limited sync for an hour, and never holds its lock longer', function () {

@@ -40,12 +40,14 @@ class CanvaConnectionController extends Controller
         $state = $request->session()->pull('canva.state');
         $verifier = $request->session()->pull('canva.verifier');
 
-        if ($request->filled('error') || ! $request->filled('code') || ! $state || ! hash_equals($state, (string) $request->query('state'))) {
+        $code = $request->query('code');
+
+        if ($request->filled('error') || ! is_string($code) || $code === '' || ! $state || ! hash_equals($state, (string) $request->query('state'))) {
             return $this->backWithError('Canva was not connected.');
         }
 
         try {
-            $canva->connect($request->query('code'), $verifier, $request->user());
+            $canva->connect($code, $verifier, $request->user());
         } catch (CanvaDisconnected) {
             return $this->backWithError('Canva turned the connection down. Try again.');
         } catch (CanvaRateLimited|RequestException|ConnectionException) {

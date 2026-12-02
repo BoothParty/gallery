@@ -32,6 +32,11 @@ class SyncCanvaFrames implements ShouldBeUnique, ShouldQueue
     public const string FLAG = 'canva-syncing';
 
     /**
+     * Name given to a design Canva lists without a title.
+     */
+    public const string UNTITLED = 'Untitled design';
+
+    /**
      * Seconds the unique lock may outlive a sync a deploy cut short; without
      * it, the hourly sync would never run again.
      */
@@ -46,9 +51,17 @@ class SyncCanvaFrames implements ShouldBeUnique, ShouldQueue
         return now()->addHour();
     }
 
+    /**
+     * Past the cap of frames waiting for review, new designs wait for a later
+     * sync, while known ones further down the folder are still looked at.
+     *
+     * A disconnected Canva ends the sync until an admin connects again. A rate
+     * limited sync keeps the syncing flag, as it runs again a minute later.
+     */
     public function handle(Canva $canva): void
     {
         Cache::put(self::FLAG, true, 600);
+        $rateLimited = false;
 
         try {
             if (CanvaConnection::current() === null) {
@@ -62,7 +75,6 @@ class SyncCanvaFrames implements ShouldBeUnique, ShouldQueue
                 $frame = Frame::query()->firstWhere('canva_design_id', $design['id']);
 
                 if ($frame === null) {
-                    // Past the cap, new designs wait; known ones further down still get looked at.
                     if ($room > 0) {
                         $room--;
                         ExportCanvaFrame::dispatch($this->import($design, $updatedAt), $updatedAt);
@@ -80,11 +92,13 @@ class SyncCanvaFrames implements ShouldBeUnique, ShouldQueue
 
             CanvaConnection::current()?->update(['last_synced_at' => now()]);
         } catch (CanvaDisconnected) {
-            // An admin has to connect again; nothing to retry.
         } catch (CanvaRateLimited) {
+            $rateLimited = true;
             $this->release(60);
         } finally {
-            Cache::forget(self::FLAG);
+            if (! $rateLimited) {
+                Cache::forget(self::FLAG);
+            }
         }
     }
 
@@ -100,14 +114,14 @@ class SyncCanvaFrames implements ShouldBeUnique, ShouldQueue
         $height = (int) ($design['thumbnail']['height'] ?? 1800);
 
         return Frame::create([
-            'name' => $design['title'],
+            'name' => $design['title'] ?? self::UNTITLED,
             'status' => FrameStatus::Pending,
             'orientation' => $width > $height ? FrameOrientation::Landscape : FrameOrientation::Portrait,
             'width' => $width,
             'height' => $height,
             'categories' => [],
             'canva_design_id' => $design['id'],
-            'canva_title' => $design['title'],
+            'canva_title' => $design['title'] ?? self::UNTITLED,
             'canva_edit_url' => $design['urls']['edit_url'],
             'canva_updated_at' => $updatedAt,
         ]);
@@ -125,7 +139,7 @@ class SyncCanvaFrames implements ShouldBeUnique, ShouldQueue
         $changedInCanva = $frame->canva_synced_at !== null;
 
         $frame->fill([
-            'canva_title' => $design['title'],
+            'canva_title' => $design['title'] ?? self::UNTITLED,
             'canva_edit_url' => $design['urls']['edit_url'],
             'canva_updated_at' => $updatedAt,
         ]);
