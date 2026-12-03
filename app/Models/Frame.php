@@ -2,20 +2,19 @@
 
 namespace App\Models;
 
-use App\Enums\FrameCategory;
-use App\Enums\FrameColor;
 use App\Enums\FrameLayer;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameStatus;
-use App\Enums\FrameTheme;
 use App\Enums\FrameVariant;
 use App\Exceptions\FrameNotPublishable;
 use Database\Factories\FrameFactory;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Casts\AsEnumCollection;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Arr;
 use InvalidArgumentException;
@@ -29,6 +28,11 @@ use InvalidArgumentException;
  * @property string $canva_design_id
  * @property string $canva_title
  * @property string $canva_edit_url
+ * @property int|null $color_id
+ * @property int|null $theme_id
+ * @property-read Collection<int, FrameOption> $categories
+ * @property-read FrameOption|null $color
+ * @property-read FrameOption|null $theme
  */
 class Frame extends Model
 {
@@ -47,9 +51,8 @@ class Frame extends Model
         'orientation',
         'width',
         'height',
-        'categories',
-        'color',
-        'theme',
+        'color_id',
+        'theme_id',
         'canva_design_id',
         'canva_title',
         'canva_edit_url',
@@ -59,14 +62,12 @@ class Frame extends Model
     ];
 
     /**
-     * Mirrors the column default, and gives a new frame an empty category
-     * list rather than none.
+     * Mirrors the column default.
      *
      * @var array<string, mixed>
      */
     protected $attributes = [
         'status' => FrameStatus::Pending->value,
-        'categories' => '[]',
     ];
 
     /**
@@ -108,9 +109,6 @@ class Frame extends Model
         return [
             'status' => FrameStatus::class,
             'orientation' => FrameOrientation::class,
-            'categories' => AsEnumCollection::of(FrameCategory::class),
-            'color' => FrameColor::class,
-            'theme' => FrameTheme::class,
             'hidden_at' => 'datetime',
             'canva_updated_at' => 'datetime',
             'canva_synced_at' => 'datetime',
@@ -124,6 +122,32 @@ class Frame extends Model
     public function pages(): HasMany
     {
         return $this->hasMany(FramePage::class)->orderBy('position');
+    }
+
+    /**
+     * The events the frame suits, in the order of their list.
+     *
+     * @return BelongsToMany<FrameOption, $this>
+     */
+    public function categories(): BelongsToMany
+    {
+        return $this->belongsToMany(FrameOption::class, 'frame_category', 'frame_id', 'frame_option_id')->orderBy('frame_options.position');
+    }
+
+    /**
+     * @return BelongsTo<FrameOption, $this>
+     */
+    public function color(): BelongsTo
+    {
+        return $this->belongsTo(FrameOption::class, 'color_id');
+    }
+
+    /**
+     * @return BelongsTo<FrameOption, $this>
+     */
+    public function theme(): BelongsTo
+    {
+        return $this->belongsTo(FrameOption::class, 'theme_id');
     }
 
     /**
@@ -149,8 +173,8 @@ class Frame extends Model
     public function canBePublished(): bool
     {
         return $this->categories->isNotEmpty()
-            && $this->color !== null
-            && $this->theme !== null
+            && $this->color_id !== null
+            && $this->theme_id !== null
             && count($this->missingVariants()) < count(FrameVariant::cases());
     }
 
@@ -185,23 +209,22 @@ class Frame extends Model
     }
 
     /**
-     * Give the frame a category it does not have yet.
+     * Give the frame a category, by its option id, if it does not have it
+     * yet.
      */
-    public function addCategory(FrameCategory $category): void
+    public function addCategory(int $optionId): void
     {
-        if (! $this->categories->contains($category)) {
-            $this->update(['categories' => $this->categories->push($category)]);
-        }
+        $this->categories()->syncWithoutDetaching([$optionId]);
+        $this->unsetRelation('categories');
     }
 
     /**
-     * Take a category away from the frame, if it has it.
+     * Take a category, by its option id, away from the frame, if it has it.
      */
-    public function removeCategory(FrameCategory $category): void
+    public function removeCategory(int $optionId): void
     {
-        if ($this->categories->contains($category)) {
-            $this->update(['categories' => $this->categories->reject(fn (FrameCategory $each) => $each === $category)->values()]);
-        }
+        $this->categories()->detach($optionId);
+        $this->unsetRelation('categories');
     }
 
     /**
@@ -213,7 +236,9 @@ class Frame extends Model
      * colours and themes existed) is not stuck: only a regression is turned
      * down.
      *
-     * @param  array{name?: string, orientation?: string, color?: string|null, theme?: string|null, add_category?: string, remove_category?: string, hidden?: bool|int|string, assignments?: list<array{layer: string, variant: string, page_id: int|null}>}  $change
+     * Colours, themes and categories come as option ids.
+     *
+     * @param  array{name?: string, orientation?: string, color?: int|string|null, theme?: int|string|null, add_category?: int|string, remove_category?: int|string, hidden?: bool|int|string, assignments?: list<array{layer: string, variant: string, page_id: int|null}>}  $change
      *
      * @throws FrameNotPublishable
      */
@@ -223,18 +248,19 @@ class Frame extends Model
 
         $this->update(Arr::only($change, ['name', 'orientation']));
 
-        foreach (['color' => FrameColor::class, 'theme' => FrameTheme::class] as $field => $enum) {
+        foreach (['color', 'theme'] as $field) {
             if (array_key_exists($field, $change)) {
-                $this->update([$field => $change[$field] === null ? null : $enum::from($change[$field])]);
+                $this->update(["{$field}_id" => $change[$field] === null ? null : (int) $change[$field]]);
+                $this->unsetRelation($field);
             }
         }
 
         if (isset($change['add_category'])) {
-            $this->addCategory(FrameCategory::from($change['add_category']));
+            $this->addCategory((int) $change['add_category']);
         }
 
         if (isset($change['remove_category'])) {
-            $this->removeCategory(FrameCategory::from($change['remove_category']));
+            $this->removeCategory((int) $change['remove_category']);
         }
 
         if (array_key_exists('hidden', $change)) {

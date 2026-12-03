@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources;
 
-use App\Enums\FrameCategory;
 use App\Enums\FrameLayer;
 use App\Enums\FrameVariant;
 use App\Models\Frame;
@@ -20,7 +19,8 @@ class FrameResource extends JsonResource
      * with its thumbnail, and with the thumbnail of its version without
      * background only when it is an overlay: the screen never shows a page
      * larger than a thumbnail. Page image URLs are null until the Canva sync
-     * has downloaded the page.
+     * has downloaded the page. Categories, colour and theme are option ids,
+     * categories in the order of their list.
      *
      * @return array<string, mixed>
      */
@@ -39,9 +39,9 @@ class FrameResource extends JsonResource
             'orientation' => $this->orientation->value,
             'width' => $this->width,
             'height' => $this->height,
-            'color' => $this->color?->value,
-            'theme' => $this->theme?->value,
-            'categories' => $this->categories->map(fn (FrameCategory $category) => $category->value)->values()->all(),
+            'color' => $this->color_id,
+            'theme' => $this->theme_id,
+            'categories' => $this->categories->modelKeys(),
             'canva' => [
                 'title' => $this->canva_title,
                 'edit_url' => $this->canva_edit_url,

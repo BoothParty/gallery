@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\FrameOption;
 use App\Models\Party;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\BrowserPage;
@@ -80,6 +81,15 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/**
+ * The id of the frame option with this label, such as one of the defaults
+ * the migration creates.
+ */
+function frameOptionId(string $label): int
+{
+    return FrameOption::query()->where('label', $label)->sole()->id;
 }
 
 /**

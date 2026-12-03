@@ -2,8 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Enums\FrameColor;
-use App\Enums\FrameTheme;
+use App\Enums\FrameOptionKind;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\BulkUpdateFramesRequest;
 use App\Http\Requests\UpdateFrameRequest;
@@ -11,6 +10,7 @@ use App\Http\Resources\FrameResource;
 use App\Jobs\SyncCanvaFrames;
 use App\Models\CanvaConnection;
 use App\Models\Frame;
+use App\Models\FrameOption;
 use App\Services\AdminDashboardDataService;
 use App\Services\Canva;
 use Illuminate\Http\RedirectResponse;
@@ -24,24 +24,22 @@ class FrameController extends Controller
     /**
      * Every frame at once, whatever its status: the page splits them into
      * its tabs, and the library stays in the tens. Partial reloads (the
-     * polling, a saved change) only compute the props they ask for.
+     * polling, a saved change) only compute the props they ask for. The
+     * events, colours and themes frames can carry come in the order of their
+     * lists.
      */
     public function index(AdminDashboardDataService $adminDashboardDataService): Response
     {
         return Inertia::render('admin/frames/index', [
             ...$adminDashboardDataService->sidebarData(),
             'frames' => fn () => FrameResource::collection(
-                Frame::query()->with('pages')->latest()->latest('id')->get()
+                Frame::query()->with(['pages', 'categories'])->latest()->latest('id')->get()
             )->resolve(),
-            'colors' => fn () => array_map(fn (FrameColor $color): array => [
-                'value' => $color->value,
-                'label' => $color->label(),
-                'hex' => $color->hex(),
-            ], FrameColor::cases()),
-            'themes' => fn () => array_map(fn (FrameTheme $theme): array => [
-                'value' => $theme->value,
-                'label' => $theme->label(),
-            ], FrameTheme::cases()),
+            'options' => fn () => [
+                'categories' => $this->optionsOf(FrameOptionKind::Category),
+                'colors' => $this->optionsOf(FrameOptionKind::Color),
+                'themes' => $this->optionsOf(FrameOptionKind::Theme),
+            ],
             'canva' => fn () => $this->canvaState(),
             'samplePhotos' => fn () => array_map(
                 fn (array $variants): array => array_map(asset(...), $variants),
@@ -119,6 +117,22 @@ class FrameController extends Controller
         SyncCanvaFrames::dispatch();
 
         return to_route('admin.frames.index');
+    }
+
+    /**
+     * One list of options, in its order; colours come with their hex code.
+     *
+     * @return list<array{id: int, label: string, hex?: string}>
+     */
+    private function optionsOf(FrameOptionKind $kind): array
+    {
+        return FrameOption::query()->ofKind($kind)->get()
+            ->map(fn (FrameOption $option): array => [
+                'id' => $option->id,
+                'label' => $option->label,
+                ...($kind === FrameOptionKind::Color ? ['hex' => $option->hex] : []),
+            ])
+            ->all();
     }
 
     /**
