@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\FrameColor;
+use App\Enums\FrameTheme;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\BulkUpdateFramesRequest;
 use App\Http\Requests\UpdateFrameRequest;
@@ -31,6 +33,15 @@ class FrameController extends Controller
             'frames' => fn () => FrameResource::collection(
                 Frame::query()->with('pages')->latest()->latest('id')->get()
             )->resolve(),
+            'colors' => fn () => array_map(fn (FrameColor $color): array => [
+                'value' => $color->value,
+                'label' => $color->label(),
+                'hex' => $color->hex(),
+            ], FrameColor::cases()),
+            'themes' => fn () => array_map(fn (FrameTheme $theme): array => [
+                'value' => $theme->value,
+                'label' => $theme->label(),
+            ], FrameTheme::cases()),
             'canva' => fn () => $this->canvaState(),
             'samplePhotos' => fn () => array_map(
                 fn (array $variants): array => array_map(asset(...), $variants),

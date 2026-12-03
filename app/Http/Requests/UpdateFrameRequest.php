@@ -3,8 +3,10 @@
 namespace App\Http\Requests;
 
 use App\Enums\FrameCategory;
+use App\Enums\FrameColor;
 use App\Enums\FrameLayer;
 use App\Enums\FrameOrientation;
+use App\Enums\FrameTheme;
 use App\Enums\FrameVariant;
 use App\Models\Frame;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -39,6 +41,8 @@ class UpdateFrameRequest extends FormRequest
             'remove_category' => ['sometimes', Rule::enum(FrameCategory::class)],
             'orientation' => ['sometimes', Rule::enum(FrameOrientation::class)],
             'hidden' => ['sometimes', 'boolean'],
+            'color' => ['sometimes', 'nullable', Rule::enum(FrameColor::class)],
+            'theme' => ['sometimes', 'nullable', Rule::enum(FrameTheme::class)],
             'assignments' => ['sometimes', 'list'],
             'assignments.*' => ['array:layer,variant,page_id'],
             'assignments.*.layer' => ['required', Rule::enum(FrameLayer::class)],

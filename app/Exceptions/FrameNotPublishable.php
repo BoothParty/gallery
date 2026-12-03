@@ -9,8 +9,9 @@ use RuntimeException;
 
 /**
  * A frame was published, or changed while published, without a category, a
- * colour, a theme or a background page: clients could neither find it nor see it. The screen
- * gets the reason as a validation error on `frame`, and nothing is logged.
+ * colour, a theme or a background page: clients could neither find it nor see
+ * it. The screen gets the reason as a validation error on `frame`, and nothing
+ * is logged.
  */
 class FrameNotPublishable extends RuntimeException implements ShouldntReport
 {

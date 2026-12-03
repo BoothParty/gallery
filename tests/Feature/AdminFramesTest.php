@@ -1,9 +1,11 @@
 <?php
 
 use App\Enums\FrameCategory;
+use App\Enums\FrameColor;
 use App\Enums\FrameLayer;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameStatus;
+use App\Enums\FrameTheme;
 use App\Enums\FrameVariant;
 use App\Jobs\SyncCanvaFrames;
 use App\Models\CanvaConnection;
@@ -339,4 +341,67 @@ it('asks for exactly one bulk change on known frames', function () {
     $this->patch(route('admin.frames.bulk-update'), ['frames' => [], 'hidden' => true])->assertSessionHasErrors('frames');
 
     expect($frame->refresh()->isHidden())->toBeFalse();
+});
+
+it('sends the colours and themes with the frames', function () {
+    $frame = Frame::factory()->create(['color' => 'terracotta', 'theme' => 'festif']);
+
+    $this->get(route('admin.frames.index'))
+        ->assertInertia(fn ($page) => $page
+            ->has('colors', 10)
+            ->where('colors.1', ['value' => 'sauge', 'label' => 'Sage green', 'hex' => '#8a9b7a'])
+            ->has('themes', 5)
+            ->where('themes.0', ['value' => 'boheme', 'label' => 'Boho & nature'])
+            ->where('frames.0.color', 'terracotta')
+            ->where('frames.0.theme', 'festif'));
+});
+
+it('sets the colour and theme of a frame, the last one sent winning', function () {
+    $frame = Frame::factory()->unclassified()->create();
+
+    $this->patch(route('admin.frames.update', $frame), ['color' => 'sauge'])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.update', $frame), ['color' => 'disco']);
+    $this->patch(route('admin.frames.update', $frame), ['theme' => 'boheme']);
+
+    expect($frame->refresh()->color)->toBe(FrameColor::Disco)->and($frame->theme)->toBe(FrameTheme::Boheme);
+
+    $this->patch(route('admin.frames.update', $frame), ['color' => null])->assertSessionHasNoErrors();
+    expect($frame->refresh()->color)->toBeNull();
+});
+
+it('refuses an unknown colour or theme', function () {
+    $frame = Frame::factory()->create(['color' => 'rose', 'theme' => 'minimal']);
+
+    $this->patch(route('admin.frames.update', $frame), ['color' => 'violet'])->assertSessionHasErrors('color');
+    $this->patch(route('admin.frames.update', $frame), ['theme' => 'rock'])->assertSessionHasErrors('theme');
+
+    expect($frame->refresh()->color)->toBe(FrameColor::Rose)->and($frame->theme)->toBe(FrameTheme::Minimal);
+});
+
+it('refuses to clear the colour or theme of a published frame', function () {
+    $frame = Frame::factory()->withPages()->published()->create(['name' => 'Garde', 'color' => 'rose', 'theme' => 'minimal']);
+    $error = ['frame' => 'The frame “Garde” needs a category, a colour, a theme and a background page to stay in the library.'];
+
+    $this->patch(route('admin.frames.update', $frame), ['color' => null])->assertSessionHasErrors($error);
+    $this->patch(route('admin.frames.update', $frame), ['theme' => null])->assertSessionHasErrors($error);
+
+    expect($frame->refresh()->color)->toBe(FrameColor::Rose)->and($frame->theme)->toBe(FrameTheme::Minimal);
+});
+
+it('changes the colour or theme of the selected frames', function () {
+    [$first, $second] = Frame::factory()->count(2)->create(['color' => 'creme', 'theme' => 'elegant']);
+    $other = Frame::factory()->create(['color' => 'creme', 'theme' => 'elegant']);
+    $ids = [$first->uuid, $second->uuid];
+
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'color' => 'rose'])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'theme' => 'minimal'])->assertSessionHasNoErrors();
+
+    expect($first->refresh()->color)->toBe(FrameColor::Rose)->and($first->theme)->toBe(FrameTheme::Minimal)
+        ->and($second->refresh()->color)->toBe(FrameColor::Rose)->and($second->theme)->toBe(FrameTheme::Minimal)
+        ->and($other->refresh()->color)->toBe(FrameColor::Creme)->and($other->theme)->toBe(FrameTheme::Elegant);
+
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'color' => 'nuit', 'hidden' => true])->assertSessionHasErrors();
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'color' => 'nuit', 'theme' => 'festif'])->assertSessionHasErrors();
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'color' => null])->assertSessionHasErrors();
+    expect($first->refresh()->color)->toBe(FrameColor::Rose);
 });
