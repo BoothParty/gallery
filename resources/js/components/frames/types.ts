@@ -1,6 +1,5 @@
 export type FrameStatus = "pending" | "published" | "ignored"
 export type FrameOrientation = "portrait" | "landscape"
-export type FrameCategory = "wedding" | "birthday" | "baptism" | "corporate" | "party" | "holidays"
 export type FrameVariant = "x1" | "x4"
 /** Under the photos (background) or over them (overlay). */
 export type FrameLayer = "background" | "overlay"
@@ -26,11 +25,12 @@ export type FrameData = {
     orientation: FrameOrientation
     width: number
     height: number
-    categories: FrameCategory[]
-    /** An enum value of the colours the page receives; null until picked. */
-    color: string | null
-    /** An enum value of the themes the page receives; null until picked. */
-    theme: string | null
+    /** Ids of the categories in `FrameOptions`, in the order the page lists them. */
+    categories: number[]
+    /** The id of a colour in `FrameOptions`; null until picked. */
+    color: number | null
+    /** The id of a theme in `FrameOptions`; null until picked. */
+    theme: number | null
     canva: {
         title: string
         edit_url: string
@@ -47,13 +47,16 @@ export type SlotAssignment = { layer: FrameLayer; variant: FrameVariant; page_id
  * Categories go one at a time and slots one change after another, so two quick changes never undo each other.
  */
 export type FrameChange = Partial<Pick<FrameData, "name" | "orientation" | "hidden" | "color" | "theme">>
-    & { add_category?: FrameCategory; remove_category?: FrameCategory; assignments?: SlotAssignment[] }
+    & { add_category?: number; remove_category?: number; assignments?: SlotAssignment[] }
 
-/** A colour a frame can have, as the frames page receives it. */
-export type ColorOption = { value: string; label: string; hex: string }
+/** A value frames can carry (a category, a colour or a theme), as the frames page receives it. */
+export type FrameOption = { id: number; label: string }
 
-/** A theme a frame can have, as the frames page receives it. */
-export type ThemeOption = { value: string; label: string }
+/** A colour a frame can have: an option with the hex shown in its swatch. */
+export type ColorOption = FrameOption & { hex: string }
+
+/** Every list of values frames can carry, each in the order shown everywhere. */
+export type FrameOptions = { categories: FrameOption[]; colors: ColorOption[]; themes: FrameOption[] }
 
 /** Stand-ins for the guests' photos, by orientation and variant: transparent images the size of the frame. */
 export type SamplePhotos = Record<FrameOrientation, Record<FrameVariant, string>>

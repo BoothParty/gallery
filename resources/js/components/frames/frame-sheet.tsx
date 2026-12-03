@@ -3,7 +3,7 @@ import { ArrowUpRightIcon } from "lucide-react"
 
 import { FrameColorButton } from "@/components/frames/frame-color-swatch"
 import { FrameLayers } from "@/components/frames/frame-layers"
-import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, canBePublished } from "@/components/frames/frame-rules"
+import { ORIENTATION_LABELS, canBePublished } from "@/components/frames/frame-rules"
 import { pill, segment } from "@/components/frames/frame-ui"
 import type { FrameChange, FrameData } from "@/components/frames/types"
 import { useFrameOptions } from "@/components/frames/use-frame-options"
@@ -63,7 +63,7 @@ export function FrameSheet(props: FrameSheetProps) {
 
 function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore, onRequeue }: FrameSheetProps & { frame: FrameData }) {
     const publishable = canBePublished(frame)
-    const { colors, themes } = useFrameOptions()
+    const { categories, colors, themes } = useFrameOptions()
 
     // Typed freely, saved once the field is left: an empty name gives the saved one back.
     const [name, setName] = useState(frame.name)
@@ -119,19 +119,20 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                 <section className="flex flex-col gap-3">
                     <span className={sectionLabel}>Categories</span>
                     <div className="flex flex-wrap gap-1.5">
-                        {CATEGORIES.map((category) => {
-                            const active = frame.categories.includes(category)
+                        {categories.map((category) => {
+                            const active = frame.categories.includes(category.id)
 
                             return (
                                 <button
-                                    key={category}
+                                    key={category.id}
                                     type="button"
-                                    data-category-toggle={category}
+                                    data-category-toggle={category.id}
+                                    data-option-label={category.label}
                                     aria-pressed={active}
-                                    onClick={() => onChange(active ? { remove_category: category } : { add_category: category })}
+                                    onClick={() => onChange(active ? { remove_category: category.id } : { add_category: category.id })}
                                     className={pill(active)}
                                 >
-                                    {CATEGORY_LABELS[category]}
+                                    {category.label}
                                 </button>
                             )
                         })}
@@ -142,16 +143,17 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                     <span className={sectionLabel}>Colour</span>
                     <div className="flex flex-wrap gap-1.5">
                         {colors.map((color) => {
-                            const active = frame.color === color.value
+                            const active = frame.color === color.id
 
                             return (
                                 <FrameColorButton
-                                    key={color.value}
-                                    data-color-option={color.value}
+                                    key={color.id}
+                                    data-color-option={color.id}
+                                    data-option-label={color.label}
                                     hex={color.hex}
                                     label={color.label}
                                     active={active}
-                                    onClick={() => !active && onChange({ color: color.value })}
+                                    onClick={() => !active && onChange({ color: color.id })}
                                 />
                             )
                         })}
@@ -162,15 +164,16 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                     <span className={sectionLabel}>Theme</span>
                     <div className="flex flex-wrap gap-1.5">
                         {themes.map((theme) => {
-                            const active = frame.theme === theme.value
+                            const active = frame.theme === theme.id
 
                             return (
                                 <button
-                                    key={theme.value}
+                                    key={theme.id}
                                     type="button"
-                                    data-theme-option={theme.value}
+                                    data-theme-option={theme.id}
+                                    data-option-label={theme.label}
                                     aria-pressed={active}
-                                    onClick={() => !active && onChange({ theme: theme.value })}
+                                    onClick={() => !active && onChange({ theme: theme.id })}
                                     className={pill(active)}
                                 >
                                     {theme.label}

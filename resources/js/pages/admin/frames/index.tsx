@@ -9,10 +9,10 @@ import { FrameBulkBar } from "@/components/frames/frame-bulk-bar"
 import { FrameCard } from "@/components/frames/frame-card"
 import { FrameIgnoredRow, FrameReviewRow } from "@/components/frames/frame-review-row"
 import { FrameSheet } from "@/components/frames/frame-sheet"
-import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, applyChange, matchesSearch, plural } from "@/components/frames/frame-rules"
+import { ORIENTATION_LABELS, applyChange, matchesSearch, plural } from "@/components/frames/frame-rules"
 import { FrameFilterMenu } from "@/components/frames/frame-filter-menu"
 import { segment } from "@/components/frames/frame-ui"
-import type { CanvaState, ColorOption, FrameCategory, FrameChange, FrameData, FrameOrientation, ThemeOption } from "@/components/frames/types"
+import type { CanvaState, FrameChange, FrameData, FrameOptions, FrameOrientation } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -21,7 +21,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { onAnyFailure } from "@/lib/request-failure"
 import { cn } from "@/lib/utils"
 
-type PageProps = SidebarData & { frames: FrameData[], canva: CanvaState, colors: ColorOption[], themes: ThemeOption[] }
+type PageProps = SidebarData & { frames: FrameData[], canva: CanvaState, options: FrameOptions }
 
 type Tab = "library" | "review" | "ignored"
 
@@ -40,7 +40,7 @@ function EmptyState({ children }: { children: React.ReactNode }) {
  * Frames designed in Canva. Every change is saved as it is made: the screen
  * shows it at once, and puts the frames back if the server turns it down.
  */
-export default function FramesIndex({ frames, canva, colors, themes, ...sidebar }: PageProps) {
+export default function FramesIndex({ frames, canva, options, ...sidebar }: PageProps) {
     const { flash } = usePage<PageProps>()
     const canvaError = (flash as { canva_error?: string }).canva_error
 
@@ -78,9 +78,9 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
     const [saving, setSaving] = useState(0)
     const [tab, setTab] = useState<Tab>("library")
     const [search, setSearch] = useState("")
-    const [category, setCategory] = useState<FrameCategory | "all">("all")
-    const [color, setColor] = useState<string>("all")
-    const [theme, setTheme] = useState<string>("all")
+    const [category, setCategory] = useState<number | "all">("all")
+    const [color, setColor] = useState<number | "all">("all")
+    const [theme, setTheme] = useState<number | "all">("all")
     const [orientation, setOrientation] = useState<FrameOrientation | "all">("all")
     const [openId, setOpenId] = useState<string | null>(null)
     const [selection, setSelection] = useState<Set<string>>(new Set())
@@ -94,8 +94,8 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
         && (color === "all" || frame.color === color)
         && (theme === "all" || frame.theme === theme)
         && (orientation === "all" || frame.orientation === orientation)
-        && matchesSearch(frame, search, { colors, themes }),
-    ), [library, category, color, theme, orientation, search, colors, themes])
+        && matchesSearch(frame, search, options),
+    ), [library, category, color, theme, orientation, search, options])
 
     /** Sends a change, showing it on the frames it touches until the server answers. */
     const send = (
@@ -229,7 +229,7 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
                             label="Event"
                             allLabel="All events"
                             value={category}
-                            options={CATEGORIES.map((value) => ({ value, label: CATEGORY_LABELS[value] }))}
+                            options={options.categories}
                             onChange={setCategory}
                         />
                         <FrameFilterMenu
@@ -237,7 +237,7 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
                             label="Colour"
                             allLabel="All colours"
                             value={color}
-                            options={colors}
+                            options={options.colors}
                             onChange={setColor}
                         />
                         <FrameFilterMenu
@@ -245,7 +245,7 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
                             label="Theme"
                             allLabel="All themes"
                             value={theme}
-                            options={themes}
+                            options={options.themes}
                             onChange={setTheme}
                         />
                         <div className="inline-flex h-10 rounded-lg bg-muted p-1">

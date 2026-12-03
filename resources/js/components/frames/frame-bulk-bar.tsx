@@ -1,8 +1,8 @@
 import { CheckIcon, ChevronDownIcon, MinusIcon } from "lucide-react"
 
 import { FrameColorSwatch } from "@/components/frames/frame-color-swatch"
-import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, plural } from "@/components/frames/frame-rules"
-import type { FrameCategory, FrameData, FrameOrientation } from "@/components/frames/types"
+import { ORIENTATION_LABELS, plural } from "@/components/frames/frame-rules"
+import type { FrameData, FrameOrientation } from "@/components/frames/types"
 import { useFrameOptions } from "@/components/frames/use-frame-options"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -11,10 +11,10 @@ import { cn } from "@/lib/utils"
 type FrameBulkBarProps = {
     /** The selected frames still on screen: every action applies to them only. */
     frames: FrameData[]
-    onToggleCategory: (category: FrameCategory, everyFrameHasIt: boolean) => void
+    onToggleCategory: (category: number, everyFrameHasIt: boolean) => void
     onOrientation: (orientation: FrameOrientation) => void
-    onColor: (color: string) => void
-    onTheme: (theme: string) => void
+    onColor: (color: number) => void
+    onTheme: (theme: number) => void
     onVisibility: (hidden: boolean) => void
     onClear: () => void
 }
@@ -40,7 +40,7 @@ function Mark({ state }: { state: Coverage }) {
 }
 
 export function FrameBulkBar({ frames, onToggleCategory, onOrientation, onColor, onTheme, onVisibility, onClear }: FrameBulkBarProps) {
-    const { colors, themes } = useFrameOptions()
+    const { categories, colors, themes } = useFrameOptions()
 
     if (frames.length === 0) {
         return null
@@ -60,19 +60,19 @@ export function FrameBulkBar({ frames, onToggleCategory, onOrientation, onColor,
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
-                    {CATEGORIES.map((category) => {
-                        const state = coverage(frames, (frame) => frame.categories.includes(category))
+                    {categories.map((category) => {
+                        const state = coverage(frames, (frame) => frame.categories.includes(category.id))
 
                         return (
                             <DropdownMenuItem
-                                key={category}
+                                key={category.id}
                                 onSelect={(event) => {
                                     event.preventDefault()
-                                    onToggleCategory(category, state === "all")
+                                    onToggleCategory(category.id, state === "all")
                                 }}
                             >
                                 <Mark state={state} />
-                                {CATEGORY_LABELS[category]}
+                                {category.label}
                             </DropdownMenuItem>
                         )
                     })}
@@ -87,8 +87,8 @@ export function FrameBulkBar({ frames, onToggleCategory, onOrientation, onColor,
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
                     {colors.map((color) => (
-                        <DropdownMenuItem key={color.value} onSelect={() => onColor(color.value)}>
-                            <Mark state={coverage(frames, (frame) => frame.color === color.value)} />
+                        <DropdownMenuItem key={color.id} onSelect={() => onColor(color.id)}>
+                            <Mark state={coverage(frames, (frame) => frame.color === color.id)} />
                             <FrameColorSwatch decorative hex={color.hex} label={color.label} className="size-3.5" />
                             {color.label}
                         </DropdownMenuItem>
@@ -104,8 +104,8 @@ export function FrameBulkBar({ frames, onToggleCategory, onOrientation, onColor,
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
                     {themes.map((theme) => (
-                        <DropdownMenuItem key={theme.value} onSelect={() => onTheme(theme.value)}>
-                            <Mark state={coverage(frames, (frame) => frame.theme === theme.value)} />
+                        <DropdownMenuItem key={theme.id} onSelect={() => onTheme(theme.id)}>
+                            <Mark state={coverage(frames, (frame) => frame.theme === theme.id)} />
                             {theme.label}
                         </DropdownMenuItem>
                     ))}
