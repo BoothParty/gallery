@@ -75,7 +75,13 @@ export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCard
                 </div>
                 {(color || theme) && (
                     <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        {color && <FrameColorSwatch hex={color.hex} label={color.label} className="size-3.5" data-frame-color={color.value} />}
+                        {color && (
+                            <span className="inline-flex min-w-0 items-center gap-1" data-frame-color={color.value}>
+                                <FrameColorSwatch decorative hex={color.hex} label={color.label} className="size-3.5" />
+                                <span className="truncate">{color.label}</span>
+                            </span>
+                        )}
+                        {color && theme && <span aria-hidden>·</span>}
                         {theme && <span className="truncate">{theme.label}</span>}
                     </div>
                 )}

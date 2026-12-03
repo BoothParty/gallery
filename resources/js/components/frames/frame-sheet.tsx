@@ -140,7 +140,7 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
 
                 <section className="flex flex-col gap-3">
                     <span className={sectionLabel}>Colour</span>
-                    <div className="flex flex-wrap gap-2.5">
+                    <div className="flex flex-wrap gap-1.5">
                         {colors.map((color) => {
                             const active = frame.color === color.value
 
@@ -151,7 +151,6 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                                     hex={color.hex}
                                     label={color.label}
                                     active={active}
-                                    swatchClassName="size-7"
                                     onClick={() => !active && onChange({ color: color.value })}
                                 />
                             )

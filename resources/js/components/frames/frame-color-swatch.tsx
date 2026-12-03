@@ -1,3 +1,4 @@
+import { pill } from "@/components/frames/frame-ui"
 import { cn } from "@/lib/utils"
 
 type FrameColorSwatchProps = React.ComponentProps<"span"> & {
@@ -29,22 +30,19 @@ type FrameColorButtonProps = Omit<React.ComponentProps<"button">, "color"> & {
     hex: string
     label: string
     active: boolean
-    /** Size of the swatch inside. */
-    swatchClassName?: string
 }
 
-/** A frame colour to pick or filter by: the swatch as a toggle button, named once. */
-export function FrameColorButton({ hex, label, active, swatchClassName, className, ...props }: FrameColorButtonProps) {
+/** A frame colour to pick or filter by: a pill with the swatch and the colour's name. */
+export function FrameColorButton({ hex, label, active, className, ...props }: FrameColorButtonProps) {
     return (
         <button
             type="button"
             aria-pressed={active}
-            aria-label={label}
-            title={label}
             {...props}
-            className={cn("rounded-full p-0.5 focus-visible:outline-2 focus-visible:outline-ring", className)}
+            className={pill(active, cn("inline-flex items-center gap-1.5", className))}
         >
-            <FrameColorSwatch decorative hex={hex} label={label} active={active} className={swatchClassName} />
+            <FrameColorSwatch decorative hex={hex} label={label} className="size-3.5" />
+            {label}
         </button>
     )
 }

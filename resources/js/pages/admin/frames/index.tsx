@@ -273,7 +273,7 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
                         ))}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                         {[{ value: "all", label: "All colours", hex: "" }, ...colors].map((option) => (
                             option.value === "all"
                                 ? (
@@ -283,7 +283,7 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
                                         data-color-filter="all"
                                         aria-pressed={color === "all"}
                                         onClick={() => setColor("all")}
-                                        className={pill(color === "all")}
+                                        className={pill(color === "all", "transition-colors")}
                                     >
                                         All colours
                                     </button>
@@ -295,7 +295,7 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
                                         hex={option.hex}
                                         label={option.label}
                                         active={color === option.value}
-                                        swatchClassName="size-5"
+                                        className="transition-colors"
                                         onClick={() => setColor(option.value)}
                                     />
                                 )

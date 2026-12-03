@@ -581,6 +581,7 @@ it('picks one colour and one theme in the sheet', function () {
     $page->click('[data-tab-count=review]')
         ->assertSeeIn('[data-review-row="Neuf"]', 'No colour: pick one before publishing.')
         ->click('[data-review-row="Neuf"] >> text=Review')
+        ->assertSeeIn('[role=dialog] [data-color-option=sauge]', 'Sage green')
         ->click('[role=dialog] [data-color-option=sauge]')
         ->click('[role=dialog] [data-color-option=disco]')
         ->assertAttribute('[role=dialog] [data-color-option=disco]', 'aria-pressed', 'true')
@@ -632,7 +633,8 @@ it('filters the library by colour and theme', function () {
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 
-    $page->click('[data-color-filter=sauge]')
+    $page->assertSeeIn('[data-color-filter=rose]', 'Dusty pink')
+        ->click('[data-color-filter=sauge]')
         ->assertCount('[data-frame-card]', 2)
         ->click('[data-theme-filter=festif]')
         ->assertCount('[data-frame-card]', 1)
@@ -643,12 +645,13 @@ it('filters the library by colour and theme', function () {
         ->assertNoJavaScriptErrors();
 });
 
-it('shows the colour of each frame on its card', function () {
+it('shows the colour of each frame on its card, swatch and name', function () {
     Frame::factory()->published()->create(['name' => 'Sauge', 'color' => FrameColor::Sauge]);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 
     $page->assertPresent('[data-frame-card="Sauge"] [data-frame-color=sauge]')
+        ->assertSeeIn('[data-frame-card="Sauge"] [data-frame-color=sauge]', 'Sage green')
         ->assertNoJavaScriptErrors();
 });
 
