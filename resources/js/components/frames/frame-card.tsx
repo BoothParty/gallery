@@ -1,7 +1,10 @@
+import { usePage } from "@inertiajs/react"
+
+import { FrameColorSwatch } from "@/components/frames/frame-color-swatch"
 import { FramePreview } from "@/components/frames/frame-preview"
 import { ORIENTATION_LABELS, VARIANT_LABELS, VARIANTS, coverPage } from "@/components/frames/frame-rules"
 import { CategoryBadges } from "@/components/frames/frame-ui"
-import type { FrameData } from "@/components/frames/types"
+import type { ColorOption, FrameData, ThemeOption } from "@/components/frames/types"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
@@ -14,6 +17,10 @@ type FrameCardProps = {
 }
 
 export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCardProps) {
+    const { colors, themes } = usePage<{ colors: ColorOption[]; themes: ThemeOption[] }>().props
+    const color = colors.find((option) => option.value === frame.color)
+    const theme = themes.find((option) => option.value === frame.theme)
+
     return (
         <div
             data-frame-card={frame.name}
@@ -67,6 +74,12 @@ export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCard
                     </div>
                     <span className="text-xs text-muted-foreground">{ORIENTATION_LABELS[frame.orientation]}</span>
                 </div>
+                {(color || theme) && (
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        {color && <FrameColorSwatch hex={color.hex} label={color.label} className="size-3.5" data-frame-color={color.value} />}
+                        {theme && <span className="truncate">{theme.label}</span>}
+                    </div>
+                )}
             </div>
         </div>
     )

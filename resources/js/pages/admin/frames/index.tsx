@@ -10,8 +10,9 @@ import { FrameCard } from "@/components/frames/frame-card"
 import { FrameIgnoredRow, FrameReviewRow } from "@/components/frames/frame-review-row"
 import { FrameSheet } from "@/components/frames/frame-sheet"
 import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, applyChange, matchesSearch, plural } from "@/components/frames/frame-rules"
+import { FrameColorSwatch } from "@/components/frames/frame-color-swatch"
 import { pill, segment } from "@/components/frames/frame-ui"
-import type { CanvaState, FrameCategory, FrameChange, FrameData, FrameOrientation } from "@/components/frames/types"
+import type { CanvaState, ColorOption, FrameCategory, FrameChange, FrameData, FrameOrientation, ThemeOption } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -20,7 +21,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { onAnyFailure } from "@/lib/request-failure"
 import { cn } from "@/lib/utils"
 
-type PageProps = SidebarData & { frames: FrameData[], canva: CanvaState }
+type PageProps = SidebarData & { frames: FrameData[], canva: CanvaState, colors: ColorOption[], themes: ThemeOption[] }
 
 type Tab = "library" | "review" | "ignored"
 
@@ -39,7 +40,7 @@ function EmptyState({ children }: { children: React.ReactNode }) {
  * Frames designed in Canva. Every change is saved as it is made: the screen
  * shows it at once, and puts the frames back if the server turns it down.
  */
-export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
+export default function FramesIndex({ frames, canva, colors, themes, ...sidebar }: PageProps) {
     const { flash } = usePage<PageProps>()
     const canvaError = (flash as { canva_error?: string }).canva_error
 
@@ -78,6 +79,8 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
     const [tab, setTab] = useState<Tab>("library")
     const [search, setSearch] = useState("")
     const [category, setCategory] = useState<FrameCategory | "all">("all")
+    const [color, setColor] = useState<string>("all")
+    const [theme, setTheme] = useState<string>("all")
     const [orientation, setOrientation] = useState<FrameOrientation | "all">("all")
     const [openId, setOpenId] = useState<string | null>(null)
     const [selection, setSelection] = useState<Set<string>>(new Set())
@@ -88,9 +91,11 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
 
     const shown = useMemo(() => library.filter((frame) =>
         (category === "all" || frame.categories.includes(category))
+        && (color === "all" || frame.color === color)
+        && (theme === "all" || frame.theme === theme)
         && (orientation === "all" || frame.orientation === orientation)
         && matchesSearch(frame, search),
-    ), [library, category, orientation, search])
+    ), [library, category, color, theme, orientation, search])
 
     /** Sends a change, showing it on the frames it touches until the server answers. */
     const send = (
@@ -204,7 +209,7 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
                                     {plural(review.length, "new Canva design")} to review
                                 </span>
                                 <span className="text-xs text-muted-foreground">
-                                    Pick their background and overlay pages and add a category before publishing them.
+                                    Pick their background and overlay pages and add a category, a colour and a theme before publishing them.
                                 </span>
                             </span>
                             <Button size="sm" onClick={() => changeTab("review")}>Review</Button>
@@ -268,12 +273,48 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
                         ))}
                     </div>
 
+                    <div className="flex flex-wrap items-center gap-2">
+                        {[{ value: "all", label: "All colours", hex: "" }, ...colors].map((option) => (
+                            <button
+                                key={option.value}
+                                type="button"
+                                data-color-filter={option.value}
+                                aria-pressed={color === option.value}
+                                aria-label={option.label}
+                                title={option.label}
+                                onClick={() => setColor(option.value)}
+                                className={option.value === "all" ? pill(color === "all") : "rounded-full p-0.5 focus-visible:outline-2 focus-visible:outline-ring"}
+                            >
+                                {option.value === "all"
+                                    ? "All colours"
+                                    : <FrameColorSwatch hex={option.hex} label={option.label} active={color === option.value} className="size-5" />}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                        {[{ value: "all", label: "All themes" }, ...themes].map((option) => (
+                            <button
+                                key={option.value}
+                                type="button"
+                                data-theme-filter={option.value}
+                                aria-pressed={theme === option.value}
+                                onClick={() => setTheme(option.value)}
+                                className={pill(theme === option.value, "transition-colors")}
+                            >
+                                {option.label}
+                            </button>
+                        ))}
+                    </div>
+
                     <FrameBulkBar
                         frames={selected}
                         onToggleCategory={(category, everyFrameHasIt) => updateSelected(
                             everyFrameHasIt ? { remove_category: category } : { add_category: category },
                         )}
                         onOrientation={(value) => updateSelected({ orientation: value })}
+                        onColor={(value) => updateSelected({ color: value })}
+                        onTheme={(value) => updateSelected({ theme: value })}
                         onVisibility={setSelectedVisibility}
                         onClear={() => setSelection(new Set())}
                     />
