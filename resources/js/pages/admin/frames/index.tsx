@@ -94,7 +94,7 @@ export default function FramesIndex({ frames, canva, options, ...sidebar }: Page
     const [managing, setManaging] = useState<FrameOptionKind | null>(null)
 
     /** Opens a list once reloaded, so the dialog starts from the list saved now rather than the one the page loaded. */
-    const manage = (kind: FrameOptionKind) => router.reload({ only: ["options", "frames"], onFinish: () => setManaging(kind) })
+    const manage = (kind: FrameOptionKind) => router.reload({ only: ["options", "frames"], showProgress: true, onFinish: () => setManaging(kind) })
 
     // A filter on a value removed since falls back to "all".
     const category = options.categories.some((option) => option.id === pickedCategory) ? pickedCategory : "all"

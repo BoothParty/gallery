@@ -68,7 +68,8 @@ class FrameOption extends Model
      * ids): one another admin changed meanwhile is refused rather than
      * overwritten. The options, then the frames carrying a removed one, are
      * locked before anything is read from them, so a frame changed at the
-     * same time is judged as it was saved.
+     * same time is judged as it was saved. Two saves that deadlock each other
+     * are retried.
      *
      * @param  list<array{id?: int|null, label: string, hex?: string|null}>  $options
      * @param  list<int|string>  $base
@@ -80,7 +81,7 @@ class FrameOption extends Model
     {
         return DB::transaction(function () use ($kind, $options, $base) {
             $current = self::query()->where('kind', $kind)->lockForUpdate()->pluck('id')->map(fn (int|string $id) => (int) $id);
-            $started = collect($base)->map(fn (int|string $id) => (int) $id)->unique();
+            $started = collect($base)->map(fn (mixed $id) => (int) $id)->unique();
 
             if ($current->sort()->values()->all() !== $started->sort()->values()->all()) {
                 throw ValidationException::withMessages(['options' => 'This list changed meanwhile, reopen it.']);
@@ -111,7 +112,7 @@ class FrameOption extends Model
                 ->reject(fn (Frame $frame) => $frame->canBePublished())
                 ->each(fn (Frame $frame) => $frame->requeue())
                 ->count();
-        });
+        }, attempts: 3);
     }
 
     /**

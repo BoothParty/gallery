@@ -9,6 +9,7 @@ import {
     useSensors,
     type DragEndEvent,
 } from "@dnd-kit/core"
+import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { GripVerticalIcon, PlusIcon, XIcon } from "lucide-react"
 
@@ -44,15 +45,22 @@ export function FrameOptionsDialog({ kind, onClose }: { kind: FrameOptionKind | 
     const [shown, setShown] = useState(kind)
     // Escape cancels a keyboard drag, and must leave the dialog and its draft alone.
     const [dragging, setDragging] = useState(false)
+    const close = () => {
+        setDragging(false)
+        onClose()
+    }
 
     if (kind && kind !== shown) {
         setShown(kind)
     }
 
     return (
-        <Dialog open={kind !== null} onOpenChange={(isOpen) => !isOpen && onClose()}>
+        <Dialog
+            open={kind !== null}
+            onOpenChange={(isOpen) => !isOpen && close()}
+        >
             <DialogContent onEscapeKeyDown={(event) => dragging && event.preventDefault()}>
-                {shown && <FrameOptionsForm kind={shown} onClose={onClose} onDraggingChange={setDragging} />}
+                {shown && <FrameOptionsForm kind={shown} onClose={close} onDraggingChange={setDragging} />}
             </DialogContent>
         </Dialog>
     )
@@ -141,12 +149,14 @@ function FrameOptionsForm({ kind, onClose, onDraggingChange }: FrameOptionsFormP
             <DndContext
                 sensors={sensors}
                 collisionDetection={closestCenter}
+                modifiers={[restrictToVerticalAxis]}
+                autoScroll={{ threshold: { x: 0, y: 0.2 } }}
                 onDragStart={() => onDraggingChange(true)}
                 onDragEnd={reorder}
                 onDragCancel={() => onDraggingChange(false)}
             >
                 <SortableContext items={draft.map((row) => row.key)} strategy={verticalListSortingStrategy}>
-                    <ul className="max-h-[50vh] divide-y overflow-y-auto rounded-lg border">
+                    <ul className="max-h-[50vh] divide-y overflow-x-hidden overflow-y-auto rounded-lg border">
                         {draft.map((row, index) => (
                             <OptionRow
                                 key={row.key}
@@ -203,7 +213,7 @@ function OptionRow({ row, isColor, autoFocus, errors, onChange, onRemove }: Opti
             ref={setNodeRef}
             data-option-row={row.label}
             style={{ transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined, transition }}
-            className={cn("flex flex-col gap-1 bg-background px-2 py-2", isDragging && "relative z-10 shadow-md")}
+            className={cn("flex flex-col gap-1 px-2 py-2", isDragging && "relative z-10 bg-card shadow-md")}
         >
             <div className="flex items-center gap-2">
                 <button

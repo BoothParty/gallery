@@ -737,7 +737,9 @@ it('reorders themes by dragging', function () {
 
     $page->click('[data-filter=theme]')
         ->click('[data-manage=theme]')
+        ->assertAttributeDoesntContain('[data-option-row="Minimalist"]', 'class', 'bg-background')
         ->drag('[aria-label="Reorder Minimalist"]', '[aria-label="Reorder Boho & nature"]')
+        ->assertScript("document.querySelector('[role=dialog] ul').scrollLeft === 0")
         // dnd-kit swallows the first click right after a drop.
         ->wait(0.3)
         ->click('[role=dialog] >> text="Save"')
