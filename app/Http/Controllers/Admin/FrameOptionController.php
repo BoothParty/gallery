@@ -16,7 +16,7 @@ class FrameOptionController extends Controller
 {
     public function update(UpdateFrameOptionsRequest $request, FrameOptionKind $kind): RedirectResponse
     {
-        $requeued = FrameOption::saveList($kind, $request->validated('options'));
+        $requeued = FrameOption::saveList($kind, $request->validated('options'), $request->validated('base'));
 
         Inertia::flash('frame_options_saved', ['kind' => $kind->value, 'requeued' => $requeued]);
 

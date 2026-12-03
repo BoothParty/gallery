@@ -10,7 +10,9 @@ use Illuminate\Support\Facades\Schema;
  * admins edit. The values of the enums are written here, since the enums are
  * gone: the migration creates them, points the frames at them, then drops the
  * old columns. Rolled back, a value created since, unknown to the enums,
- * becomes null.
+ * becomes null. A category entry that is not text is skipped: MySQL commits
+ * each schema change, so a failure halfway would leave the tables
+ * half-migrated.
  */
 return new class extends Migration
 {
@@ -83,7 +85,7 @@ return new class extends Migration
             ]);
 
             DB::table('frame_category')->insert(collect(json_decode($frame->categories ?? '[]', true))
-                ->map(fn (string $category) => $ids['category'][$category] ?? null)
+                ->map(fn (mixed $category) => is_string($category) ? $ids['category'][$category] ?? null : null)
                 ->filter()
                 ->unique()
                 ->map(fn (int $optionId) => ['frame_id' => $frame->id, 'frame_option_id' => $optionId])

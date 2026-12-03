@@ -61,6 +61,26 @@ it('moves the categories, colour and theme of existing frames into options', fun
         ->and(array_filter(['categories', 'color', 'theme'], fn (string $column) => Schema::hasColumn('frames', $column)))->toBe([]);
 });
 
+it('skips the category entries that are not text', function () {
+    $this->artisan('migrate:rollback', ['--path' => $this->migration])->assertSuccessful();
+    DB::table('frames')->insert([
+        'uuid' => (string) Str::uuid(),
+        'name' => 'Odd',
+        'status' => 'pending',
+        'orientation' => 'portrait',
+        'width' => 1200,
+        'height' => 1800,
+        'categories' => '["wedding",null,5,["party"],{"label":"party"}]',
+        'canva_design_id' => 'DAGodd',
+        'canva_title' => 'Odd',
+        'canva_edit_url' => 'https://www.canva.com/design/DAGodd/edit',
+    ]);
+
+    $this->artisan('migrate', ['--path' => $this->migration])->assertSuccessful();
+
+    expect(Frame::firstWhere('canva_design_id', 'DAGodd')->categories->pluck('label')->all())->toBe(['Wedding']);
+});
+
 it('gives the frames their old values back when rolled back, then moves them again', function () {
     $classified = Frame::factory()->withCategories('Party', 'Wedding')->withColor('Sage green')->withTheme('Boho & nature')->create();
     $custom = Frame::factory()->withCategories('Garden party')->withColor('Lilac')->withTheme('Rock')->create();

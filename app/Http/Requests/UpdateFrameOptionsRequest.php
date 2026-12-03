@@ -11,7 +11,8 @@ use Illuminate\Validation\Rule;
 
 /**
  * The whole list of one kind, in the order to keep: existing values by id,
- * new ones without. Labels must be different, whatever their case.
+ * new ones without. Labels must be different, whatever their case. `base`
+ * holds the ids of the list the dialog started from.
  */
 class UpdateFrameOptionsRequest extends FormRequest
 {
@@ -30,13 +31,15 @@ class UpdateFrameOptionsRequest extends FormRequest
         $isColor = $kind === FrameOptionKind::Color;
 
         return [
-            'options' => ['required', 'array', 'min:1'],
+            'options' => ['required', 'list', 'min:1'],
             'options.*' => ['array'],
-            'options.*.id' => ['nullable', 'integer', Rule::exists(FrameOption::class, 'id')->where('kind', $kind)],
+            'options.*.id' => ['nullable', 'integer', 'distinct', Rule::exists(FrameOption::class, 'id')->where('kind', $kind)],
             'options.*.label' => ['required', 'string', 'max:60', $this->distinctLabel(...)],
             'options.*.hex' => $isColor
                 ? ['required', 'string', 'regex:/^#[0-9a-f]{6}$/']
                 : ['prohibited'],
+            'base' => ['present', 'list'],
+            'base.*' => ['integer'],
         ];
     }
 

@@ -12,9 +12,22 @@ beforeEach(function () {
     FrameOption::query()->where('kind', FrameOptionKind::Color)->delete();
 });
 
-function saveColors(array $options): TestResponse
+/**
+ * Save a list as the dialog does, from the list saved now unless another base is given.
+ *
+ * @param  list<int>|null  $base
+ */
+function saveOptions(FrameOptionKind $kind, mixed $options, ?array $base = null): TestResponse
 {
-    return test()->put(route('admin.frame-options.update', FrameOptionKind::Color), ['options' => $options]);
+    return test()->put(route('admin.frame-options.update', $kind), [
+        'options' => $options,
+        'base' => $base ?? FrameOption::query()->where('kind', $kind)->pluck('id')->all(),
+    ]);
+}
+
+function saveColors(mixed $options, ?array $base = null): TestResponse
+{
+    return saveOptions(FrameOptionKind::Color, $options, $base);
 }
 
 function colorList(): array
@@ -73,7 +86,7 @@ it('keeps published a frame that still has another category', function () {
     $categories = FrameOption::query()->ofKind(FrameOptionKind::Category)->where('label', '!=', 'Party')
         ->get()->map(fn (FrameOption $option) => ['id' => $option->id, 'label' => $option->label]);
 
-    $this->put(route('admin.frame-options.update', FrameOptionKind::Category), ['options' => $categories->all()])
+    saveOptions(FrameOptionKind::Category, $categories->all())
         ->assertSessionHas('inertia.flash_data.frame_options_saved', ['kind' => 'category', 'requeued' => 1]);
 
     expect($keeper->fresh()->status)->toBe(FrameStatus::Published)
@@ -88,7 +101,7 @@ it('leaves alone published frames that did not carry the deleted value', functio
     $themes = FrameOption::query()->ofKind(FrameOptionKind::Theme)->where('id', '!=', $theme->id)
         ->get()->map(fn (FrameOption $option) => ['id' => $option->id, 'label' => $option->label]);
 
-    $this->put(route('admin.frame-options.update', FrameOptionKind::Theme), ['options' => $themes->all()])
+    saveOptions(FrameOptionKind::Theme, $themes->all())
         ->assertSessionHas('inertia.flash_data.frame_options_saved', ['kind' => 'theme', 'requeued' => 0]);
 
     expect($frame->fresh()->status)->toBe(FrameStatus::Published);
@@ -109,15 +122,94 @@ it('validates the list', function (array $options, string $errorKey) {
     'duplicate labels' => [[['label' => 'blue', 'hex' => '#111111'], ['label' => 'Blue', 'hex' => '#222222']], 'options.1.label'],
     'missing hex' => [[['label' => 'A']], 'options.0.hex'],
     'bad hex' => [[['label' => 'A', 'hex' => '#12345g']], 'options.0.hex'],
+    'uppercase hex' => [[['label' => 'A', 'hex' => '#ABCDEF']], 'options.0.hex'],
+    'options keyed by name' => [['first' => ['label' => 'A', 'hex' => '#111111']], 'options'],
     'id of another kind' => [[['id' => 'OTHER', 'label' => 'A', 'hex' => '#111111']], 'options.0.id'],
     'unknown id' => [[['id' => 999999, 'label' => 'A', 'hex' => '#111111']], 'options.0.id'],
 ]);
 
 it('refuses a hex for a theme', function () {
-    $this->put(route('admin.frame-options.update', FrameOptionKind::Theme), ['options' => [['label' => 'A', 'hex' => '#111111']]])
+    saveOptions(FrameOptionKind::Theme, [['label' => 'A', 'hex' => '#111111']])
         ->assertSessionHasErrors('options.0.hex');
 
     expect(FrameOption::where('label', 'A')->exists())->toBeFalse();
+});
+
+it('refuses an id twice in the list', function () {
+    $blue = FrameOption::factory()->color()->create(['label' => 'Blue', 'hex' => '#111111', 'position' => 0]);
+
+    saveColors([
+        ['id' => $blue->id, 'label' => 'Blue', 'hex' => '#111111'],
+        ['id' => $blue->id, 'label' => 'Navy', 'hex' => '#222222'],
+    ])->assertSessionHasErrors('options.1.id');
+
+    expect(colorList())->toBe(['Blue']);
+});
+
+it('refuses a list changed since the dialog opened, and changes nothing', function () {
+    $blue = FrameOption::factory()->color()->create(['label' => 'Blue', 'hex' => '#111111', 'position' => 0]);
+    $base = [$blue->id];
+    FrameOption::factory()->color()->create(['label' => 'Added meanwhile', 'hex' => '#222222', 'position' => 1]);
+
+    saveColors([['id' => $blue->id, 'label' => 'Navy', 'hex' => '#111111']], $base)
+        ->assertSessionHasErrors(['options' => 'This list changed meanwhile, reopen it.']);
+
+    expect(colorList())->toBe(['Blue', 'Added meanwhile']);
+});
+
+it('saves a list whose base is the list saved now', function () {
+    $blue = FrameOption::factory()->color()->create(['label' => 'Blue', 'hex' => '#111111', 'position' => 0]);
+    $neon = FrameOption::factory()->color()->create(['label' => 'Neon', 'hex' => '#222222', 'position' => 1]);
+
+    saveColors([['id' => $blue->id, 'label' => 'Navy', 'hex' => '#111111']], [$neon->id, $blue->id])
+        ->assertSessionHasNoErrors();
+
+    expect(colorList())->toBe(['Navy']);
+});
+
+it('asks for the list the dialog started from', function (mixed $base, string $errorKey) {
+    FrameOption::factory()->color()->create(['label' => 'Blue', 'hex' => '#111111', 'position' => 0]);
+
+    $this->put(route('admin.frame-options.update', FrameOptionKind::Color), array_filter([
+        'options' => [['label' => 'A', 'hex' => '#111111']],
+        'base' => $base,
+    ], fn (mixed $value) => $value !== 'MISSING'))->assertSessionHasErrors($errorKey);
+
+    expect(colorList())->toBe(['Blue']);
+})->with([
+    'missing' => ['MISSING', 'base'],
+    'keyed by name' => [['first' => 1], 'base'],
+    'not an id' => [['blue'], 'base.0'],
+]);
+
+it('sends back to review a published frame left without a background once it loses a category', function () {
+    $frame = Frame::factory()->published()->withCategories('Wedding', 'Party')->create();
+    $categories = FrameOption::query()->ofKind(FrameOptionKind::Category)->where('label', '!=', 'Party')
+        ->get()->map(fn (FrameOption $option) => ['id' => $option->id, 'label' => $option->label]);
+
+    saveOptions(FrameOptionKind::Category, $categories->all())
+        ->assertSessionHas('inertia.flash_data.frame_options_saved', ['kind' => 'category', 'requeued' => 1]);
+
+    expect($frame->fresh()->status)->toBe(FrameStatus::Pending);
+});
+
+it('saves all or nothing', function () {
+    $keep = FrameOption::factory()->color()->create(['label' => 'Keep', 'hex' => '#111111', 'position' => 0]);
+    $drop = FrameOption::factory()->color()->create(['label' => 'Drop', 'hex' => '#222222', 'position' => 1]);
+    $frame = Frame::factory()->withPages()->published()->create(['color_id' => $drop->id]);
+    FrameOption::creating(fn () => throw new RuntimeException('The disk is full.'));
+
+    saveColors([
+        ['id' => $keep->id, 'label' => 'Kept', 'hex' => '#111111'],
+        ['label' => 'New', 'hex' => '#333333'],
+    ])->assertServerError();
+
+    expect(colorList())->toBe(['Keep', 'Drop'])
+        ->and($frame->fresh())->color_id->toBe($drop->id)->status->toBe(FrameStatus::Published);
+});
+
+it('answers an unknown kind with a 404', function () {
+    $this->put('/admin/frame-options/flavour', ['options' => [['label' => 'A']], 'base' => []])->assertNotFound();
 });
 
 it('keeps guests out', function () {

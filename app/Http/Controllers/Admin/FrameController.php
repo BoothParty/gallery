@@ -50,25 +50,33 @@ class FrameController extends Controller
 
     /**
      * Saves one change made on the screen. Two changes of the same frame wait
-     * for each other rather than overwrite each other.
+     * for each other rather than overwrite each other. The options it points
+     * at are locked first, as a list being saved locks them before the
+     * frames, so the two wait for each other too.
      */
     public function update(UpdateFrameRequest $request, Frame $frame): RedirectResponse
     {
         DB::transaction(function () use ($request, $frame) {
-            $frame->newQuery()->lockForUpdate()->findOrFail($frame->id)->applyChange($request->validated());
+            $change = $request->validated();
+
+            FrameOption::lockReferencedBy($change);
+            $frame->newQuery()->lockForUpdate()->findOrFail($frame->id)->applyChange($change);
         });
 
         return to_route('admin.frames.index');
     }
 
     /**
-     * Applies one change to every frame selected in the library.
+     * Applies one change to every frame selected in the library, its options
+     * locked first as for one frame.
      */
     public function bulkUpdate(BulkUpdateFramesRequest $request): RedirectResponse
     {
         DB::transaction(function () use ($request) {
-            $frames = Frame::query()->with('categories')->whereIn('uuid', $request->validated('frames'))->lockForUpdate()->get();
             $change = $request->safe()->except('frames');
+
+            FrameOption::lockReferencedBy($change);
+            $frames = Frame::query()->with('categories')->whereIn('uuid', $request->validated('frames'))->lockForUpdate()->get();
 
             $frames->each(fn (Frame $frame) => $frame->applyChange($change));
         });

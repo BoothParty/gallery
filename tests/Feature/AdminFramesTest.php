@@ -4,6 +4,8 @@ use App\Enums\FrameLayer;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameStatus;
 use App\Enums\FrameVariant;
+use App\Http\Requests\BulkUpdateFramesRequest;
+use App\Http\Requests\UpdateFrameRequest;
 use App\Jobs\SyncCanvaFrames;
 use App\Models\CanvaConnection;
 use App\Models\Frame;
@@ -404,6 +406,30 @@ it('refuses an option of another kind or one that no longer exists', function ()
         ->and($frame->theme->label)->toBe('Minimalist')
         ->and($frame->categories->pluck('label')->all())->toBe(['Wedding']);
 });
+
+it('refuses an option deleted between the validation and the save', function (string $field, string $kind, string $request) {
+    $frame = Frame::factory()->unclassified()->create();
+    $option = FrameOption::factory()->{$kind}()->create();
+    $this->app->afterResolving($request, fn () => $option->delete());
+
+    $bulk = $request === BulkUpdateFramesRequest::class;
+    $this->patch(
+        $bulk ? route('admin.frames.bulk-update') : route('admin.frames.update', $frame),
+        $bulk ? ['frames' => [$frame->uuid], $field => $option->id] : [$field => $option->id],
+    )->assertSessionHasErrors($field);
+
+    $frame->refresh();
+    expect($frame->color_id)->toBeNull()
+        ->and($frame->theme_id)->toBeNull()
+        ->and($frame->categories)->toBeEmpty();
+})->with([
+    'colour' => ['color', 'color'],
+    'theme' => ['theme', 'theme'],
+    'category' => ['add_category', 'category'],
+])->with([
+    'one frame' => UpdateFrameRequest::class,
+    'in bulk' => BulkUpdateFramesRequest::class,
+]);
 
 it('refuses to clear the colour or theme of a published frame', function () {
     $frame = Frame::factory()->withPages()->published()->withColor('Dusty pink')->withTheme('Minimalist')->create(['name' => 'Garde']);

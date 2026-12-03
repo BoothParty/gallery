@@ -42,6 +42,8 @@ type DraftRow = { key: string, id?: number, label: string, hex: string }
 export function FrameOptionsDialog({ kind, onClose }: { kind: FrameOptionKind | null, onClose: () => void }) {
     // The last kind stays on screen while the dialog fades out.
     const [shown, setShown] = useState(kind)
+    // Escape cancels a keyboard drag, and must leave the dialog and its draft alone.
+    const [dragging, setDragging] = useState(false)
 
     if (kind && kind !== shown) {
         setShown(kind)
@@ -49,14 +51,16 @@ export function FrameOptionsDialog({ kind, onClose }: { kind: FrameOptionKind | 
 
     return (
         <Dialog open={kind !== null} onOpenChange={(isOpen) => !isOpen && onClose()}>
-            <DialogContent>
-                {shown && <FrameOptionsForm kind={shown} onClose={onClose} />}
+            <DialogContent onEscapeKeyDown={(event) => dragging && event.preventDefault()}>
+                {shown && <FrameOptionsForm kind={shown} onClose={onClose} onDraggingChange={setDragging} />}
             </DialogContent>
         </Dialog>
     )
 }
 
-function FrameOptionsForm({ kind, onClose }: { kind: FrameOptionKind, onClose: () => void }) {
+type FrameOptionsFormProps = { kind: FrameOptionKind, onClose: () => void, onDraggingChange: (dragging: boolean) => void }
+
+function FrameOptionsForm({ kind, onClose, onDraggingChange }: FrameOptionsFormProps) {
     const options = useFrameOptions()
     const { frames } = usePage<{ frames: FrameData[] }>().props
     const saved = ({ category: options.categories, color: options.colors, theme: options.themes })[kind]
@@ -69,6 +73,8 @@ function FrameOptionsForm({ kind, onClose }: { kind: FrameOptionKind, onClose: (
         label: option.label,
         hex: "hex" in option ? option.hex : DEFAULT_HEX,
     })))
+    // The ids of the list as saved when the draft started: the server refuses the save if it changed since.
+    const [base] = useState(() => saved.map((option) => option.id))
     const [freshKey, setFreshKey] = useState<string | null>(null)
     const [saving, setSaving] = useState(false)
     const [errors, setErrors] = useState<Record<string, string>>({})
@@ -100,9 +106,12 @@ function FrameOptionsForm({ kind, onClose }: { kind: FrameOptionKind, onClose: (
         setErrors({})
     }
 
+    // Errors come by row index, so they would stay under the wrong rows once the rows move.
     const reorder = ({ active, over }: DragEndEvent) => {
+        onDraggingChange(false)
         if (over && active.id !== over.id) {
             setDraft((rows) => arrayMove(rows, rows.findIndex((row) => row.key === active.id), rows.findIndex((row) => row.key === over.id)))
+            setErrors({})
         }
     }
 
@@ -113,7 +122,7 @@ function FrameOptionsForm({ kind, onClose }: { kind: FrameOptionKind, onClose: (
             ...(isColor ? { hex: row.hex.trim().toLowerCase() } : {}),
         }))
 
-        router.put(route("admin.frame-options.update", { kind }), { options: body }, {
+        router.put(route("admin.frame-options.update", { kind }), { options: body, base }, {
             preserveScroll: true,
             only: ["frames", "options"],
             onStart: () => setSaving(true),
@@ -129,7 +138,13 @@ function FrameOptionsForm({ kind, onClose }: { kind: FrameOptionKind, onClose: (
                 <DialogTitle>{TEXTS[kind].title}</DialogTitle>
                 <DialogDescription>The values frames can carry, in the order shown everywhere.</DialogDescription>
             </DialogHeader>
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder}>
+            <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                onDragStart={() => onDraggingChange(true)}
+                onDragEnd={reorder}
+                onDragCancel={() => onDraggingChange(false)}
+            >
                 <SortableContext items={draft.map((row) => row.key)} strategy={verticalListSortingStrategy}>
                     <ul className="max-h-[50vh] divide-y overflow-y-auto rounded-lg border">
                         {draft.map((row, index) => (
@@ -181,6 +196,7 @@ function OptionRow({ row, isColor, autoFocus, errors, onChange, onRemove }: Opti
     const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.key })
     const picker = useRef<HTMLInputElement>(null)
     const hasValidHex = /^#[0-9a-f]{6}$/i.test(row.hex.trim())
+    const name = row.label.trim() || "new option"
 
     return (
         <li
@@ -195,7 +211,7 @@ function OptionRow({ row, isColor, autoFocus, errors, onChange, onRemove }: Opti
                     ref={setActivatorNodeRef}
                     {...attributes}
                     {...listeners}
-                    aria-label={`Reorder ${row.label}`}
+                    aria-label={`Reorder ${name}`}
                     className="cursor-grab touch-none rounded p-1 text-muted-foreground hover:text-foreground"
                 >
                     <GripVerticalIcon className="size-4" />
@@ -204,7 +220,7 @@ function OptionRow({ row, isColor, autoFocus, errors, onChange, onRemove }: Opti
                     <>
                         <button
                             type="button"
-                            aria-label={`Pick the colour of ${row.label}`}
+                            aria-label={`Pick the colour of ${name}`}
                             className="shrink-0 rounded-full"
                             onClick={() => picker.current?.click()}
                         >
@@ -222,7 +238,7 @@ function OptionRow({ row, isColor, autoFocus, errors, onChange, onRemove }: Opti
                     </>
                 )}
                 <Input
-                    aria-label="Name"
+                    aria-label={`Name of ${name}`}
                     autoFocus={autoFocus}
                     value={row.label}
                     onChange={(event) => onChange({ label: event.target.value })}
@@ -236,7 +252,7 @@ function OptionRow({ row, isColor, autoFocus, errors, onChange, onRemove }: Opti
                         className="w-28 font-mono"
                     />
                 )}
-                <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${row.label}`} onClick={onRemove}>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${name}`} onClick={onRemove}>
                     <XIcon />
                 </Button>
             </div>

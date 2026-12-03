@@ -121,7 +121,7 @@
   - `FrameFilterMenu` : prop optionnelle `onManage?: () => void` ; quand elle est fournie, un séparateur puis l'entrée « Manage… » (`data-manage="{name}"`) terminent le menu.
   - `FrameOptionsDialog({ kind, onClose })` avec `kind: "category" | "color" | "theme" | null` (ouverte tant que `kind` est non nul), sur le modèle de `notion-link-dialog.tsx`.
   - `framesBackToReview(frames: FrameData[], kind, removedIds: number[]): number` dans `frame-rules.ts` : compte les cadres publiés qui portent une valeur retirée et ne seraient plus publiables (pour une catégorie : plus aucune restante).
-  - Attributs de test : lignes `data-option-row="{label}"` ; champ libellé `aria-label="Name"` ; champ hex `aria-label="Hex code"` ; croix `aria-label="Remove {label}"` ; poignée `aria-label="Reorder {label}"` ; bouton d'ajout par son texte ; annonce `data-back-to-review`.
+  - Attributs de test : lignes `data-option-row="{label}"` ; champ libellé `aria-label="Name of {label}"` ; champ hex `aria-label="Hex code"` ; croix `aria-label="Remove {label}"` ; poignée `aria-label="Reorder {label}"` (une ligne sans libellé y prend « new option ») ; bouton d'ajout par son texte ; annonce `data-back-to-review`.
 
 - [ ] **Step 1: Tests navigateur qui échouent** :
   - `it('adds, renames and removes colours from the filter menu')` : ouvrir `[data-filter=color]`, cliquer `[data-manage=color]` ; renommer « Blue » en « Ocean », ajouter une couleur « Mint » avec le hex `#a8e6cf`, supprimer « Neon » porté par un cadre publié → l'annonce dit « 1 frame goes back to review. » ; « Save » → toast « Colours saved, 1 frame back to review » ; le menu Colour liste « Ocean » et « Mint », plus « Neon » ; le cadre est dans l'onglet de revue.

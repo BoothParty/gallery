@@ -711,9 +711,9 @@ it('adds, renames and removes colours from the filter menu', function () {
     $page->click('[data-filter=color]')
         ->click('[data-manage=color]')
         ->assertSee('The values frames can carry, in the order shown everywhere.')
-        ->fill('[data-option-row="Blue"] [aria-label="Name"]', 'Ocean')
+        ->fill('[data-option-row="Blue"] [aria-label^="Name of"]', 'Ocean')
         ->click('[role=dialog] >> text="Add a colour"')
-        ->fill('[data-option-row=""] [aria-label="Name"]', 'Mint')
+        ->fill('[data-option-row=""] [aria-label^="Name of"]', 'Mint')
         ->fill('[data-option-row="Mint"] [aria-label="Hex code"]', '#A8E6CF')
         ->click('[aria-label="Remove Neon"]')
         ->assertSeeIn('[data-back-to-review]', '1 frame goes back to review.')
@@ -755,7 +755,7 @@ it('discards the draft on cancel', function () {
 
     $page->click('[data-filter=category]')
         ->click('[data-manage=category]')
-        ->fill('[data-option-row="Wedding"] [aria-label="Name"]', 'Marriage')
+        ->fill('[data-option-row="Wedding"] [aria-label^="Name of"]', 'Marriage')
         ->click('[role=dialog] >> text="Cancel"')
         ->assertMissing('[role=dialog]')
         ->click('[data-filter=category]')
@@ -770,11 +770,55 @@ it('shows the validation errors under the row', function () {
 
     $page->click('[data-filter=category]')
         ->click('[data-manage=category]')
-        ->fill('[data-option-row="Wedding"] [aria-label="Name"]', '')
+        ->fill('[data-option-row="Wedding"] [aria-label^="Name of"]', '')
         ->click('[role=dialog] >> text="Save"')
         ->assertSeeIn('[data-option-row=""]', 'required')
         ->assertVisible('[role=dialog]')
         ->assertNoJavaScriptErrors();
 
     expect(FrameOption::query()->where('label', 'Wedding')->exists())->toBeTrue();
+});
+
+it('announces a published frame without background that loses one of its two categories', function () {
+    $frame = Frame::factory()->published()->withCategories('Wedding', 'Party')->create(['name' => 'Bare']);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-filter=category]')
+        ->click('[data-manage=category]')
+        ->click('[aria-label="Remove Party"]')
+        ->assertSeeIn('[data-back-to-review]', '1 frame goes back to review.')
+        ->click('[role=dialog] >> text="Save"')
+        ->assertSee('Events saved, 1 frame back to review')
+        ->assertNoJavaScriptErrors();
+
+    expect($frame->refresh()->status->value)->toBe('pending');
+});
+
+it('keeps the dialog and its draft on Escape during a keyboard drag, and clears the errors once rows move', function () {
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    // dnd-kit listens for the keys of a drag from the task after the one picking the row up, and finds the row under
+    // the dragged one at the next render: each pick-up and each move gets a short pause.
+    $page->click('[data-filter=category]')
+        ->click('[data-manage=category]')
+        ->fill('[data-option-row="Wedding"] [aria-label^="Name of"]', '')
+        ->assertPresent('[aria-label="Reorder new option"]')
+        ->click('[role=dialog] >> text="Save"')
+        ->assertSeeIn('[data-option-row=""]', 'required')
+        ->keys('[aria-label="Reorder Birthday"]', 'Enter')
+        ->wait(0.2)
+        ->keys('[aria-label="Reorder Birthday"]', ['ArrowUp', 'Escape'])
+        ->assertVisible('[role=dialog]')
+        ->assertSeeIn('[data-option-row=""]', 'required')
+        ->keys('[aria-label="Reorder Birthday"]', 'Enter')
+        ->wait(0.2)
+        ->keys('[aria-label="Reorder Birthday"]', 'ArrowUp')
+        ->wait(0.2)
+        ->keys('[aria-label="Reorder Birthday"]', 'Enter')
+        ->assertDontSeeIn('[data-option-row=""]', 'required')
+        ->assertVisible('[role=dialog]')
+        ->assertNoJavaScriptErrors();
+
+    expect(FrameOption::query()->ofKind(FrameOptionKind::Category)->pluck('label')->take(2)->all())->toBe(['Wedding', 'Birthday']);
 });

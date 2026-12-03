@@ -93,6 +93,9 @@ export default function FramesIndex({ frames, canva, options, ...sidebar }: Page
     const [pickedTheme, setTheme] = useState<number | "all">("all")
     const [managing, setManaging] = useState<FrameOptionKind | null>(null)
 
+    /** Opens a list once reloaded, so the dialog starts from the list saved now rather than the one the page loaded. */
+    const manage = (kind: FrameOptionKind) => router.reload({ only: ["options", "frames"], onFinish: () => setManaging(kind) })
+
     // A filter on a value removed since falls back to "all".
     const category = options.categories.some((option) => option.id === pickedCategory) ? pickedCategory : "all"
     const color = options.colors.some((option) => option.id === pickedColor) ? pickedColor : "all"
@@ -247,7 +250,7 @@ export default function FramesIndex({ frames, canva, options, ...sidebar }: Page
                             value={category}
                             options={options.categories}
                             onChange={setCategory}
-                            onManage={() => setManaging("category")}
+                            onManage={() => manage("category")}
                         />
                         <FrameFilterMenu
                             name="color"
@@ -256,7 +259,7 @@ export default function FramesIndex({ frames, canva, options, ...sidebar }: Page
                             value={color}
                             options={options.colors}
                             onChange={setColor}
-                            onManage={() => setManaging("color")}
+                            onManage={() => manage("color")}
                         />
                         <FrameFilterMenu
                             name="theme"
@@ -265,7 +268,7 @@ export default function FramesIndex({ frames, canva, options, ...sidebar }: Page
                             value={theme}
                             options={options.themes}
                             onChange={setTheme}
-                            onManage={() => setManaging("theme")}
+                            onManage={() => manage("theme")}
                         />
                         <div className="inline-flex h-10 rounded-lg bg-muted p-1">
                             {([["all", "All formats"], ["portrait", ORIENTATION_LABELS.portrait], ["landscape", ORIENTATION_LABELS.landscape]] as const).map(([value, label]) => (

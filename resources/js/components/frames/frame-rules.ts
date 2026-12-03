@@ -149,8 +149,9 @@ export function plural(count: number, word: string): string {
 }
 
 /**
- * How many published frames lose what they need to stay published when these options are removed: same rule as the
- * server. A frame needs one category, so it only goes back when none is left; a colour or a theme is lost outright.
+ * How many published frames go back to review when these options are removed: same rule as the server. A published
+ * frame carrying a removed value goes back when, without it, it could no longer be published, even for something
+ * else it already lacked.
  */
 export function framesBackToReview(frames: FrameData[], kind: "category" | "color" | "theme", removedIds: number[]): number {
     const removed = new Set(removedIds)
@@ -159,13 +160,13 @@ export function framesBackToReview(frames: FrameData[], kind: "category" | "colo
         if (frame.status !== "published") {
             return false
         }
-        switch (kind) {
-            case "category":
-                return frame.categories.some((id) => removed.has(id)) && frame.categories.every((id) => removed.has(id))
-            case "color":
-                return frame.color !== null && removed.has(frame.color)
-            case "theme":
-                return frame.theme !== null && removed.has(frame.theme)
+        if (kind === "category") {
+            return frame.categories.some((id) => removed.has(id))
+                && !canBePublished({ ...frame, categories: frame.categories.filter((id) => !removed.has(id)) })
         }
+
+        const value = frame[kind]
+
+        return value !== null && removed.has(value) && !canBePublished({ ...frame, [kind]: null })
     }).length
 }
