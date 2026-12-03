@@ -636,13 +636,10 @@ it('filters the library by colour and theme', function () {
     Frame::factory()->published()->create(['name' => 'Deux'] + $attributes(FrameColor::Sauge, FrameTheme::Festif, FrameCategory::Wedding));
     Frame::factory()->published()->create(['name' => 'Trois'] + $attributes(FrameColor::Rose, FrameTheme::Boheme, FrameCategory::Party));
 
-    Frame::factory()->create(['name' => 'En revue', 'color' => FrameColor::Sauge]);
-
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 
     $page->click('[data-filter=color]')
         ->assertSeeIn('[data-color-filter=rose]', 'Dusty pink')
-        ->assertSeeIn('[data-color-filter=sauge]', '2')
         ->click('[data-color-filter=sauge]')
         ->assertCount('[data-frame-card]', 2)
         ->click('[data-filter=theme]')
@@ -669,6 +666,9 @@ it('shows the picked value on the closed menu', function () {
         ->assertCount('[data-frame-card]', 1)
         ->assertMissing('[data-color-filter=all]')
         ->click('[data-filter=color]')
+        ->assertAttributeContains('[data-color-filter=sauge]', 'class', 'font-semibold')
+        ->assertAttribute('[data-color-filter=sauge]', 'data-state', 'checked')
+        ->assertAttribute('[data-color-filter=rose]', 'data-state', 'unchecked')
         ->click('[data-color-filter=all]')
         ->assertSeeIn('[data-filter=color]', 'Colour')
         ->assertCount('[data-frame-card]', 2)

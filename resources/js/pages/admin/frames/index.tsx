@@ -230,7 +230,6 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
                             allLabel="All events"
                             value={category}
                             options={CATEGORIES.map((value) => ({ value, label: CATEGORY_LABELS[value] }))}
-                            count={(value) => value === "all" ? library.length : library.filter((frame) => frame.categories.includes(value)).length}
                             onChange={setCategory}
                         />
                         <FrameFilterMenu
@@ -239,7 +238,6 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
                             allLabel="All colours"
                             value={color}
                             options={colors}
-                            count={(value) => value === "all" ? library.length : library.filter((frame) => frame.color === value).length}
                             onChange={setColor}
                         />
                         <FrameFilterMenu
@@ -248,7 +246,6 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
                             allLabel="All themes"
                             value={theme}
                             options={themes}
-                            count={(value) => value === "all" ? library.length : library.filter((frame) => frame.theme === value).length}
                             onChange={setTheme}
                         />
                         <div className="inline-flex h-10 rounded-lg bg-muted p-1">
