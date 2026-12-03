@@ -39,8 +39,11 @@ it('filters by category and by an accent-free search', function () {
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 
-    $page->click('[data-category-filter=baptism]')
+    $page->click('[data-filter=category]')
+        ->click('[data-category-filter=baptism]')
         ->assertCount('[data-frame-card]', 2)
+        ->assertMissing('[data-category-filter=all]')
+        ->click('[data-filter=category]')
         ->click('[data-category-filter=all]')
         ->fill('[aria-label="Search frames"]', 'boheme')
         ->assertCount('[data-frame-card]', 1)
@@ -214,10 +217,12 @@ it('hides selected frames in bulk, only among the cards on screen', function () 
     $page->click('[aria-label="Select Bohème champêtre"]')
         ->click('[aria-label="Select Petit nuage"]')
         ->assertSeeIn('[data-bulk-bar]', '2 frames selected')
+        ->click('[data-filter=category]')
         ->click('[data-category-filter=baptism]')
         ->click('[data-bulk-bar] >> text=Hide from clients')
         ->assertSee('1 frame hidden from clients')
         ->assertSeeIn('[data-frame-card="Petit nuage"]', 'Hidden from clients')
+        ->click('[data-filter=category]')
         ->click('[data-category-filter=all]')
         ->assertDontSeeIn('[data-frame-card="Bohème champêtre"]', 'Hidden from clients')
         ->assertNoJavaScriptErrors();
@@ -631,17 +636,42 @@ it('filters the library by colour and theme', function () {
     Frame::factory()->published()->create(['name' => 'Deux'] + $attributes(FrameColor::Sauge, FrameTheme::Festif, FrameCategory::Wedding));
     Frame::factory()->published()->create(['name' => 'Trois'] + $attributes(FrameColor::Rose, FrameTheme::Boheme, FrameCategory::Party));
 
+    Frame::factory()->create(['name' => 'En revue', 'color' => FrameColor::Sauge]);
+
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 
-    $page->assertSeeIn('[data-color-filter=rose]', 'Dusty pink')
+    $page->click('[data-filter=color]')
+        ->assertSeeIn('[data-color-filter=rose]', 'Dusty pink')
+        ->assertSeeIn('[data-color-filter=sauge]', '2')
         ->click('[data-color-filter=sauge]')
         ->assertCount('[data-frame-card]', 2)
+        ->click('[data-filter=theme]')
         ->click('[data-theme-filter=festif]')
         ->assertCount('[data-frame-card]', 1)
         ->assertSee('Deux')
+        ->click('[data-filter=category]')
         ->click('[data-category-filter=party]')
         ->assertCount('[data-frame-card]', 0)
         ->assertSee('No frame matches these filters.')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows the picked value on the closed menu', function () {
+    Frame::factory()->published()->create(['name' => 'Un', 'color' => FrameColor::Sauge]);
+    Frame::factory()->published()->create(['name' => 'Deux', 'color' => FrameColor::Rose]);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->assertSeeIn('[data-filter=color]', 'Colour')
+        ->click('[data-filter=color]')
+        ->click('[data-color-filter=sauge]')
+        ->assertSeeIn('[data-filter=color]', 'Sage green')
+        ->assertCount('[data-frame-card]', 1)
+        ->assertMissing('[data-color-filter=all]')
+        ->click('[data-filter=color]')
+        ->click('[data-color-filter=all]')
+        ->assertSeeIn('[data-filter=color]', 'Colour')
+        ->assertCount('[data-frame-card]', 2)
         ->assertNoJavaScriptErrors();
 });
 

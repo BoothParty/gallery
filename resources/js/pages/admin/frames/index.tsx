@@ -10,8 +10,8 @@ import { FrameCard } from "@/components/frames/frame-card"
 import { FrameIgnoredRow, FrameReviewRow } from "@/components/frames/frame-review-row"
 import { FrameSheet } from "@/components/frames/frame-sheet"
 import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, applyChange, matchesSearch, plural } from "@/components/frames/frame-rules"
-import { FrameColorButton } from "@/components/frames/frame-color-swatch"
-import { pill, segment } from "@/components/frames/frame-ui"
+import { FrameFilterMenu } from "@/components/frames/frame-filter-menu"
+import { segment } from "@/components/frames/frame-ui"
 import type { CanvaState, ColorOption, FrameCategory, FrameChange, FrameData, FrameOrientation, ThemeOption } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -224,6 +224,33 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
                             placeholder="Search frames…"
                             className="max-w-xs"
                         />
+                        <FrameFilterMenu
+                            name="category"
+                            label="Event"
+                            allLabel="All events"
+                            value={category}
+                            options={CATEGORIES.map((value) => ({ value, label: CATEGORY_LABELS[value] }))}
+                            count={(value) => value === "all" ? library.length : library.filter((frame) => frame.categories.includes(value)).length}
+                            onChange={setCategory}
+                        />
+                        <FrameFilterMenu
+                            name="color"
+                            label="Colour"
+                            allLabel="All colours"
+                            value={color}
+                            options={colors}
+                            count={(value) => value === "all" ? library.length : library.filter((frame) => frame.color === value).length}
+                            onChange={setColor}
+                        />
+                        <FrameFilterMenu
+                            name="theme"
+                            label="Theme"
+                            allLabel="All themes"
+                            value={theme}
+                            options={themes}
+                            count={(value) => value === "all" ? library.length : library.filter((frame) => frame.theme === value).length}
+                            onChange={setTheme}
+                        />
                         <div className="inline-flex h-10 rounded-lg bg-muted p-1">
                             {([["all", "All formats"], ["portrait", ORIENTATION_LABELS.portrait], ["landscape", ORIENTATION_LABELS.landscape]] as const).map(([value, label]) => (
                                 <button
@@ -253,68 +280,6 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
                             {allShownSelected ? "Deselect all" : "Select all"}
                         </Button>
                         <span className="text-xs text-muted-foreground tabular-nums">{plural(shown.length, "frame")}</span>
-                    </div>
-
-                    <div className="flex flex-wrap gap-1.5">
-                        {(["all", ...CATEGORIES] as const).map((value) => (
-                            <button
-                                key={value}
-                                type="button"
-                                data-category-filter={value}
-                                aria-pressed={category === value}
-                                onClick={() => setCategory(value)}
-                                className={pill(category === value, "inline-flex items-center gap-1.5 transition-colors")}
-                            >
-                                {value === "all" ? "All" : CATEGORY_LABELS[value]}
-                                <span className="tabular-nums opacity-60">
-                                    {value === "all" ? library.length : library.filter((frame) => frame.categories.includes(value)).length}
-                                </span>
-                            </button>
-                        ))}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        {[{ value: "all", label: "All colours", hex: "" }, ...colors].map((option) => (
-                            option.value === "all"
-                                ? (
-                                    <button
-                                        key={option.value}
-                                        type="button"
-                                        data-color-filter="all"
-                                        aria-pressed={color === "all"}
-                                        onClick={() => setColor("all")}
-                                        className={pill(color === "all", "transition-colors")}
-                                    >
-                                        All colours
-                                    </button>
-                                )
-                                : (
-                                    <FrameColorButton
-                                        key={option.value}
-                                        data-color-filter={option.value}
-                                        hex={option.hex}
-                                        label={option.label}
-                                        active={color === option.value}
-                                        className="transition-colors"
-                                        onClick={() => setColor(option.value)}
-                                    />
-                                )
-                        ))}
-                    </div>
-
-                    <div className="flex flex-wrap gap-1.5">
-                        {[{ value: "all", label: "All themes" }, ...themes].map((option) => (
-                            <button
-                                key={option.value}
-                                type="button"
-                                data-theme-filter={option.value}
-                                aria-pressed={theme === option.value}
-                                onClick={() => setTheme(option.value)}
-                                className={pill(theme === option.value, "transition-colors")}
-                            >
-                                {option.label}
-                            </button>
-                        ))}
                     </div>
 
                     <FrameBulkBar
