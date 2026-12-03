@@ -7,6 +7,7 @@ use App\Enums\FrameVariant;
 use App\Jobs\SyncCanvaFrames;
 use App\Models\CanvaConnection;
 use App\Models\Frame;
+use App\Models\FrameOption;
 use App\Models\FramePage;
 use App\Models\User;
 use Database\Seeders\FrameSeeder;
@@ -700,4 +701,80 @@ it('sets the colour of the selected frames', function () {
 
     expect($first->refresh()->color_id)->toBe($sage)
         ->and($second->refresh()->color_id)->toBe($sage);
+});
+
+it('adds, renames and removes colours from the filter menu', function () {
+    $neon = Frame::factory()->published()->withPages()->withColor('Neon')->create(['name' => 'Fluo']);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-filter=color]')
+        ->click('[data-manage=color]')
+        ->assertSee('The values frames can carry, in the order shown everywhere.')
+        ->fill('[data-option-row="Blue"] [aria-label="Name"]', 'Ocean')
+        ->click('[role=dialog] >> text="Add a colour"')
+        ->fill('[data-option-row=""] [aria-label="Name"]', 'Mint')
+        ->fill('[data-option-row="Mint"] [aria-label="Hex code"]', '#A8E6CF')
+        ->click('[aria-label="Remove Neon"]')
+        ->assertSeeIn('[data-back-to-review]', '1 frame goes back to review.')
+        ->click('[role=dialog] >> text="Save"')
+        ->assertSee('Colours saved, 1 frame back to review')
+        ->assertMissing('[role=dialog]')
+        ->click('[data-filter=color]')
+        ->assertPresent('[data-color-filter][data-option-label="Ocean"]')
+        ->assertPresent('[data-color-filter][data-option-label="Mint"]')
+        ->assertMissing('[data-color-filter][data-option-label="Neon"]')
+        ->keys('[data-color-filter=all]', 'Escape')
+        ->assertSeeIn('[data-tab-count=review]', '1')
+        ->assertNoJavaScriptErrors();
+
+    expect(FrameOption::query()->where('label', 'Mint')->value('hex'))->toBe('#a8e6cf')
+        ->and($neon->refresh()->status->value)->toBe('pending');
+});
+
+it('reorders themes by dragging', function () {
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-filter=theme]')
+        ->click('[data-manage=theme]')
+        ->drag('[aria-label="Reorder Minimalist"]', '[aria-label="Reorder Boho & nature"]')
+        // dnd-kit swallows the first click right after a drop.
+        ->wait(0.3)
+        ->click('[role=dialog] >> text="Save"')
+        ->assertSee('Themes saved')
+        ->assertNoJavaScriptErrors();
+
+    expect(FrameOption::query()->ofKind(FrameOptionKind::Theme)->pluck('label')->first())->toBe('Minimalist');
+
+    $page->click('[data-filter=theme]')
+        ->assertPresent('[data-theme-filter][data-option-label="Minimalist"]');
+});
+
+it('discards the draft on cancel', function () {
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-filter=category]')
+        ->click('[data-manage=category]')
+        ->fill('[data-option-row="Wedding"] [aria-label="Name"]', 'Marriage')
+        ->click('[role=dialog] >> text="Cancel"')
+        ->assertMissing('[role=dialog]')
+        ->click('[data-filter=category]')
+        ->click('[data-manage=category]')
+        ->assertPresent('[data-option-row="Wedding"]')
+        ->assertMissing('[data-option-row="Marriage"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows the validation errors under the row', function () {
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-filter=category]')
+        ->click('[data-manage=category]')
+        ->fill('[data-option-row="Wedding"] [aria-label="Name"]', '')
+        ->click('[role=dialog] >> text="Save"')
+        ->assertSeeIn('[data-option-row=""]', 'required')
+        ->assertVisible('[role=dialog]')
+        ->assertNoJavaScriptErrors();
+
+    expect(FrameOption::query()->where('label', 'Wedding')->exists())->toBeTrue();
 });

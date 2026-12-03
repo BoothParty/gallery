@@ -11,6 +11,7 @@ import { FrameIgnoredRow, FrameReviewRow } from "@/components/frames/frame-revie
 import { FrameSheet } from "@/components/frames/frame-sheet"
 import { ORIENTATION_LABELS, applyChange, matchesSearch, plural } from "@/components/frames/frame-rules"
 import { FrameFilterMenu } from "@/components/frames/frame-filter-menu"
+import { FrameOptionsDialog, frameOptionsTitle, type FrameOptionKind } from "@/components/frames/frame-options-dialog"
 import { segment } from "@/components/frames/frame-ui"
 import type { CanvaState, FrameChange, FrameData, FrameOptions, FrameOrientation } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
@@ -42,13 +43,22 @@ function EmptyState({ children }: { children: React.ReactNode }) {
  */
 export default function FramesIndex({ frames, canva, options, ...sidebar }: PageProps) {
     const { flash } = usePage<PageProps>()
-    const canvaError = (flash as { canva_error?: string }).canva_error
+    const { canva_error: canvaError, frame_options_saved: optionsSaved } = flash as {
+        canva_error?: string
+        frame_options_saved?: { kind: FrameOptionKind, requeued: number }
+    }
 
     useEffect(() => {
         if (canvaError) {
             toast.error(canvaError)
         }
     }, [canvaError])
+
+    useEffect(() => {
+        if (optionsSaved) {
+            toast(`${frameOptionsTitle(optionsSaved.kind)} saved${optionsSaved.requeued > 0 ? `, ${plural(optionsSaved.requeued, "frame")} back to review` : ""}`)
+        }
+    }, [optionsSaved])
 
     const startSync = () => router.post(route("admin.frames.sync"), {}, {
         preserveScroll: true,
@@ -78,9 +88,15 @@ export default function FramesIndex({ frames, canva, options, ...sidebar }: Page
     const [saving, setSaving] = useState(0)
     const [tab, setTab] = useState<Tab>("library")
     const [search, setSearch] = useState("")
-    const [category, setCategory] = useState<number | "all">("all")
-    const [color, setColor] = useState<number | "all">("all")
-    const [theme, setTheme] = useState<number | "all">("all")
+    const [pickedCategory, setCategory] = useState<number | "all">("all")
+    const [pickedColor, setColor] = useState<number | "all">("all")
+    const [pickedTheme, setTheme] = useState<number | "all">("all")
+    const [managing, setManaging] = useState<FrameOptionKind | null>(null)
+
+    // A filter on a value removed since falls back to "all".
+    const category = options.categories.some((option) => option.id === pickedCategory) ? pickedCategory : "all"
+    const color = options.colors.some((option) => option.id === pickedColor) ? pickedColor : "all"
+    const theme = options.themes.some((option) => option.id === pickedTheme) ? pickedTheme : "all"
     const [orientation, setOrientation] = useState<FrameOrientation | "all">("all")
     const [openId, setOpenId] = useState<string | null>(null)
     const [selection, setSelection] = useState<Set<string>>(new Set())
@@ -231,6 +247,7 @@ export default function FramesIndex({ frames, canva, options, ...sidebar }: Page
                             value={category}
                             options={options.categories}
                             onChange={setCategory}
+                            onManage={() => setManaging("category")}
                         />
                         <FrameFilterMenu
                             name="color"
@@ -239,6 +256,7 @@ export default function FramesIndex({ frames, canva, options, ...sidebar }: Page
                             value={color}
                             options={options.colors}
                             onChange={setColor}
+                            onManage={() => setManaging("color")}
                         />
                         <FrameFilterMenu
                             name="theme"
@@ -247,6 +265,7 @@ export default function FramesIndex({ frames, canva, options, ...sidebar }: Page
                             value={theme}
                             options={options.themes}
                             onChange={setTheme}
+                            onManage={() => setManaging("theme")}
                         />
                         <div className="inline-flex h-10 rounded-lg bg-muted p-1">
                             {([["all", "All formats"], ["portrait", ORIENTATION_LABELS.portrait], ["landscape", ORIENTATION_LABELS.landscape]] as const).map(([value, label]) => (
@@ -348,6 +367,8 @@ export default function FramesIndex({ frames, canva, options, ...sidebar }: Page
                 onIgnore={ignore}
                 onRequeue={requeue}
             />
+
+            <FrameOptionsDialog kind={managing} onClose={() => setManaging(null)} />
 
             <Toaster position="bottom-center" />
         </AdminLayout>

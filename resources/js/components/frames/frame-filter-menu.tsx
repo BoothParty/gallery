@@ -1,13 +1,13 @@
-import { ChevronDownIcon } from "lucide-react"
+import { ChevronDownIcon, Settings2Icon } from "lucide-react"
 
 import { FrameColorSwatch } from "@/components/frames/frame-color-swatch"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 
 type FrameFilterOption = { id: number, label: string, hex?: string }
 
 type FrameFilterMenuProps = {
-    /** Tags the button and its options, for tests: `data-filter`, `data-<name>-filter` (the option's id) and `data-option-label`. */
+    /** Tags the button and its options, for tests: `data-filter`, `data-<name>-filter` (the option's id) and `data-option-label`; `data-manage` tags "Manage…". */
     name: "category" | "color" | "theme"
     /** What the filter is, shown on the button while nothing is picked. */
     label: string
@@ -17,10 +17,12 @@ type FrameFilterMenuProps = {
     value: number | "all"
     options: FrameFilterOption[]
     onChange: (value: number | "all") => void
+    /** Opens the window editing the options; when given, "Manage…" ends the menu. */
+    onManage?: () => void
 }
 
 /** A filter as a drop-down: its button shows the picked option, highlighted, so an active filter is never hidden. */
-export function FrameFilterMenu({ name, label, allLabel, value, options, onChange }: FrameFilterMenuProps) {
+export function FrameFilterMenu({ name, label, allLabel, value, options, onChange, onManage }: FrameFilterMenuProps) {
     const picked = options.find((option) => option.id === value)
     const optionAttributes = (id: number | "all", optionLabel: string) => ({ [`data-${name}-filter`]: id, "data-option-label": optionLabel })
 
@@ -56,6 +58,15 @@ export function FrameFilterMenu({ name, label, allLabel, value, options, onChang
                         </DropdownMenuRadioItem>
                     ))}
                 </DropdownMenuRadioGroup>
+                {onManage && (
+                    <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem data-manage={name} onSelect={onManage}>
+                            <Settings2Icon />
+                            Manage…
+                        </DropdownMenuItem>
+                    </>
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     )

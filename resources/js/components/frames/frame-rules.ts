@@ -147,3 +147,25 @@ export function matchesSearch(frame: FrameData, query: string, options: FrameOpt
 export function plural(count: number, word: string): string {
     return `${count} ${word}${count > 1 ? "s" : ""}`
 }
+
+/**
+ * How many published frames lose what they need to stay published when these options are removed: same rule as the
+ * server. A frame needs one category, so it only goes back when none is left; a colour or a theme is lost outright.
+ */
+export function framesBackToReview(frames: FrameData[], kind: "category" | "color" | "theme", removedIds: number[]): number {
+    const removed = new Set(removedIds)
+
+    return frames.filter((frame) => {
+        if (frame.status !== "published") {
+            return false
+        }
+        switch (kind) {
+            case "category":
+                return frame.categories.some((id) => removed.has(id)) && frame.categories.every((id) => removed.has(id))
+            case "color":
+                return frame.color !== null && removed.has(frame.color)
+            case "theme":
+                return frame.theme !== null && removed.has(frame.theme)
+        }
+    }).length
+}
