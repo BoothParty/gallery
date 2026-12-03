@@ -1,4 +1,4 @@
-import type { FrameCategory, FrameChange, FrameData, FrameLayer, FramePageData, FrameVariant, SlotAssignment } from "@/components/frames/types"
+import type { ColorOption, FrameCategory, FrameChange, FrameData, FrameLayer, FramePageData, FrameVariant, SlotAssignment, ThemeOption } from "@/components/frames/types"
 
 export const CATEGORIES: FrameCategory[] = ["wedding", "birthday", "baptism", "corporate", "party", "holidays"]
 
@@ -135,15 +135,21 @@ export function coverPage(frame: FrameData): FramePageData | undefined {
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
 
-/** Case- and accent-insensitive search on the name, the Canva title and the category labels. */
-export function matchesSearch(frame: FrameData, query: string): boolean {
+/** Case- and accent-insensitive search on the name, the Canva title and the category, colour and theme labels. */
+export function matchesSearch(frame: FrameData, query: string, options: { colors: ColorOption[]; themes: ThemeOption[] }): boolean {
     const needle = fold(query.trim())
 
     if (needle === "") {
         return true
     }
 
-    const haystack = [frame.name, frame.canva.title, ...frame.categories.map((category) => CATEGORY_LABELS[category])].join(" ")
+    const haystack = [
+        frame.name,
+        frame.canva.title,
+        ...frame.categories.map((category) => CATEGORY_LABELS[category]),
+        options.colors.find((option) => option.value === frame.color)?.label,
+        options.themes.find((option) => option.value === frame.theme)?.label,
+    ].join(" ")
 
     return fold(haystack).includes(needle)
 }

@@ -1,9 +1,9 @@
-import { usePage } from "@inertiajs/react"
 import { CheckIcon, ChevronDownIcon, MinusIcon } from "lucide-react"
 
 import { FrameColorSwatch } from "@/components/frames/frame-color-swatch"
 import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, plural } from "@/components/frames/frame-rules"
-import type { ColorOption, FrameCategory, FrameData, FrameOrientation, ThemeOption } from "@/components/frames/types"
+import type { FrameCategory, FrameData, FrameOrientation } from "@/components/frames/types"
+import { useFrameOptions } from "@/components/frames/use-frame-options"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
@@ -40,7 +40,7 @@ function Mark({ state }: { state: Coverage }) {
 }
 
 export function FrameBulkBar({ frames, onToggleCategory, onOrientation, onColor, onTheme, onVisibility, onClear }: FrameBulkBarProps) {
-    const { colors, themes } = usePage<{ colors: ColorOption[]; themes: ThemeOption[] }>().props
+    const { colors, themes } = useFrameOptions()
 
     if (frames.length === 0) {
         return null
@@ -89,7 +89,7 @@ export function FrameBulkBar({ frames, onToggleCategory, onOrientation, onColor,
                     {colors.map((color) => (
                         <DropdownMenuItem key={color.value} onSelect={() => onColor(color.value)}>
                             <Mark state={coverage(frames, (frame) => frame.color === color.value)} />
-                            <FrameColorSwatch hex={color.hex} label={color.label} className="size-3.5" />
+                            <FrameColorSwatch decorative hex={color.hex} label={color.label} className="size-3.5" />
                             {color.label}
                         </DropdownMenuItem>
                     ))}

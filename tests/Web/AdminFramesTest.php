@@ -585,6 +585,8 @@ it('picks one colour and one theme in the sheet', function () {
         ->click('[role=dialog] [data-color-option=disco]')
         ->assertAttribute('[role=dialog] [data-color-option=disco]', 'aria-pressed', 'true')
         ->assertAttribute('[role=dialog] [data-color-option=sauge]', 'aria-pressed', 'false')
+        ->click('[role=dialog] [data-color-option=disco]')
+        ->assertAttribute('[role=dialog] [data-color-option=disco]', 'aria-pressed', 'true')
         ->click('[role=dialog] [data-theme-option=festif]')
         ->assertPresent('[data-saving=false]');
 
@@ -592,6 +594,31 @@ it('picks one colour and one theme in the sheet', function () {
 
     expect($frame->color)->toBe(FrameColor::Disco)
         ->and($frame->theme)->toBe(FrameTheme::Festif);
+});
+
+it('warns about a missing theme on a review row', function () {
+    Frame::factory()->withPages()->create(['name' => 'Sans ambiance', 'theme' => null, 'color' => FrameColor::Rose, 'categories' => [FrameCategory::Party]]);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->assertSeeIn('[data-review-row="Sans ambiance"]', 'No theme: pick one before publishing.')
+        ->assertNoJavaScriptErrors();
+});
+
+it('finds a frame by its colour or theme in the search', function () {
+    Frame::factory()->published()->create(['name' => 'Un', 'color' => FrameColor::Sauge, 'theme' => FrameTheme::Festif]);
+    Frame::factory()->published()->create(['name' => 'Deux', 'color' => FrameColor::Rose, 'theme' => FrameTheme::Boheme]);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->fill('[aria-label="Search frames"]', 'sage')
+        ->assertCount('[data-frame-card]', 1)
+        ->assertPresent('[data-frame-card="Un"]')
+        ->fill('[aria-label="Search frames"]', 'boho')
+        ->assertCount('[data-frame-card]', 1)
+        ->assertPresent('[data-frame-card="Deux"]')
+        ->assertNoJavaScriptErrors();
 });
 
 it('filters the library by colour and theme', function () {

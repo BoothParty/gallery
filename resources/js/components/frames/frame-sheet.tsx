@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react"
-import { usePage } from "@inertiajs/react"
 import { ArrowUpRightIcon } from "lucide-react"
 
-import { FrameColorSwatch } from "@/components/frames/frame-color-swatch"
+import { FrameColorButton } from "@/components/frames/frame-color-swatch"
 import { FrameLayers } from "@/components/frames/frame-layers"
 import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, canBePublished } from "@/components/frames/frame-rules"
 import { pill, segment } from "@/components/frames/frame-ui"
-import type { ColorOption, FrameChange, FrameData, ThemeOption } from "@/components/frames/types"
+import type { FrameChange, FrameData } from "@/components/frames/types"
+import { useFrameOptions } from "@/components/frames/use-frame-options"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -47,7 +47,7 @@ function footerHint(frame: FrameData): string {
     return "Pick a background page."
 }
 
-/** Everything an admin sets on one frame: its name, the background and overlay pages of each variant, categories, format and visibility. */
+/** Everything an admin sets on one frame: its name, the background and overlay pages of each variant, categories, colour, theme, format and visibility. */
 export function FrameSheet(props: FrameSheetProps) {
     const { frame, onClose } = props
 
@@ -63,7 +63,7 @@ export function FrameSheet(props: FrameSheetProps) {
 
 function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore, onRequeue }: FrameSheetProps & { frame: FrameData }) {
     const publishable = canBePublished(frame)
-    const { colors, themes } = usePage<{ colors: ColorOption[]; themes: ThemeOption[] }>().props
+    const { colors, themes } = useFrameOptions()
 
     // Typed freely, saved once the field is left: an empty name gives the saved one back.
     const [name, setName] = useState(frame.name)
@@ -145,18 +145,15 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                             const active = frame.color === color.value
 
                             return (
-                                <button
+                                <FrameColorButton
                                     key={color.value}
-                                    type="button"
                                     data-color-option={color.value}
-                                    aria-pressed={active}
-                                    aria-label={color.label}
-                                    title={color.label}
+                                    hex={color.hex}
+                                    label={color.label}
+                                    active={active}
+                                    swatchClassName="size-7"
                                     onClick={() => !active && onChange({ color: color.value })}
-                                    className="rounded-full p-0.5 focus-visible:outline-2 focus-visible:outline-ring"
-                                >
-                                    <FrameColorSwatch hex={color.hex} label={color.label} active={active} className="size-7" />
-                                </button>
+                                />
                             )
                         })}
                     </div>

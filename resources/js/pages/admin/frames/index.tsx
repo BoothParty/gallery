@@ -10,7 +10,7 @@ import { FrameCard } from "@/components/frames/frame-card"
 import { FrameIgnoredRow, FrameReviewRow } from "@/components/frames/frame-review-row"
 import { FrameSheet } from "@/components/frames/frame-sheet"
 import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, applyChange, matchesSearch, plural } from "@/components/frames/frame-rules"
-import { FrameColorSwatch } from "@/components/frames/frame-color-swatch"
+import { FrameColorButton } from "@/components/frames/frame-color-swatch"
 import { pill, segment } from "@/components/frames/frame-ui"
 import type { CanvaState, ColorOption, FrameCategory, FrameChange, FrameData, FrameOrientation, ThemeOption } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
@@ -94,8 +94,8 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
         && (color === "all" || frame.color === color)
         && (theme === "all" || frame.theme === theme)
         && (orientation === "all" || frame.orientation === orientation)
-        && matchesSearch(frame, search),
-    ), [library, category, color, theme, orientation, search])
+        && matchesSearch(frame, search, { colors, themes }),
+    ), [library, category, color, theme, orientation, search, colors, themes])
 
     /** Sends a change, showing it on the frames it touches until the server answers. */
     const send = (
@@ -275,20 +275,30 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
 
                     <div className="flex flex-wrap items-center gap-2">
                         {[{ value: "all", label: "All colours", hex: "" }, ...colors].map((option) => (
-                            <button
-                                key={option.value}
-                                type="button"
-                                data-color-filter={option.value}
-                                aria-pressed={color === option.value}
-                                aria-label={option.label}
-                                title={option.label}
-                                onClick={() => setColor(option.value)}
-                                className={option.value === "all" ? pill(color === "all") : "rounded-full p-0.5 focus-visible:outline-2 focus-visible:outline-ring"}
-                            >
-                                {option.value === "all"
-                                    ? "All colours"
-                                    : <FrameColorSwatch hex={option.hex} label={option.label} active={color === option.value} className="size-5" />}
-                            </button>
+                            option.value === "all"
+                                ? (
+                                    <button
+                                        key={option.value}
+                                        type="button"
+                                        data-color-filter="all"
+                                        aria-pressed={color === "all"}
+                                        onClick={() => setColor("all")}
+                                        className={pill(color === "all")}
+                                    >
+                                        All colours
+                                    </button>
+                                )
+                                : (
+                                    <FrameColorButton
+                                        key={option.value}
+                                        data-color-filter={option.value}
+                                        hex={option.hex}
+                                        label={option.label}
+                                        active={color === option.value}
+                                        swatchClassName="size-5"
+                                        onClick={() => setColor(option.value)}
+                                    />
+                                )
                         ))}
                     </div>
 

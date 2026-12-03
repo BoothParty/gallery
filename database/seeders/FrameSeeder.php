@@ -20,9 +20,9 @@ use Illuminate\Database\Seeder;
 class FrameSeeder extends Seeder
 {
     /**
-     * Name, Canva title, categories, colour, theme, landscape, page count, slots (position
-     * of the page in each used slot), status, days since publication (or
-     * detection), hidden.
+     * Name, Canva title, categories, colour, theme, landscape, page count,
+     * slots (position of the page in each used slot), status, days since
+     * publication (or detection), hidden.
      *
      * @var list<array{string, string, list<FrameCategory>, ?FrameColor, ?FrameTheme, bool, int, array<string, int>, FrameStatus, int, bool}>
      */

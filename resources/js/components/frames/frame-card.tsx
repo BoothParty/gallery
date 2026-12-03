@@ -1,10 +1,9 @@
-import { usePage } from "@inertiajs/react"
-
 import { FrameColorSwatch } from "@/components/frames/frame-color-swatch"
 import { FramePreview } from "@/components/frames/frame-preview"
 import { ORIENTATION_LABELS, VARIANT_LABELS, VARIANTS, coverPage } from "@/components/frames/frame-rules"
 import { CategoryBadges } from "@/components/frames/frame-ui"
-import type { ColorOption, FrameData, ThemeOption } from "@/components/frames/types"
+import type { FrameData } from "@/components/frames/types"
+import { useFrameOptions } from "@/components/frames/use-frame-options"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
@@ -17,7 +16,7 @@ type FrameCardProps = {
 }
 
 export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCardProps) {
-    const { colors, themes } = usePage<{ colors: ColorOption[]; themes: ThemeOption[] }>().props
+    const { colors, themes } = useFrameOptions()
     const color = colors.find((option) => option.value === frame.color)
     const theme = themes.find((option) => option.value === frame.theme)
 

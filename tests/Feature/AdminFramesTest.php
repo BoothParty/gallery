@@ -352,6 +352,7 @@ it('sends the colours and themes with the frames', function () {
             ->where('colors.1', ['value' => 'sauge', 'label' => 'Sage green', 'hex' => '#8a9b7a'])
             ->has('themes', 5)
             ->where('themes.0', ['value' => 'boheme', 'label' => 'Boho & nature'])
+            ->where('frames.0.id', $frame->uuid)
             ->where('frames.0.color', 'terracotta')
             ->where('frames.0.theme', 'festif'));
 });
@@ -386,6 +387,20 @@ it('refuses to clear the colour or theme of a published frame', function () {
     $this->patch(route('admin.frames.update', $frame), ['theme' => null])->assertSessionHasErrors($error);
 
     expect($frame->refresh()->color)->toBe(FrameColor::Rose)->and($frame->theme)->toBe(FrameTheme::Minimal);
+});
+
+it('lets a published frame without colour or theme receive them, one at a time', function () {
+    $frame = Frame::factory()->withPages()->published()->unclassified()->create(['name' => 'Ancien', 'categories' => ['wedding']]);
+
+    $this->patch(route('admin.frames.update', $frame), ['name' => 'Ancien renommé'])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.update', $frame), ['color' => 'sauge'])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.update', $frame), ['theme' => 'boheme'])->assertSessionHasNoErrors();
+
+    $frame->refresh();
+
+    expect($frame->name)->toBe('Ancien renommé')
+        ->and($frame->color)->toBe(FrameColor::Sauge)
+        ->and($frame->theme)->toBe(FrameTheme::Boheme);
 });
 
 it('changes the colour or theme of the selected frames', function () {

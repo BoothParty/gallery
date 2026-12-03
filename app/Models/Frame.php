@@ -208,7 +208,10 @@ class Frame extends Model
      * Apply one change made on the frames screen, in the order the fields
      * come in `UpdateFrameRequest`, then turn it down if it would leave a
      * frame in the library that clients could not find or see. Page slots go
-     * through `assignPage()`, so a page never stays in both layers.
+     * through `assignPage()`, so a page never stays in both layers. A frame
+     * that was already short of something when it came in (published before
+     * colours and themes existed) is not stuck: only a regression is turned
+     * down.
      *
      * @param  array{name?: string, orientation?: string, color?: string|null, theme?: string|null, add_category?: string, remove_category?: string, hidden?: bool|int|string, assignments?: list<array{layer: string, variant: string, page_id: int|null}>}  $change
      *
@@ -216,6 +219,8 @@ class Frame extends Model
      */
     public function applyChange(array $change): void
     {
+        $wasPublishable = $this->canBePublished();
+
         $this->update(Arr::only($change, ['name', 'orientation']));
 
         foreach (['color' => FrameColor::class, 'theme' => FrameTheme::class] as $field => $enum) {
@@ -244,7 +249,7 @@ class Frame extends Model
             );
         }
 
-        $this->ensureStillPublishable();
+        $this->ensureStillPublishable($wasPublishable);
     }
 
     /**
@@ -265,14 +270,14 @@ class Frame extends Model
     }
 
     /**
-     * Turn down a change that would leave a frame in the library that clients
-     * could not find or see.
+     * Turn down a change that took a frame in the library from findable and
+     * visible to not, whether or not it was publishable before the change.
      *
      * @throws FrameNotPublishable
      */
-    public function ensureStillPublishable(): void
+    public function ensureStillPublishable(bool $wasPublishable): void
     {
-        if ($this->status === FrameStatus::Published && ! $this->canBePublished()) {
+        if ($wasPublishable && $this->status === FrameStatus::Published && ! $this->canBePublished()) {
             throw FrameNotPublishable::toStay($this);
         }
     }
