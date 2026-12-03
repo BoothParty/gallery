@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Enums\FrameCategory;
+use App\Enums\FrameColor;
 use App\Enums\FrameLayer;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameStatus;
+use App\Enums\FrameTheme;
 use App\Enums\FrameVariant;
 use App\Exceptions\FrameNotPublishable;
 use Database\Factories\FrameFactory;
@@ -46,6 +48,8 @@ class Frame extends Model
         'width',
         'height',
         'categories',
+        'color',
+        'theme',
         'canva_design_id',
         'canva_title',
         'canva_edit_url',
@@ -105,6 +109,8 @@ class Frame extends Model
             'status' => FrameStatus::class,
             'orientation' => FrameOrientation::class,
             'categories' => AsEnumCollection::of(FrameCategory::class),
+            'color' => FrameColor::class,
+            'theme' => FrameTheme::class,
             'hidden_at' => 'datetime',
             'canva_updated_at' => 'datetime',
             'canva_synced_at' => 'datetime',
@@ -137,12 +143,14 @@ class Frame extends Model
     }
 
     /**
-     * Whether clients could find the frame (a category) and see it (a
-     * background).
+     * Whether clients could find the frame (a category, a colour, a theme)
+     * and see it (a background).
      */
     public function canBePublished(): bool
     {
         return $this->categories->isNotEmpty()
+            && $this->color !== null
+            && $this->theme !== null
             && count($this->missingVariants()) < count(FrameVariant::cases());
     }
 
@@ -202,13 +210,19 @@ class Frame extends Model
      * frame in the library that clients could not find or see. Page slots go
      * through `assignPage()`, so a page never stays in both layers.
      *
-     * @param  array{name?: string, orientation?: string, add_category?: string, remove_category?: string, hidden?: bool|int|string, assignments?: list<array{layer: string, variant: string, page_id: int|null}>}  $change
+     * @param  array{name?: string, orientation?: string, color?: string|null, theme?: string|null, add_category?: string, remove_category?: string, hidden?: bool|int|string, assignments?: list<array{layer: string, variant: string, page_id: int|null}>}  $change
      *
      * @throws FrameNotPublishable
      */
     public function applyChange(array $change): void
     {
         $this->update(Arr::only($change, ['name', 'orientation']));
+
+        foreach (['color' => FrameColor::class, 'theme' => FrameTheme::class] as $field => $enum) {
+            if (array_key_exists($field, $change)) {
+                $this->update([$field => $change[$field] === null ? null : $enum::from($change[$field])]);
+            }
+        }
 
         if (isset($change['add_category'])) {
             $this->addCategory(FrameCategory::from($change['add_category']));

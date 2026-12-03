@@ -55,6 +55,8 @@ it('imports new designs as pending, up to the cap', function () {
         ->and($first->status)->toBe(FrameStatus::Pending)
         ->and($first->orientation)->toBe(FrameOrientation::Portrait)
         ->and($first->categories)->toBeEmpty()
+        ->and($first->color)->toBeNull()
+        ->and($first->theme)->toBeNull()
         ->and(Frame::firstWhere('canva_design_id', 'DB')->orientation)->toBe(FrameOrientation::Landscape)
         ->and(CanvaConnection::current()->last_synced_at)->not->toBeNull();
     Bus::assertDispatchedTimes(ExportCanvaFrame::class, 2);

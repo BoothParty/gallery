@@ -297,7 +297,7 @@ it('puts the screen back when the server turns a change down', function () {
     Frame::query()->where('name', 'Eucalyptus')->firstOrFail()->update(['categories' => []]);
 
     $page->click('[data-review-row="Eucalyptus"] >> text=Publish')
-        ->assertSee('needs a category and a background page')
+        ->assertSee('needs a category, a colour, a theme and a background page')
         ->assertSeeIn('[data-tab-count=review]', '3')
         ->assertSeeIn('[data-tab-count=library]', '14')
         ->assertNoJavaScriptErrors();

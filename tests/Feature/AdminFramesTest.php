@@ -246,7 +246,7 @@ it('refuses a page of another frame, or an unknown slot', function () {
 
 it('keeps a published frame publishable', function () {
     $frame = Frame::factory()->withPages()->published()->create(['name' => 'Garde', 'categories' => ['wedding']]);
-    $error = ['frame' => 'The frame “Garde” needs a category and a background page to stay in the library.'];
+    $error = ['frame' => 'The frame “Garde” needs a category, a colour, a theme and a background page to stay in the library.'];
 
     $this->patch(route('admin.frames.update', $frame), ['remove_category' => 'wedding'])->assertSessionHasErrors($error);
     $this->patch(route('admin.frames.update', $frame), ['assignments' => [
@@ -302,7 +302,7 @@ it('says why a frame cannot be published', function () {
     $frame = Frame::factory()->create(['name' => 'Vide', 'categories' => []]);
 
     $this->post(route('admin.frames.publish', $frame))
-        ->assertSessionHasErrors(['frame' => 'The frame “Vide” needs a category and a background page before it is published.']);
+        ->assertSessionHasErrors(['frame' => 'The frame “Vide” needs a category, a colour, a theme and a background page before it is published.']);
 
     expect($frame->refresh()->status)->toBe(FrameStatus::Pending);
 });
