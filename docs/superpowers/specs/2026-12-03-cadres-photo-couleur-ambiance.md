@@ -69,9 +69,12 @@ l'admin, en anglais comme le reste de l'écran (choix de l'implémentation).
   et des ambiances (valeur, libellé) du serveur, depuis les enums. La PR dynamique
   n'aura qu'à changer la source, sans toucher au front.
 - **Règle de publication** : `Frame::canBePublished()` exige en plus une couleur et
-  une ambiance. Le message de `FrameNotPublishable` et `warningFor()` / `canBePublished()`
-  côté TypeScript suivent (« No colour. », « No theme. »). `ensureStillPublishable()`
-  refuse de retirer la couleur ou l'ambiance d'un cadre publié.
+  une ambiance. Le message de `FrameNotPublishable` devient « needs a category, a
+  colour, a theme and a background page … ». `canBePublished()` et `warningFor()` côté
+  TypeScript suivent : après « No category: pick one before publishing. » viennent
+  « No colour: pick one before publishing. » puis « No theme: pick one before
+  publishing. ». `ensureStillPublishable()` refuse de retirer la couleur ou l'ambiance
+  d'un cadre publié.
 - **Modifications** : `UpdateFrameRequest` et `Frame::applyChange()` acceptent `color`
   et `theme` (une valeur, ou null pour vider). Les actions groupées gagnent « couleur »
   et « ambiance », exclusives des autres comme aujourd'hui.
