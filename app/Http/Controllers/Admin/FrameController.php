@@ -67,7 +67,7 @@ class FrameController extends Controller
     public function bulkUpdate(BulkUpdateFramesRequest $request): RedirectResponse
     {
         DB::transaction(function () use ($request) {
-            $frames = Frame::query()->whereIn('uuid', $request->validated('frames'))->lockForUpdate()->get();
+            $frames = Frame::query()->with('categories')->whereIn('uuid', $request->validated('frames'))->lockForUpdate()->get();
             $change = $request->safe()->except('frames');
 
             $frames->each(fn (Frame $frame) => $frame->applyChange($change));
