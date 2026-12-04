@@ -22,7 +22,7 @@ it('searches the notion pages as json', function () {
 
     $this->getJson(route('admin.notion.pages', ['search' => 'Pinel']))
         ->assertOk()
-        ->assertExactJson([['id' => 'p1', 'title' => 'Mariage Pinel', 'url' => 'https://notion.so/p1', 'date' => '2026-10-10', 'status' => 'Livrée']]);
+        ->assertExactJson([['id' => 'p1', 'title' => 'Mariage Pinel', 'url' => 'https://notion.so/p1', 'date' => '2026-10-10', 'status' => 'Livrée', 'client_name' => null, 'client_email' => null]]);
 });
 
 it('searches the upcoming notion pages only when asked', function () {

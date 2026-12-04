@@ -37,6 +37,8 @@ beforeEach(function () {
     config()->set('services.notion.properties.options', 'Options');
     config()->set('services.notion.properties.offer', 'Photobooth');
     config()->set('services.notion.properties.prints', 'Nombre de tirages');
+    config()->set('services.notion.properties.first_name', 'Prénom');
+    config()->set('services.notion.properties.email', 'Mail');
 });
 
 it('searches the pages whose title contains the query', function () {
@@ -94,7 +96,20 @@ it('finds a page of the configured database', function () {
         'url' => 'https://www.notion.so/aaaaaaaa000000000000000000000001',
         'date' => '2026-09-12',
         'status' => 'Confirmé',
+        'client_name' => 'Mariage Domaine des Tilleuls',
+        'client_email' => null,
     ]);
+});
+
+it('reads the client of a page: first name, then the title, which holds the last name', function () {
+    $page = notionPagesWithResponses([notionRentalPage([
+        'Name' => ['id' => 'title', 'type' => 'title', 'title' => [['type' => 'text', 'text' => ['content' => 'Lamy', 'link' => null], 'plain_text' => 'Lamy', 'href' => null, 'annotations' => ['bold' => false, 'italic' => false, 'strikethrough' => false, 'underline' => false, 'code' => false, 'color' => 'default']]]],
+        'Prénom' => ['id' => 'f', 'type' => 'rich_text', 'rich_text' => [['type' => 'text', 'text' => ['content' => ' Sébastien ', 'link' => null], 'plain_text' => ' Sébastien ', 'href' => null, 'annotations' => ['bold' => false, 'italic' => false, 'strikethrough' => false, 'underline' => false, 'code' => false, 'color' => 'default']]]],
+        'Mail' => ['id' => 'm', 'type' => 'email', 'email' => 'sebastien@example.com'],
+    ])])->find('aaaaaaaa-0000-0000-0000-000000000001');
+
+    expect($page->clientName)->toBe('Sébastien Lamy')
+        ->and($page->clientEmail)->toBe('sebastien@example.com');
 });
 
 it('accepts a database id written without dashes', function () {

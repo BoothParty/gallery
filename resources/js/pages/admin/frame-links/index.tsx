@@ -89,6 +89,19 @@ export default function FrameLinksIndex({ rows, notion_enabled: notionEnabled, .
         setDialog({ link })
     }
 
+    /** The page fills in the client fields still empty, never one already typed. */
+    const pickNotionPage = (page: NotionPage | null) => {
+        setNewNotionPage(page)
+
+        if (page) {
+            form.setData((data) => ({
+                ...data,
+                client_name: data.client_name.trim() === "" ? page.client_name ?? "" : data.client_name,
+                client_email: data.client_email.trim() === "" ? page.client_email ?? "" : data.client_email,
+            }))
+        }
+    }
+
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
 
@@ -137,6 +150,16 @@ export default function FrameLinksIndex({ rows, notion_enabled: notionEnabled, .
                     </DialogHeader>
 
                     <form onSubmit={submit} className="space-y-5">
+                        {!editedLink && notionEnabled && (
+                            <div className="space-y-2">
+                                <p className="text-sm font-medium">
+                                    Notion page <span className="font-normal text-muted-foreground">(optional)</span>
+                                </p>
+                                <NotionPagePicker value={newNotionPage} onChange={pickNotionPage} />
+                                {notionPageError && <p className="text-sm text-destructive">{notionPageError}</p>}
+                            </div>
+                        )}
+
                         <FormField id={`${idPrefix}-name`} label="Client name" error={form.errors.client_name}>
                             <Input
                                 id={`${idPrefix}-name`}
@@ -173,16 +196,6 @@ export default function FrameLinksIndex({ rows, notion_enabled: notionEnabled, .
                             </div>
                             {form.errors.orientation && <p className="text-sm text-destructive">{form.errors.orientation}</p>}
                         </div>
-
-                        {!editedLink && notionEnabled && (
-                            <div className="space-y-2">
-                                <p className="text-sm font-medium">
-                                    Notion page <span className="font-normal text-muted-foreground">(optional)</span>
-                                </p>
-                                <NotionPagePicker value={newNotionPage} onChange={setNewNotionPage} />
-                                {notionPageError && <p className="text-sm text-destructive">{notionPageError}</p>}
-                            </div>
-                        )}
 
                         {editedLink && (
                             <div className="flex gap-1.5">
