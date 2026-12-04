@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\CanvaConnectionController as AdminCanvaConnectionController;
 use App\Http\Controllers\Admin\ContractController as AdminContractController;
 use App\Http\Controllers\Admin\FrameController as AdminFrameController;
+use App\Http\Controllers\Admin\FrameLinkController as AdminFrameLinkController;
 use App\Http\Controllers\Admin\FrameOptionController as AdminFrameOptionController;
 use App\Http\Controllers\Admin\GalleryController as AdminGalleryController;
 use App\Http\Controllers\Admin\NotionPageController as AdminNotionPageController;
@@ -110,6 +111,8 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::post('frames/{frame}/requeue', [AdminFrameController::class, 'requeue'])->name('frames.requeue');
     Route::resource('frames', AdminFrameController::class)->only(['index', 'update']);
     Route::put('frame-options/{kind}', [AdminFrameOptionController::class, 'update'])->name('frame-options.update');
+    Route::put('frame-links/{frame_link}/notion-page', [AdminNotionPageController::class, 'frameLink'])->name('frame-links.notion-page');
+    Route::resource('frame-links', AdminFrameLinkController::class)->only(['index', 'store', 'update']);
     Route::get('canva/connect', [AdminCanvaConnectionController::class, 'connect'])->name('canva.connect');
     Route::get('canva/callback', [AdminCanvaConnectionController::class, 'callback'])->name('canva.callback');
     Route::delete('canva/connection', [AdminCanvaConnectionController::class, 'destroy'])->name('canva.connection.destroy');
