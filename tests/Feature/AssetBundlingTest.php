@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\FrameLink;
 use App\Models\Party;
 use App\Models\User;
 use Tighten\Ziggy\BladeRouteGenerator;
@@ -17,6 +18,14 @@ it('serves the party stylesheet without shadcn on the public gallery', function 
     $party = Party::factory()->create();
 
     $content = $this->get(route('party.gallery', $party))->assertOk()->getContent();
+
+    expect($content)
+        ->toMatch(stylesheetPattern('app'))
+        ->not->toMatch(stylesheetPattern('admin'));
+});
+
+it('serves the party stylesheet without shadcn on the client frames catalogue', function () {
+    $content = $this->get(FrameLink::factory()->create()->publicUrl())->assertOk()->getContent();
 
     expect($content)
         ->toMatch(stylesheetPattern('app'))

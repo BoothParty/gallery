@@ -92,12 +92,11 @@ class FrameLink extends Model
     }
 
     /**
-     * The address sent to the client. The page behind it comes with the
-     * client catalogue (#230), which will name the route.
+     * The address sent to the client.
      */
     public function publicUrl(): string
     {
-        return url("cadres/{$this->token}");
+        return route('frame-links.show', $this->token);
     }
 
     public function notionLinkTitle(): string
