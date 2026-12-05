@@ -100,6 +100,8 @@ it('creates a party expiring on a custom date picked in the calendar', function 
         ->click('[data-slot=popover-content] td:not([data-outside]) button >> text="15"')
         ->assertSee('The link will expire on')
         ->click('Save party')
+        // The dialog closes once the party is saved: only then is it worth reading back.
+        ->assertMissing('#create-party-name')
         ->assertNoJavaScriptErrors();
 
     $day = now()->addMonthNoOverflow()->day(15);
@@ -116,6 +118,7 @@ it('creates a party expiring after the chosen duration', function () {
         ->fill('#create-party-name', 'Browser Party')
         ->click('30 days')
         ->click('Save party')
+        ->assertMissing('#create-party-name')
         ->assertNoJavaScriptErrors();
 
     $expireAt = Party::query()->where('name', 'Browser Party')->sole()->expire_at;
