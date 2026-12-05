@@ -57,6 +57,27 @@ final class BrowserPage
     }
 
     /**
+     * Drag the element matching one selector onto the one matching another,
+     * moving the pointer there in several steps.
+     *
+     * The plugin's drag jumps from the source to the target in a single
+     * move, then releases. dnd-kit only learns what is under the pointer as
+     * it renders that move, which Firefox and WebKit sometimes do after the
+     * release: the page lands nowhere. Moving in steps keeps the last moves
+     * over the target, so it is known before the release.
+     */
+    public function drag(string $from, string $to): self
+    {
+        $this->page->assertPresent($from);
+        $this->page->assertPresent($to);
+
+        $page = $this->page->page();
+        $page->locator($from)->dragTo($page->locator($to), ['steps' => 12]);
+
+        return $this;
+    }
+
+    /**
      * Forward every other call to the underlying page.
      *
      * @param  array<int, mixed>  $arguments
