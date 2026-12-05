@@ -6,7 +6,9 @@ namespace Tests;
 
 use Pest\Browser\Api\AwaitableWebpage;
 use Pest\Browser\Api\PendingAwaitablePage;
+use Pest\Browser\Playwright\Client;
 use Pest\Browser\Playwright\Playwright;
+use RuntimeException;
 
 /**
  * A browser page whose clicks are sent to Playwright exactly once.
@@ -58,13 +60,14 @@ final class BrowserPage
 
     /**
      * Drag the element matching one selector onto the one matching another,
-     * moving the pointer there in several steps.
+     * the way a hand does: in several moves, then a pause over the target
+     * before letting go.
      *
-     * The plugin's drag jumps from the source to the target in a single
-     * move, then releases. dnd-kit only learns what is under the pointer as
-     * it renders that move, which Firefox and WebKit sometimes do after the
-     * release: the page lands nowhere. Moving in steps keeps the last moves
-     * over the target, so it is known before the release.
+     * dnd-kit only learns what is under the pointer two renders after a
+     * move. Playwright's drag lets go right after its last move, and Firefox
+     * and WebKit handle that release before React rendered: the item lands
+     * where the pointer was a few moves earlier. The plugin exposes neither
+     * the mouse nor the page's channel, hence the bound closure.
      */
     public function drag(string $from, string $to): self
     {
@@ -72,7 +75,18 @@ final class BrowserPage
         $this->page->assertPresent($to);
 
         $page = $this->page->page();
-        $page->locator($from)->dragTo($page->locator($to), ['steps' => 12]);
+        $source = $page->locator($from);
+        $source->hover();
+        ['x' => $x, 'y' => $y, 'width' => $width, 'height' => $height] = $page->locator($to)->boundingBox()
+            ?? throw new RuntimeException("[{$to}] is not visible.");
+
+        $guid = (fn (): string => $this->guid)->call($page);
+        $mouse = fn (string $method, array $params = []) => iterator_to_array(Client::instance()->execute($guid, $method, $params));
+
+        $mouse('mouseDown');
+        $mouse('mouseMove', ['x' => $x + $width / 2, 'y' => $y + $height / 2, 'steps' => 12]);
+        $this->page->wait(0.2);
+        $mouse('mouseUp');
 
         return $this;
     }
