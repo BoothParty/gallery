@@ -146,3 +146,57 @@ it('filters from the sheet on a phone', function () {
         ->assertDontSee('Arche dorée')
         ->assertNoJavaScriptErrors();
 });
+
+it('opens a frame large, with its missing version said, and goes through the frames shown', function () {
+    $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
+    $quadOnly = browsableFrame('Douceur rose', FrameOrientation::Portrait, [FrameVariant::Quad]);
+    $landscape = browsableFrame('Nuit étoilée', FrameOrientation::Landscape, [FrameVariant::Single]);
+
+    $page = browserPage(fn () => visit($link->publicUrl()));
+
+    $page->click('[aria-label="Voir Douceur rose en grand"]')
+        ->assertPresent("[data-frame-viewer=\"{$quadOnly->uuid}\"]")
+        ->assertSeeIn('.pswp__counter', '1 / 2')
+        ->assertSee('Ce modèle n\'existe qu\'en 4 photos')
+        ->assertDontSeeIn('.pswp', 'adapté au format')
+        ->keys('.pswp', 'ArrowRight')
+        ->assertPresent("[data-frame-viewer=\"{$landscape->uuid}\"]")
+        ->assertSeeIn('.pswp', 'Modèle paysage, adapté au format portrait de votre borne')
+        ->keys('.pswp', 'Escape')
+        ->assertMissing('[data-frame-viewer]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('brings the other version to the front, and closes on a click beside the frames', function () {
+    $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
+    browsableFrame('Arche dorée', FrameOrientation::Portrait, [FrameVariant::Single, FrameVariant::Quad]);
+
+    $page = browserPage(fn () => visit($link->publicUrl()));
+
+    $page->click('[aria-label="Voir Arche dorée en grand"]')
+        ->assertPresent('.pswp [data-viewer-variant="x1"][aria-pressed="true"]')
+        ->click('.pswp [data-viewer-variant="x4"]')
+        ->assertPresent('.pswp [data-viewer-variant="x4"][aria-pressed="true"]')
+        ->assertPresent('.pswp [data-viewer-variant="x1"][aria-pressed="false"]');
+
+    $page->script("document.querySelector('.pswp [data-viewer-stage]').click()");
+
+    $page->assertMissing('[data-frame-viewer]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows one version at a time on a phone, with a toggle', function () {
+    $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
+    browsableFrame('Arche dorée', FrameOrientation::Portrait, [FrameVariant::Single, FrameVariant::Quad]);
+
+    $page = browserPage(fn () => visit($link->publicUrl()));
+
+    $page->resize(390, 844)
+        ->click('[aria-label="Voir Arche dorée en grand"]')
+        ->assertPresent('.pswp [data-viewer-variant="x1"]')
+        ->assertMissing('.pswp [data-viewer-variant="x4"]')
+        ->click('[aria-label="Voir la version 4 photos"]')
+        ->assertPresent('.pswp [data-viewer-variant="x4"]')
+        ->assertMissing('.pswp [data-viewer-variant="x1"]')
+        ->assertNoJavaScriptErrors();
+});

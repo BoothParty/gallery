@@ -22,6 +22,8 @@ export interface CatalogFrame {
     variants: Record<FrameVariant, FrameImages | null>;
 }
 
+export const ORIENTATION_NAMES: Record<FrameOrientation, string> = { portrait: 'portrait', landscape: 'paysage' };
+
 export const VARIANT_LABELS: Record<FrameVariant, string> = { x1: '1 photo', x4: '4 photos' };
 
 /** The variant asked for when the frame has it, the other one otherwise. */

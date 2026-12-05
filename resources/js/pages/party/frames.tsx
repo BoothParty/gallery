@@ -2,7 +2,8 @@ import { Head } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 
 import { NO_FILTERS, matchesFilters, usedOptions, type FrameFilters, type FrameOptions } from '@/components/party/frame-filters';
-import FramePreview, { type CatalogFrame, type FrameOrientation, type FrameVariant } from '@/components/party/frame-preview';
+import FramePreview, { ORIENTATION_NAMES, type CatalogFrame, type FrameOrientation, type FrameVariant } from '@/components/party/frame-preview';
+import { useFrameViewer } from '@/components/party/frame-viewer';
 import FramesStickyBar from '@/components/party/frames-sticky-bar';
 import GalleryNotice from '@/components/party/gallery-notice';
 import PartyLayout from '@/layouts/party-layout';
@@ -13,19 +14,22 @@ interface Props {
     options: FrameOptions;
 }
 
-const ORIENTATION_NAMES: Record<FrameOrientation, string> = { portrait: 'portrait', landscape: 'paysage' };
-
 /** Previews fill a 316 px tall cell: portrait frames by their height, landscape ones by their width. */
 const TILE_EDGE: Record<FrameOrientation, number> = { portrait: 262, landscape: 232 };
 
-function FrameGrid({ frames, variant }: { frames: CatalogFrame[]; variant: FrameVariant }) {
+function FrameGrid({ frames, variant, onOpen }: { frames: CatalogFrame[]; variant: FrameVariant; onOpen: (id: string) => void }) {
     return (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))] gap-x-3 gap-y-[clamp(22px,3vw,36px)] sm:gap-x-5">
             {frames.map((frame) => (
                 <article key={frame.id} data-frame={frame.id} className="flex flex-col gap-3">
-                    <div className="flex h-[316px] items-center justify-center rounded-[3px] bg-placeholder px-3">
+                    <button
+                        type="button"
+                        onClick={() => onOpen(frame.id)}
+                        aria-label={`Voir ${frame.name} en grand`}
+                        className="flex h-[316px] cursor-zoom-in items-center justify-center rounded-[3px] bg-placeholder px-3"
+                    >
                         <FramePreview frame={frame} variant={variant} edge={TILE_EDGE[frame.orientation]} />
-                    </div>
+                    </button>
                     <h2 className="px-0.5 font-serif text-[22px] leading-tight">{frame.name}</h2>
                 </article>
             ))}
@@ -41,6 +45,7 @@ export default function Frames({ link, frames, options }: Props) {
     const fitting = shown.filter((frame) => frame.orientation === link.orientation);
     const adaptable = shown.filter((frame) => frame.orientation !== link.orientation);
     const otherOrientation: FrameOrientation = link.orientation === 'portrait' ? 'landscape' : 'portrait';
+    const { open, viewer } = useFrameViewer({ frames: [...fitting, ...adaptable], variant, orientation: link.orientation });
 
     return (
         <PartyLayout>
@@ -89,7 +94,7 @@ export default function Frames({ link, frames, options }: Props) {
                     </GalleryNotice>
                 ) : (
                     <>
-                        {fitting.length > 0 && <FrameGrid frames={fitting} variant={variant} />}
+                        {fitting.length > 0 && <FrameGrid frames={fitting} variant={variant} onOpen={open} />}
 
                         {adaptable.length > 0 && (
                             <section data-frames-adaptable className="flex flex-col gap-[clamp(16px,2.4vw,26px)]">
@@ -100,12 +105,14 @@ export default function Frames({ link, frames, options }: Props) {
                                         format {ORIENTATION_NAMES[link.orientation]} de votre borne.
                                     </p>
                                 </div>
-                                <FrameGrid frames={adaptable} variant={variant} />
+                                <FrameGrid frames={adaptable} variant={variant} onOpen={open} />
                             </section>
                         )}
                     </>
                 )}
             </main>
+
+            {viewer}
         </PartyLayout>
     );
 }
