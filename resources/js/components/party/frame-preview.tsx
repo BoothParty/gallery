@@ -2,10 +2,10 @@ export type FrameOrientation = 'portrait' | 'landscape';
 
 export type FrameVariant = 'x1' | 'x4';
 
-/** What a variant shows: its background, then its overlay without background, laid over the sample photo. */
-export interface FrameLayers {
-    background: string;
-    overlay: string | null;
+/** A variant merged on the server (background, sample photo, overlay): a small image for the grid, a large one for the viewer. */
+export interface FrameImages {
+    thumbnail: string;
+    preview: string;
 }
 
 export interface CatalogFrame {
@@ -19,11 +19,8 @@ export interface CatalogFrame {
     color: number | null;
     theme: number | null;
     /** Null for a variant the frame does not come in. */
-    variants: Record<FrameVariant, FrameLayers | null>;
+    variants: Record<FrameVariant, FrameImages | null>;
 }
-
-/** Stand-ins for the guests' photos, by orientation and variant: transparent images the size of the frame. */
-export type SamplePhotos = Record<FrameOrientation, Record<FrameVariant, string>>;
 
 export const VARIANT_LABELS: Record<FrameVariant, string> = { x1: '1 photo', x4: '4 photos' };
 
@@ -39,22 +36,17 @@ export function shownVariant(frame: CatalogFrame, variant: FrameVariant): FrameV
 interface FramePreviewProps {
     frame: CatalogFrame;
     variant: FrameVariant;
-    samplePhotos: SamplePhotos;
     /** Longest side, in CSS pixels. */
     edge: number;
 }
 
-/**
- * A frame as it will print: its background, the sample photo, then its
- * overlay, stacked at the frame's ratio. Nothing is merged on the server, so
- * a change of layer or sample photo shows at once.
- */
-export default function FramePreview({ frame, variant, samplePhotos, edge }: FramePreviewProps) {
+/** A frame as it will print, with the sample photo, at the frame's ratio. */
+export default function FramePreview({ frame, variant, edge }: FramePreviewProps) {
     const shown = shownVariant(frame, variant);
-    const layers = frame.variants[shown];
+    const images = frame.variants[shown];
     const size = frame.orientation === 'landscape' ? { width: edge } : { height: edge };
 
-    if (layers === null) {
+    if (images === null) {
         return null;
     }
 
@@ -65,16 +57,12 @@ export default function FramePreview({ frame, variant, samplePhotos, edge }: Fra
             style={{ aspectRatio: `${frame.width} / ${frame.height}`, ...size }}
         >
             <img
-                src={layers.background}
+                src={images.thumbnail}
                 alt={`${frame.name}, version ${VARIANT_LABELS[shown]}`}
                 loading="lazy"
                 decoding="async"
                 className="absolute inset-0 size-full object-cover"
             />
-            <img src={samplePhotos[frame.orientation][shown]} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
-            {layers.overlay && (
-                <img src={layers.overlay} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
-            )}
         </div>
     );
 }

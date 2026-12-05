@@ -33,9 +33,22 @@ class FramePage extends Model
      * with it, once the deletion is committed. The database cascade from a
      * deleted frame skips model events: `Frame` deletes its pages through
      * here first.
+     *
+     * A new export of a page the frame shows, or the loss of one (the
+     * database empties its slots), changes what clients see: the frame's
+     * images are composed again.
      */
     protected static function booting(): void
     {
+        static::updated(function (FramePage $page): void {
+            if ($page->wasChanged(['image_path', 'transparent_image_path']) && $page->frame->usesPage($page)) {
+                $page->frame->composePreviews();
+            }
+        });
+
+        // Loaded before the database empties the slots holding the page.
+        static::deleting(fn (FramePage $page) => $page->loadMissing('frame'));
+
         static::deleted(function (FramePage $page): void {
             $paths = array_values(array_filter([
                 $page->image_path,
@@ -46,6 +59,10 @@ class FramePage extends Model
 
             if ($paths !== []) {
                 DB::afterCommit(fn () => Storage::disk('s3')->delete($paths));
+            }
+
+            if ($page->frame?->usesPage($page)) {
+                $page->frame->composePreviews();
             }
         });
     }

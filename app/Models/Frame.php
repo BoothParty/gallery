@@ -7,6 +7,8 @@ use App\Enums\FrameOrientation;
 use App\Enums\FrameStatus;
 use App\Enums\FrameVariant;
 use App\Exceptions\FrameNotPublishable;
+use App\Jobs\ComposeFramePreviews;
+use App\Services\SignedStorageUrl;
 use Database\Factories\FrameFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -17,6 +19,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 
 /**
@@ -73,13 +77,44 @@ class Frame extends Model
     /**
      * The database deletes the pages of a deleted frame on its own, but
      * without model events: deleting them through their model first lets
-     * each one remove its images from S3. A query-builder delete skips both
-     * hooks and leaves the images behind.
+     * each one remove its images from S3, and the frame's own images follow.
+     * A query-builder delete skips both hooks and leaves the images behind.
+     *
+     * A new layer, or a new orientation and with it a new sample photo,
+     * changes what clients see: the frame's images are composed again.
      */
     protected static function booting(): void
     {
         static::deleting(function (Frame $frame): void {
-            $frame->pages()->get()->each->delete();
+            // Without their frame, the pages do not ask for it to be composed again.
+            $frame->pages()->get()->each(fn (FramePage $page) => $page->setRelation('frame', null)->delete());
+
+            $paths = [];
+
+            foreach (FrameVariant::cases() as $variant) {
+                $paths[] = $frame->getAttribute(self::thumbnailColumn($variant));
+                $paths[] = $frame->getAttribute(self::previewColumn($variant));
+            }
+
+            $paths = array_values(array_filter($paths));
+
+            if ($paths !== []) {
+                DB::afterCommit(fn () => Storage::disk('s3')->delete($paths));
+            }
+        });
+
+        static::updated(function (Frame $frame): void {
+            $watched = ['orientation'];
+
+            foreach (FrameLayer::cases() as $layer) {
+                foreach (FrameVariant::cases() as $variant) {
+                    $watched[] = self::slotColumn($layer, $variant);
+                }
+            }
+
+            if ($frame->wasChanged($watched)) {
+                $frame->composePreviews();
+            }
         });
     }
 
@@ -206,6 +241,65 @@ class Frame extends Model
     public function pageIdFor(FrameLayer $layer, FrameVariant $variant): ?int
     {
         return $this->getAttribute(self::slotColumn($layer, $variant));
+    }
+
+    /**
+     * The column holding the grid image of a variant, e.g. `x1_thumbnail_path`.
+     */
+    public static function thumbnailColumn(FrameVariant $variant): string
+    {
+        return "{$variant->value}_thumbnail_path";
+    }
+
+    /**
+     * The column holding the viewer image of a variant, e.g. `x1_preview_path`.
+     */
+    public static function previewColumn(FrameVariant $variant): string
+    {
+        return "{$variant->value}_preview_path";
+    }
+
+    /**
+     * Where clients load a variant from, for the grid and for the viewer;
+     * null until it is composed, or when the variant has no background.
+     *
+     * @return array{thumbnail: string, preview: string}|null
+     */
+    public function previewUrls(FrameVariant $variant): ?array
+    {
+        $thumbnail = $this->getAttribute(self::thumbnailColumn($variant));
+        $preview = $this->getAttribute(self::previewColumn($variant));
+
+        return $thumbnail === null || $preview === null ? null : [
+            'thumbnail' => SignedStorageUrl::for($thumbnail),
+            'preview' => SignedStorageUrl::for($preview),
+        ];
+    }
+
+    /**
+     * Queue the composition of the images clients see, once the change that
+     * calls for it is committed. A short wait lets a burst of changes on the
+     * frames screen end in a single job.
+     */
+    public function composePreviews(): void
+    {
+        ComposeFramePreviews::dispatch($this)->afterCommit()->delay(5);
+    }
+
+    /**
+     * Whether the frame shows a page, in any layer of any variant.
+     */
+    public function usesPage(FramePage $page): bool
+    {
+        foreach (FrameLayer::cases() as $layer) {
+            foreach (FrameVariant::cases() as $variant) {
+                if ($this->pageIdFor($layer, $variant) === $page->id) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

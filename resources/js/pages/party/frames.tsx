@@ -2,7 +2,7 @@ import { Head } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 
 import { NO_FILTERS, matchesFilters, usedOptions, type FrameFilters, type FrameOptions } from '@/components/party/frame-filters';
-import FramePreview, { type CatalogFrame, type FrameOrientation, type FrameVariant, type SamplePhotos } from '@/components/party/frame-preview';
+import FramePreview, { type CatalogFrame, type FrameOrientation, type FrameVariant } from '@/components/party/frame-preview';
 import FramesStickyBar from '@/components/party/frames-sticky-bar';
 import GalleryNotice from '@/components/party/gallery-notice';
 import PartyLayout from '@/layouts/party-layout';
@@ -11,7 +11,6 @@ interface Props {
     link: { orientation: FrameOrientation };
     frames: CatalogFrame[];
     options: FrameOptions;
-    samplePhotos: SamplePhotos;
 }
 
 const ORIENTATION_NAMES: Record<FrameOrientation, string> = { portrait: 'portrait', landscape: 'paysage' };
@@ -19,13 +18,13 @@ const ORIENTATION_NAMES: Record<FrameOrientation, string> = { portrait: 'portrai
 /** Previews fill a 316 px tall cell: portrait frames by their height, landscape ones by their width. */
 const TILE_EDGE: Record<FrameOrientation, number> = { portrait: 262, landscape: 232 };
 
-function FrameGrid({ frames, variant, samplePhotos }: { frames: CatalogFrame[]; variant: FrameVariant; samplePhotos: SamplePhotos }) {
+function FrameGrid({ frames, variant }: { frames: CatalogFrame[]; variant: FrameVariant }) {
     return (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))] gap-x-3 gap-y-[clamp(22px,3vw,36px)] sm:gap-x-5">
             {frames.map((frame) => (
                 <article key={frame.id} data-frame={frame.id} className="flex flex-col gap-3">
                     <div className="flex h-[316px] items-center justify-center rounded-[3px] bg-placeholder px-3">
-                        <FramePreview frame={frame} variant={variant} samplePhotos={samplePhotos} edge={TILE_EDGE[frame.orientation]} />
+                        <FramePreview frame={frame} variant={variant} edge={TILE_EDGE[frame.orientation]} />
                     </div>
                     <h2 className="px-0.5 font-serif text-[22px] leading-tight">{frame.name}</h2>
                 </article>
@@ -34,7 +33,7 @@ function FrameGrid({ frames, variant, samplePhotos }: { frames: CatalogFrame[]; 
     );
 }
 
-export default function Frames({ link, frames, options, samplePhotos }: Props) {
+export default function Frames({ link, frames, options }: Props) {
     const [variant, setVariant] = useState<FrameVariant>('x1');
     const [filters, setFilters] = useState<FrameFilters>(NO_FILTERS);
     const offered = useMemo(() => usedOptions(options, frames), [options, frames]);
@@ -90,7 +89,7 @@ export default function Frames({ link, frames, options, samplePhotos }: Props) {
                     </GalleryNotice>
                 ) : (
                     <>
-                        {fitting.length > 0 && <FrameGrid frames={fitting} variant={variant} samplePhotos={samplePhotos} />}
+                        {fitting.length > 0 && <FrameGrid frames={fitting} variant={variant} />}
 
                         {adaptable.length > 0 && (
                             <section data-frames-adaptable className="flex flex-col gap-[clamp(16px,2.4vw,26px)]">
@@ -101,7 +100,7 @@ export default function Frames({ link, frames, options, samplePhotos }: Props) {
                                         format {ORIENTATION_NAMES[link.orientation]} de votre borne.
                                     </p>
                                 </div>
-                                <FrameGrid frames={adaptable} variant={variant} samplePhotos={samplePhotos} />
+                                <FrameGrid frames={adaptable} variant={variant} />
                             </section>
                         )}
                     </>

@@ -4,6 +4,7 @@ use App\Enums\FrameLayer;
 use App\Enums\FrameOptionKind;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameVariant;
+use App\Jobs\ComposeFramePreviews;
 use App\Jobs\SyncCanvaFrames;
 use App\Models\CanvaConnection;
 use App\Models\Frame;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     $this->actingAs(User::factory()->create());
+    Queue::fake([ComposeFramePreviews::class]);
 });
 
 it('lists published frames in the library, with tab counts', function () {
@@ -543,8 +545,8 @@ it('lays the sample photos of the frame orientation between the background and t
     $page->click('[data-tab-count=review]')
         ->click('[data-review-row="Photos"] >> text=Review')
         ->assertAttributeContains('[data-result="x1"] img >> nth=0', 'src', '0.png')
-        ->assertAttributeContains('[data-result="x1"] img >> nth=1', 'src', 'sample-landscape-x1.png')
-        ->assertAttributeContains('[data-result="x4"] img >> nth=1', 'src', 'sample-landscape-x4.png')
+        ->assertAttributeContains('[data-result="x1"] img >> nth=1', 'src', 'sample-landscape-x1.webp')
+        ->assertAttributeContains('[data-result="x4"] img >> nth=1', 'src', 'sample-landscape-x4.webp')
         ->assertAttributeContains('[data-result="x4"] img >> nth=2', 'src', '1-transparent.png')
         ->assertNoJavaScriptErrors();
 });

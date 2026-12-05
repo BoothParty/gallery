@@ -4,29 +4,34 @@ use App\Enums\FrameLayer;
 use App\Enums\FrameOptionKind;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameVariant;
+use App\Jobs\ComposeFramePreviews;
 use App\Models\Frame;
 use App\Models\FrameLink;
 use App\Models\FrameOption;
 use App\Models\FramePage;
+use Illuminate\Support\Facades\Queue;
+
+beforeEach(function () {
+    Queue::fake([ComposeFramePreviews::class]);
+});
 
 /**
- * A published frame whose one-photo background (and overlay, when asked) is
- * downloaded; the four-photo variant only when asked too.
+ * A published frame with a one-photo background, the four-photo one when
+ * asked, and their images composed.
  */
-function catalogFrame(array $attributes = [], bool $withQuad = false, bool $withOverlay = false): Frame
+function catalogFrame(array $attributes = [], bool $withQuad = false): Frame
 {
     $frame = Frame::factory()->published()->create($attributes);
-    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, FramePage::factory()->for($frame)->downloaded("frames/{$frame->id}-x1")->create(['position' => 0]));
 
-    if ($withQuad) {
-        $frame->assignPage(FrameLayer::Background, FrameVariant::Quad, FramePage::factory()->for($frame)->downloaded("frames/{$frame->id}-x4")->create(['position' => 1]));
+    foreach ($withQuad ? FrameVariant::cases() : [FrameVariant::Single] as $position => $variant) {
+        $frame->assignPage(FrameLayer::Background, $variant, FramePage::factory()->for($frame)->downloaded("frames/{$frame->id}-{$variant->value}")->create(['position' => $position]));
+        $frame->forceFill([
+            Frame::thumbnailColumn($variant) => "frames/{$frame->uuid}/{$variant->value}-composed-thumb.webp",
+            Frame::previewColumn($variant) => "frames/{$frame->uuid}/{$variant->value}-composed.webp",
+        ])->save();
     }
 
-    if ($withOverlay) {
-        $frame->assignPage(FrameLayer::Overlay, FrameVariant::Single, FramePage::factory()->for($frame)->downloaded("frames/{$frame->id}-over")->create(['position' => 2]));
-    }
-
-    return $frame->fresh('pages');
+    return $frame;
 }
 
 it('answers 404 for an unknown token', function () {
@@ -36,7 +41,7 @@ it('answers 404 for an unknown token', function () {
 it('shows the client the frames they may browse, newest published first', function () {
     $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
     $older = catalogFrame(['name' => 'Arche dorée', 'published_at' => now()->subDay()]);
-    $newer = catalogFrame(['name' => 'Nuit étoilée'])->fresh('pages');
+    $newer = catalogFrame(['name' => 'Nuit étoilée']);
     catalogFrame(['hidden_at' => now()]);
     Frame::factory()->create();
 
@@ -50,41 +55,27 @@ it('shows the client the frames they may browse, newest published first', functi
             ->where('frames.0.id', $newer->uuid)
             ->where('frames.0.name', 'Nuit étoilée')
             ->where('frames.1.id', $older->uuid)
-            ->where('samplePhotos.portrait.x4', asset(config('frames.sample_photos.portrait.x4')))
         );
 });
 
-it('sends each variant as its background and its overlay without background', function () {
+it('sends each variant as its composed images, for the grid and the viewer', function () {
     $link = FrameLink::factory()->create();
-    $frame = catalogFrame(['orientation' => FrameOrientation::Landscape, 'width' => 1800, 'height' => 1200], withOverlay: true);
-    $background = $frame->pages->firstWhere('position', 0);
-    $overlay = $frame->pages->firstWhere('position', 2);
+    $frame = catalogFrame(['orientation' => FrameOrientation::Landscape, 'width' => 1800, 'height' => 1200]);
 
     $this->get($link->publicUrl())
         ->assertInertia(fn ($page) => $page
             ->where('frames.0.orientation', 'landscape')
             ->where('frames.0.width', 1800)
             ->where('frames.0.height', 1200)
-            ->where('frames.0.variants.x1', [
-                'background' => $background->thumbnailUrl(),
-                'overlay' => $overlay->transparentThumbnailUrl(),
-            ])
+            ->where('frames.0.variants.x1', $frame->previewUrls(FrameVariant::Single))
             ->where('frames.0.variants.x4', null)
         );
 });
 
-it('leaves out an overlay whose version without background is not downloaded yet', function () {
+it('leaves out a frame whose images are not composed yet', function () {
     $link = FrameLink::factory()->create();
-    $frame = catalogFrame(withOverlay: true);
-    $frame->pages->firstWhere('position', 2)->update(['transparent_image_path' => null, 'transparent_thumbnail_path' => null]);
-
-    $this->get($link->publicUrl())
-        ->assertInertia(fn ($page) => $page->where('frames.0.variants.x1.overlay', null));
-});
-
-it('leaves out a frame none of whose backgrounds is downloaded yet', function () {
-    $link = FrameLink::factory()->create();
-    Frame::factory()->published()->withPages()->create();
+    $frame = Frame::factory()->published()->create();
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, FramePage::factory()->for($frame)->downloaded('frames/new')->create());
 
     $this->get($link->publicUrl())
         ->assertInertia(fn ($page) => $page->has('frames', 0));
