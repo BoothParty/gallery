@@ -330,8 +330,8 @@ it('sends the favourites from their bar, and takes one out from the panel', func
         ->assertSee('Votre cadre est entre nos mains.')
         ->assertNoJavaScriptErrors();
 
-    expect($link->requests()->sole()->frames->modelKeys())->toBe([$arche->id])
-        ->and($link->favoriteFrames()->pluck('frames.id')->all())->toBe([$arche->id]);
+    expect($link->requests()->sole()->frames->modelKeys())->toBe([$arche->id]);
+    expectEventually($page, fn () => $link->favoriteFrames()->pluck('frames.id')->all(), [$arche->id]);
 });
 
 it('waits for what is missing before sending an idea of the client’s own, and closes on Escape', function () {
