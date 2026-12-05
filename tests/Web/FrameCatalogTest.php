@@ -10,6 +10,7 @@ use App\Models\FrameLink;
 use App\Models\FrameOption;
 use App\Models\FramePage;
 use Illuminate\Support\Facades\Queue;
+use Tests\BrowserPage;
 
 beforeEach(function () {
     Queue::fake([ComposeFramePreviews::class]);
@@ -72,6 +73,20 @@ it('tells the client when no frame is published yet', function () {
         ->assertMissing('[data-frames-count]')
         ->assertNoJavaScriptErrors();
 });
+
+/**
+ * Read a value back until it is the one expected. A heart shows at once and
+ * reaches the server after; the page keeps running between two reads, so
+ * the request is served meanwhile.
+ */
+function expectEventually(BrowserPage $page, Closure $value, mixed $expected): void
+{
+    for ($attempt = 0; $attempt < 50 && $value() !== $expected; $attempt++) {
+        $page->wait(0.1);
+    }
+
+    expect($value())->toBe($expected);
+}
 
 /**
  * Three frames to filter: a wedding in sage, a bohemian birthday in sage, an
@@ -223,7 +238,7 @@ it('hearts frames from the cards and the viewer, keeps them, and filters on them
         ->keys('.pswp', 'Escape')
         ->assertSeeIn('[data-favorites-bar]', '2 favoris');
 
-    expect($link->favoriteFrames()->pluck('uuid')->all())->toBe([$arche->uuid, $douceur->uuid]);
+    expectEventually($page, fn () => $link->favoriteFrames()->pluck('uuid')->all(), [$arche->uuid, $douceur->uuid]);
 
     $page->click('[aria-label="Retirer Douceur rose des favoris"]')
         ->click('[data-frames-filters] >> text=Favoris (1)')
@@ -231,7 +246,7 @@ it('hearts frames from the cards and the viewer, keeps them, and filters on them
         ->assertDontSee('Douceur rose')
         ->assertNoJavaScriptErrors();
 
-    expect($link->favoriteFrames()->pluck('uuid')->all())->toBe([$arche->uuid]);
+    expectEventually($page, fn () => $link->favoriteFrames()->pluck('uuid')->all(), [$arche->uuid]);
 });
 
 it('filters on the hearts from the phone bar, and hides the favourites bar behind the sheet', function () {
