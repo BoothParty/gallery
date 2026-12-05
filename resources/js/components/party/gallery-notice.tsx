@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 interface GalleryNoticeProps {
     heading: string;
     children: ReactNode;
+    /** A way out, under the message. */
+    action?: ReactNode;
 }
 
 /**
@@ -10,7 +12,7 @@ interface GalleryNoticeProps {
  * expired gallery. Keeps the `#gallery` anchor so the lightbox and the
  * infinite scroll always find the same element.
  */
-export default function GalleryNotice({ heading, children }: GalleryNoticeProps) {
+export default function GalleryNotice({ heading, children, action }: GalleryNoticeProps) {
     return (
         <div
             id="gallery"
@@ -19,6 +21,7 @@ export default function GalleryNotice({ heading, children }: GalleryNoticeProps)
         >
             <p className="font-serif text-[clamp(24px,3.4vw,34px)] leading-tight">{heading}</p>
             <p className="max-w-[44ch] text-[15px] leading-relaxed text-muted text-pretty">{children}</p>
+            {action}
         </div>
     );
 }

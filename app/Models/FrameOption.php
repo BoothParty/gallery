@@ -59,6 +59,23 @@ class FrameOption extends Model
     }
 
     /**
+     * One list of options, in its order, as the screens show it; colours come
+     * with their hex code.
+     *
+     * @return list<array{id: int, label: string, hex?: string}>
+     */
+    public static function listOf(FrameOptionKind $kind): array
+    {
+        return self::query()->ofKind($kind)->get()
+            ->map(fn (FrameOption $option): array => [
+                'id' => $option->id,
+                'label' => $option->label,
+                ...($kind === FrameOptionKind::Color ? ['hex' => $option->hex] : []),
+            ])
+            ->all();
+    }
+
+    /**
      * Replace the list of a kind by these options, in this order: those with
      * an id are renamed, the others created, the ones left out deleted. A
      * published frame that loses what made it publishable goes back to

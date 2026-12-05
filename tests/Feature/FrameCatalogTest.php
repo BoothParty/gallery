@@ -1,10 +1,12 @@
 <?php
 
 use App\Enums\FrameLayer;
+use App\Enums\FrameOptionKind;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameVariant;
 use App\Models\Frame;
 use App\Models\FrameLink;
+use App\Models\FrameOption;
 use App\Models\FramePage;
 
 /**
@@ -86,6 +88,26 @@ it('leaves out a frame none of whose backgrounds is downloaded yet', function ()
 
     $this->get($link->publicUrl())
         ->assertInertia(fn ($page) => $page->has('frames', 0));
+});
+
+it('sends what each frame is filtered by, and the lists in their order', function () {
+    $link = FrameLink::factory()->create();
+    $frame = catalogFrame();
+    $frame->update([
+        'color_id' => FrameOption::factory()->create(['kind' => FrameOptionKind::Color, 'label' => 'Vert sauge', 'hex' => '#8a9b7a', 'position' => 0])->id,
+        'theme_id' => FrameOption::factory()->create(['kind' => FrameOptionKind::Theme, 'label' => 'Bohème', 'position' => 0])->id,
+    ]);
+    $frame->addCategory(FrameOption::factory()->create(['label' => 'Mariage'])->id);
+
+    $this->get($link->publicUrl())
+        ->assertInertia(fn ($page) => $page
+            ->where('frames.0.categories', $frame->fresh()->categories->modelKeys())
+            ->where('frames.0.color', $frame->color_id)
+            ->where('frames.0.theme', $frame->theme_id)
+            ->where('options.categories', FrameOption::listOf(FrameOptionKind::Category))
+            ->where('options.colors', FrameOption::listOf(FrameOptionKind::Color))
+            ->where('options.themes', FrameOption::listOf(FrameOptionKind::Theme))
+        );
 });
 
 it('counts the visit', function () {

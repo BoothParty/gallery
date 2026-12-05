@@ -1,6 +1,7 @@
 import { Head } from '@inertiajs/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
+import { NO_FILTERS, matchesFilters, usedOptions, type FrameFilters, type FrameOptions } from '@/components/party/frame-filters';
 import FramePreview, { type CatalogFrame, type FrameOrientation, type FrameVariant, type SamplePhotos } from '@/components/party/frame-preview';
 import FramesStickyBar from '@/components/party/frames-sticky-bar';
 import GalleryNotice from '@/components/party/gallery-notice';
@@ -9,6 +10,7 @@ import PartyLayout from '@/layouts/party-layout';
 interface Props {
     link: { orientation: FrameOrientation };
     frames: CatalogFrame[];
+    options: FrameOptions;
     samplePhotos: SamplePhotos;
 }
 
@@ -32,10 +34,13 @@ function FrameGrid({ frames, variant, samplePhotos }: { frames: CatalogFrame[]; 
     );
 }
 
-export default function Frames({ link, frames, samplePhotos }: Props) {
+export default function Frames({ link, frames, options, samplePhotos }: Props) {
     const [variant, setVariant] = useState<FrameVariant>('x1');
-    const fitting = frames.filter((frame) => frame.orientation === link.orientation);
-    const adaptable = frames.filter((frame) => frame.orientation !== link.orientation);
+    const [filters, setFilters] = useState<FrameFilters>(NO_FILTERS);
+    const offered = useMemo(() => usedOptions(options, frames), [options, frames]);
+    const shown = frames.filter((frame) => matchesFilters(frame, filters));
+    const fitting = shown.filter((frame) => frame.orientation === link.orientation);
+    const adaptable = shown.filter((frame) => frame.orientation !== link.orientation);
     const otherOrientation: FrameOrientation = link.orientation === 'portrait' ? 'landscape' : 'portrait';
 
     return (
@@ -52,12 +57,36 @@ export default function Frames({ link, frames, samplePhotos }: Props) {
                 </p>
             </div>
 
-            {frames.length > 0 && <FramesStickyBar count={frames.length} variant={variant} onVariantChange={setVariant} />}
+            {frames.length > 0 && (
+                <FramesStickyBar
+                    count={shown.length}
+                    variant={variant}
+                    onVariantChange={setVariant}
+                    options={offered}
+                    filters={filters}
+                    onFiltersChange={setFilters}
+                />
+            )}
 
             <main className="mx-auto flex w-full max-w-[1440px] grow flex-col gap-[clamp(16px,2.4vw,26px)] px-4 pt-[clamp(18px,3vw,34px)] pb-[clamp(48px,6vw,88px)] sm:px-8 lg:px-12">
                 {frames.length === 0 ? (
                     <GalleryNotice heading="Les cadres arrivent bientôt">
                         Le studio prépare encore ses modèles. Revenez sur cette page un peu plus tard.
+                    </GalleryNotice>
+                ) : shown.length === 0 ? (
+                    <GalleryNotice
+                        heading="Aucun cadre pour ces filtres"
+                        action={
+                            <button
+                                type="button"
+                                onClick={() => setFilters(NO_FILTERS)}
+                                className="cursor-pointer rounded-full border border-ink/22 px-[22px] py-3 text-sm transition-colors hover:border-ink"
+                            >
+                                Voir tous les cadres
+                            </button>
+                        }
+                    >
+                        Essayez un autre événement ou une autre couleur : le studio peut aussi adapter un modèle à vos teintes.
                     </GalleryNotice>
                 ) : (
                     <>

@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Enums\FrameLayer;
+use App\Enums\FrameOptionKind;
 use App\Enums\FrameVariant;
 use App\Models\Frame;
 use App\Models\FrameLink;
+use App\Models\FrameOption;
 use App\Models\FramePage;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -22,7 +24,7 @@ class FrameLinkController extends Controller
     {
         $frameLink->recordVisit();
 
-        $frames = Frame::query()->visibleToClients()->with('pages')
+        $frames = Frame::query()->visibleToClients()->with(['pages', 'categories'])
             ->latest('published_at')->latest('id')->get()
             ->map(fn (Frame $frame): array => [
                 'id' => $frame->uuid,
@@ -30,6 +32,9 @@ class FrameLinkController extends Controller
                 'orientation' => $frame->orientation->value,
                 'width' => $frame->width,
                 'height' => $frame->height,
+                'categories' => $frame->categories->modelKeys(),
+                'color' => $frame->color_id,
+                'theme' => $frame->theme_id,
                 'variants' => [
                     'x1' => $this->variant($frame, FrameVariant::Single),
                     'x4' => $this->variant($frame, FrameVariant::Quad),
@@ -41,6 +46,11 @@ class FrameLinkController extends Controller
         return Inertia::render('party/frames', [
             'link' => ['orientation' => $frameLink->orientation->value],
             'frames' => $frames,
+            'options' => [
+                'categories' => FrameOption::listOf(FrameOptionKind::Category),
+                'colors' => FrameOption::listOf(FrameOptionKind::Color),
+                'themes' => FrameOption::listOf(FrameOptionKind::Theme),
+            ],
             'samplePhotos' => array_map(
                 fn (array $variants): array => array_map(asset(...), $variants),
                 config('frames.sample_photos'),

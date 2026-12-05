@@ -36,9 +36,9 @@ class FrameController extends Controller
                 Frame::query()->with(['pages', 'categories'])->latest()->latest('id')->get()
             )->resolve(),
             'options' => fn () => [
-                'categories' => $this->optionsOf(FrameOptionKind::Category),
-                'colors' => $this->optionsOf(FrameOptionKind::Color),
-                'themes' => $this->optionsOf(FrameOptionKind::Theme),
+                'categories' => FrameOption::listOf(FrameOptionKind::Category),
+                'colors' => FrameOption::listOf(FrameOptionKind::Color),
+                'themes' => FrameOption::listOf(FrameOptionKind::Theme),
             ],
             'canva' => fn () => $this->canvaState(),
             'samplePhotos' => fn () => array_map(
@@ -125,22 +125,6 @@ class FrameController extends Controller
         SyncCanvaFrames::dispatch();
 
         return to_route('admin.frames.index');
-    }
-
-    /**
-     * One list of options, in its order; colours come with their hex code.
-     *
-     * @return list<array{id: int, label: string, hex?: string}>
-     */
-    private function optionsOf(FrameOptionKind $kind): array
-    {
-        return FrameOption::query()->ofKind($kind)->get()
-            ->map(fn (FrameOption $option): array => [
-                'id' => $option->id,
-                'label' => $option->label,
-                ...($kind === FrameOptionKind::Color ? ['hex' => $option->hex] : []),
-            ])
-            ->all();
     }
 
     /**
