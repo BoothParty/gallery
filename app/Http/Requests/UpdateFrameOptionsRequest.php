@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\FrameOptionKind;
+use App\Models\Frame;
 use App\Models\FrameOption;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -11,7 +12,8 @@ use Illuminate\Validation\Rule;
 
 /**
  * The whole list of one kind, in the order to keep: existing values by id,
- * new ones without. Labels must be different, whatever their case. `base`
+ * new ones without. Labels must be different, whatever their case. Events
+ * may carry a line of help, themes the frame illustrating them. `base`
  * holds the ids of the list the dialog started from.
  */
 class UpdateFrameOptionsRequest extends FormRequest
@@ -38,6 +40,8 @@ class UpdateFrameOptionsRequest extends FormRequest
             'options.*.hex' => $isColor
                 ? ['required', 'string', 'regex:/^#[0-9a-f]{6}$/']
                 : ['prohibited'],
+            'options.*.help' => $kind === FrameOptionKind::Category ? ['nullable', 'string', 'max:120'] : ['prohibited'],
+            'options.*.sample_frame' => $kind === FrameOptionKind::Theme ? ['nullable', 'string', Rule::exists(Frame::class, 'uuid')] : ['prohibited'],
             'base' => ['present', 'list'],
             'base.*' => ['integer'],
         ];

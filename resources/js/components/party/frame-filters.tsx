@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { CatalogFrame } from '@/components/party/frame-preview';
 
-/** One value of a list frames are classified by; colours come with their swatch. */
+/** One value of a list frames are classified by: colours come with their swatch, events with a line of help, themes with the frame illustrating them. */
 export interface FrameOption {
     id: number;
     label: string;
     hex?: string;
+    help?: string | null;
+    sample_frame?: string | null;
 }
 
 export interface FrameOptions {

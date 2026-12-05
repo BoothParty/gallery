@@ -50,6 +50,7 @@ it('shows the frames of the booth first, the others as adaptable, in the version
     $landscape = browsableFrame('Nuit étoilée', FrameOrientation::Landscape, [FrameVariant::Single]);
 
     $page = browserPage(fn () => visit($link->publicUrl()));
+    skipWizard($page);
 
     $page->assertSee('Le cadre de vos photos')
         ->assertSeeIn('[data-frames-count]', '3')
@@ -89,6 +90,14 @@ function expectEventually(BrowserPage $page, Closure $value, mixed $expected): v
 }
 
 /**
+ * Close the questionnaire that opens at each visit.
+ */
+function skipWizard(BrowserPage $page): void
+{
+    $page->click('[data-frame-wizard] >> text=Voir tous les cadres');
+}
+
+/**
  * Three frames to filter: a wedding in sage, a bohemian birthday in sage, an
  * elegant wedding in navy. A fourth event nobody carries stays off the bar.
  */
@@ -123,6 +132,7 @@ it('filters by event, colour and theme combined, and resets', function () {
     $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
 
     $page = browserPage(fn () => visit($link->publicUrl()));
+    skipWizard($page);
 
     $page->assertSeeIn('[data-frames-count]', '3')
         ->assertDontSee('Baptême')
@@ -149,6 +159,7 @@ it('filters from the sheet on a phone', function () {
     $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
 
     $page = browserPage(fn () => visit($link->publicUrl()));
+    skipWizard($page);
 
     $page->resize(390, 844)
         ->assertSeeIn('[data-frames-count-compact]', '3 cadres')
@@ -168,6 +179,7 @@ it('opens a frame large, with its missing version said, and goes through the fra
     $landscape = browsableFrame('Nuit étoilée', FrameOrientation::Landscape, [FrameVariant::Single]);
 
     $page = browserPage(fn () => visit($link->publicUrl()));
+    skipWizard($page);
 
     $page->click('[aria-label="Voir Douceur rose en grand"]')
         ->assertPresent("[data-frame-viewer=\"{$quadOnly->uuid}\"]")
@@ -188,6 +200,7 @@ it('brings the other version to the front, and closes on a click beside the fram
     browsableFrame('Arche dorée', FrameOrientation::Portrait, [FrameVariant::Single, FrameVariant::Quad]);
 
     $page = browserPage(fn () => visit($link->publicUrl()));
+    skipWizard($page);
 
     $page->click('[aria-label="Voir Arche dorée en grand"]')
         ->assertPresent('.pswp [data-viewer-variant="x1"][aria-pressed="true"]')
@@ -206,6 +219,7 @@ it('shows one version at a time on a phone, with a toggle', function () {
     browsableFrame('Arche dorée', FrameOrientation::Portrait, [FrameVariant::Single, FrameVariant::Quad]);
 
     $page = browserPage(fn () => visit($link->publicUrl()));
+    skipWizard($page);
 
     $page->resize(390, 844)
         ->click('[aria-label="Voir Arche dorée en grand"]')
@@ -223,6 +237,7 @@ it('hearts frames from the cards and the viewer, keeps them, and filters on them
     $douceur = browsableFrame('Douceur rose', FrameOrientation::Portrait, [FrameVariant::Single]);
 
     $page = browserPage(fn () => visit($link->publicUrl()));
+    skipWizard($page);
 
     $page->click('[data-frames-filters] [aria-pressed] >> text=Favoris')
         ->assertSee('Pas encore de favoris')
@@ -276,6 +291,7 @@ it('filters on the hearts from the phone bar, and hides the favourites bar behin
     browsableFrame('Douceur rose', FrameOrientation::Portrait, [FrameVariant::Single]);
 
     $page = browserPage(fn () => visit($link->publicUrl()));
+    skipWizard($page);
 
     $page->resize(390, 844)
         ->assertPresent('[data-favorites-bar]:not([inert])')
@@ -292,6 +308,7 @@ it('sends the studio the frame chosen in the viewer', function () {
     $frame = browsableFrame('Arche dorée', FrameOrientation::Portrait, [FrameVariant::Single]);
 
     $page = browserPage(fn () => visit($link->publicUrl()));
+    skipWizard($page);
 
     $page->click('[aria-label="Voir Arche dorée en grand"]')
         ->click('.pswp >> text=Choisir ce cadre')
@@ -341,6 +358,7 @@ it('sends the favourites from their bar, and takes one out from the panel', func
     $link->favoriteFrames()->attach([$arche->id, $douceur->id]);
 
     $page = browserPage(fn () => visit($link->publicUrl()));
+    skipWizard($page);
 
     $page->click('[data-favorites-bar] >> text=Envoyer au studio')
         ->assertPresent('[role=tab][aria-selected="true"] >> text=Mes favoris (2)')
@@ -375,4 +393,65 @@ it('waits for what is missing before sending an idea of the client’s own, and 
         ->assertNoJavaScriptErrors();
 
     expect($link->requests()->count())->toBe(0);
+});
+
+it('asks the event, themes and colours at each visit, then filters and ranks the frames', function () {
+    $wedding = FrameOption::factory()->create(['kind' => FrameOptionKind::Category, 'label' => 'Mariage', 'help' => 'Cérémonie, cocktail, soirée']);
+    $birthday = FrameOption::factory()->create(['kind' => FrameOptionKind::Category, 'label' => 'Anniversaire']);
+    $boho = FrameOption::factory()->create(['kind' => FrameOptionKind::Theme, 'label' => 'Bohème']);
+    $elegant = FrameOption::factory()->create(['kind' => FrameOptionKind::Theme, 'label' => 'Élégant']);
+    $sage = FrameOption::factory()->create(['kind' => FrameOptionKind::Color, 'label' => 'Vert sauge', 'hex' => '#8a9b7a']);
+    $navy = FrameOption::factory()->create(['kind' => FrameOptionKind::Color, 'label' => 'Bleu marine', 'hex' => '#1f3349']);
+    $make = function (string $name, $category, $theme, $color) {
+        $frame = browsableFrame($name, FrameOrientation::Portrait, [FrameVariant::Single]);
+        $frame->categories()->sync([$category->id]);
+        $frame->update(['theme_id' => $theme->id, 'color_id' => $color->id]);
+
+        return $frame;
+    };
+    $classic = $make('Arche dorée', $wedding, $elegant, $navy);
+    $leafy = $make('Eucalyptus', $wedding, $boho, $sage);
+    $make('Confettis', $birthday, $boho, $navy);
+    $boho->update(['sample_frame_id' => $leafy->id]);
+    $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
+
+    $page = browserPage(fn () => visit($link->publicUrl()));
+
+    $page->assertSeeIn('[data-frame-wizard]', 'Quel est votre événement ?')
+        ->assertSeeIn('[data-frame-wizard]', 'Cérémonie, cocktail, soirée')
+        ->assertSeeIn('[data-wizard-count]', '3 cadres correspondent')
+        ->assertSeeIn('[data-frame-wizard]', 'Passer')
+        ->click('[data-frame-wizard] >> text=Mariage')
+        ->assertSeeIn('[data-frame-wizard]', 'Quelle ambiance vous ressemble ?')
+        ->assertSeeIn('[data-wizard-count]', '2 cadres correspondent')
+        ->assertPresent('[data-frame-wizard] button[aria-pressed] >> text=Bohème')
+        ->assertCount('[data-frame-wizard] img', 1)
+        ->click('[data-frame-wizard] >> text=Bohème')
+        ->click('[data-frame-wizard] >> text=Continuer')
+        ->assertSeeIn('[data-frame-wizard]', 'Des couleurs en tête ?')
+        ->click('[data-frame-wizard] >> text=Vert sauge')
+        ->click('[data-frame-wizard] >> text=Voir mes cadres')
+        ->assertSeeIn('[data-answers]', 'Mariage · Bohème · Vert sauge')
+        ->assertSeeIn('[data-frames-count]', '2')
+        ->assertDontSee('Confettis')
+        ->assertPresent("[data-frame=\"{$leafy->uuid}\"] [data-recommended]")
+        ->assertMissing("[data-frame=\"{$classic->uuid}\"] [data-recommended]")
+        ->assertPresent("[data-frame=\"{$leafy->uuid}\"] + [data-frame=\"{$classic->uuid}\"]")
+        ->click('[data-answers] >> text=Effacer')
+        ->assertMissing('[data-answers]')
+        ->assertMissing('[data-recommended]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('leaves the questionnaire on Escape without filtering', function () {
+    browsableFrame('Arche dorée', FrameOrientation::Portrait, [FrameVariant::Single]);
+    $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
+
+    $page = browserPage(fn () => visit($link->publicUrl()));
+
+    $page->keys('[data-frame-wizard]', 'Escape')
+        ->assertAttribute('[data-frame-wizard]', 'inert', '')
+        ->assertMissing('[data-answers]')
+        ->assertSeeIn('[data-frames-count]', '1')
+        ->assertNoJavaScriptErrors();
 });
