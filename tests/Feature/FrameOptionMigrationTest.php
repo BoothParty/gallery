@@ -8,13 +8,17 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /*
-| These tests roll the migration back and play it again. MySQL commits at
-| each schema change, so the test transaction cannot undo what they do: the
-| next test starts from a database migrated afresh.
+| These tests roll the migration back and play it again, with the one moving
+| colours and themes to the pivot that came after it. MySQL commits at each
+| schema change, so the test transaction cannot undo what they do: the next
+| test starts from a database migrated afresh.
 */
 
 beforeEach(function () {
-    $this->migration = 'database/migrations/2026_12_03_141947_create_frame_options_table.php';
+    $this->migration = [
+        'database/migrations/2026_12_03_141947_create_frame_options_table.php',
+        'database/migrations/2026_12_05_175051_move_frame_colors_and_themes_to_pivot.php',
+    ];
 
     expect(Schema::hasTable('frames'))->toBeTrue();
 });
@@ -55,8 +59,8 @@ it('moves the categories, colour and theme of existing frames into options', fun
         ->and($column('theme', 'label'))->toBe(['Boho & nature', 'Elegant & classic', 'Festive & colourful', 'Minimalist', 'Night & glitter'])
         ->and($column('theme', 'hex'))->toBe(array_fill(0, 5, null))
         ->and($column('theme', 'position'))->toBe(range(0, 4))
-        ->and($frame->color->label)->toBe('Sage green')
-        ->and($frame->theme->label)->toBe('Boho & nature')
+        ->and($frame->colors->pluck('label')->all())->toBe(['Sage green'])
+        ->and($frame->themes->pluck('label')->all())->toBe(['Boho & nature'])
         ->and($frame->categories->pluck('label')->all())->toBe(['Wedding', 'Party'])
         ->and(array_filter(['categories', 'color', 'theme'], fn (string $column) => Schema::hasColumn('frames', $column)))->toBe([]);
 });
@@ -82,8 +86,8 @@ it('skips the category entries that are not text', function () {
 });
 
 it('gives the frames their old values back when rolled back, then moves them again', function () {
-    $classified = Frame::factory()->withCategories('Party', 'Wedding')->withColor('Sage green')->withTheme('Boho & nature')->create();
-    $custom = Frame::factory()->withCategories('Garden party')->withColor('Lilac')->withTheme('Rock')->create();
+    $classified = Frame::factory()->withCategories('Party', 'Wedding')->withColors('Sage green')->withThemes('Boho & nature')->create();
+    $custom = Frame::factory()->withCategories('Garden party')->withColors('Lilac')->withThemes('Rock')->create();
 
     $this->artisan('migrate:rollback', ['--path' => $this->migration])->assertSuccessful();
 
@@ -106,9 +110,9 @@ it('gives the frames their old values back when rolled back, then moves them aga
 
     expect(FrameOption::count())->toBe(21)
         ->and($classified->categories->pluck('label')->all())->toBe(['Wedding', 'Party'])
-        ->and($classified->color->label)->toBe('Sage green')
-        ->and($classified->theme->label)->toBe('Boho & nature')
+        ->and($classified->colors->pluck('label')->all())->toBe(['Sage green'])
+        ->and($classified->themes->pluck('label')->all())->toBe(['Boho & nature'])
         ->and($custom->categories)->toBeEmpty()
-        ->and($custom->color)->toBeNull()
-        ->and($custom->theme)->toBeNull();
+        ->and($custom->colors)->toBeEmpty()
+        ->and($custom->themes)->toBeEmpty();
 });

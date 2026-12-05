@@ -1,4 +1,4 @@
-import type { FrameChange, FrameData, FrameLayer, FrameOptions, FramePageData, FrameVariant, SlotAssignment } from "@/components/frames/types"
+import type { FrameChange, FrameData, FrameLayer, FrameOptionKind, FrameOptions, FramePageData, FrameVariant, SlotAssignment } from "@/components/frames/types"
 
 export const VARIANTS: FrameVariant[] = ["x1", "x4"]
 
@@ -10,14 +10,24 @@ export const LAYER_LABELS: Record<FrameLayer, string> = { background: "Backgroun
 
 export const ORIENTATION_LABELS = { portrait: "Portrait", landscape: "Landscape" } as const
 
+export const OPTION_KINDS: FrameOptionKind[] = ["category", "color", "theme"]
+
+/** The field of `FrameData` holding the values of each list. */
+export const OPTION_LIST = { category: "categories", color: "colors", theme: "themes" } as const satisfies Record<FrameOptionKind, keyof FrameData>
+
+/** The change adding a value of a list to a frame, or taking it away when the frame has it. */
+export function toggleOption(frame: FrameData, kind: FrameOptionKind, id: number): FrameChange {
+    return { [`${frame[OPTION_LIST[kind]].includes(id) ? "remove" : "add"}_${kind}`]: id }
+}
+
 /** The variants without a background yet, one-photo first: same rule as `Frame::missingVariants()`. */
 export function missingVariants(frame: FrameData): FrameVariant[] {
     return VARIANTS.filter((variant) => frame.slots.background[variant] === null)
 }
 
-/** A category, a colour and a theme to be found and a background to be seen: same rule as `Frame::canBePublished()`. */
+/** At least a category, a colour and a theme to be found and a background to be seen: same rule as `Frame::canBePublished()`. */
 export function canBePublished(frame: FrameData): boolean {
-    return frame.categories.length > 0 && frame.color !== null && frame.theme !== null && missingVariants(frame).length < VARIANTS.length
+    return OPTION_KINDS.every((kind) => frame[OPTION_LIST[kind]].length > 0) && missingVariants(frame).length < VARIANTS.length
 }
 
 /** The first thing to fix on a design waiting for review, or null when nothing stands out. */
@@ -27,10 +37,10 @@ export function warningFor(frame: FrameData): string | null {
     if (frame.categories.length === 0) {
         return "No category: pick one before publishing."
     }
-    if (frame.color === null) {
+    if (frame.colors.length === 0) {
         return "No colour: pick one before publishing."
     }
-    if (frame.theme === null) {
+    if (frame.themes.length === 0) {
         return "No theme: pick one before publishing."
     }
     if (missing.length === VARIANTS.length) {
@@ -88,15 +98,23 @@ export function applyAssignments(frame: FrameData, assignments: SlotAssignment[]
 
 /** A change as the server applies it (`Frame::applyChange()`), to show it before the server answers. */
 export function applyChange(frame: FrameData, change: FrameChange): FrameData {
-    const { add_category: added, remove_category: removed, assignments = [], ...fields } = change
-
-    return {
+    const { assignments = [], name, orientation, hidden } = change
+    const next = {
         ...applyAssignments(frame, assignments),
-        ...fields,
-        categories: added !== undefined && !frame.categories.includes(added)
-            ? [...frame.categories, added]
-            : frame.categories.filter((category) => category !== removed),
+        ...(name !== undefined && { name }),
+        ...(orientation !== undefined && { orientation }),
+        ...(hidden !== undefined && { hidden }),
     }
+
+    for (const kind of OPTION_KINDS) {
+        const added = change[`add_${kind}`]
+        const removed = change[`remove_${kind}`]
+        const values = next[OPTION_LIST[kind]]
+
+        next[OPTION_LIST[kind]] = added !== undefined && !values.includes(added) ? [...values, added] : values.filter((id) => id !== removed)
+    }
+
+    return next
 }
 
 /** The layer a page is used in and for which variants, or null when no slot uses it. */
@@ -136,8 +154,8 @@ export function matchesSearch(frame: FrameData, query: string, options: FrameOpt
         frame.name,
         frame.canva.title,
         ...options.categories.filter((option) => frame.categories.includes(option.id)).map((option) => option.label),
-        options.colors.find((option) => option.id === frame.color)?.label,
-        options.themes.find((option) => option.id === frame.theme)?.label,
+        ...options.colors.filter((option) => frame.colors.includes(option.id)).map((option) => option.label),
+        ...options.themes.filter((option) => frame.themes.includes(option.id)).map((option) => option.label),
     ].join(" ")
 
     return fold(haystack).includes(needle)
@@ -153,20 +171,12 @@ export function plural(count: number, word: string): string {
  * frame carrying a removed value goes back when, without it, it could no longer be published, even for something
  * else it already lacked.
  */
-export function framesBackToReview(frames: FrameData[], kind: "category" | "color" | "theme", removedIds: number[]): number {
+export function framesBackToReview(frames: FrameData[], kind: FrameOptionKind, removedIds: number[]): number {
     const removed = new Set(removedIds)
+    const list = OPTION_LIST[kind]
 
-    return frames.filter((frame) => {
-        if (frame.status !== "published") {
-            return false
-        }
-        if (kind === "category") {
-            return frame.categories.some((id) => removed.has(id))
-                && !canBePublished({ ...frame, categories: frame.categories.filter((id) => !removed.has(id)) })
-        }
-
-        const value = frame[kind]
-
-        return value !== null && removed.has(value) && !canBePublished({ ...frame, [kind]: null })
-    }).length
+    return frames.filter((frame) => frame.status === "published"
+        && frame[list].some((id) => removed.has(id))
+        && !canBePublished({ ...frame, [list]: frame[list].filter((id) => !removed.has(id)) }),
+    ).length
 }

@@ -1,8 +1,8 @@
 import { CheckIcon, ChevronDownIcon, MinusIcon } from "lucide-react"
 
 import { FrameColorSwatch } from "@/components/frames/frame-color-swatch"
-import { ORIENTATION_LABELS, plural } from "@/components/frames/frame-rules"
-import type { FrameData, FrameOrientation } from "@/components/frames/types"
+import { OPTION_KINDS, OPTION_LIST, ORIENTATION_LABELS, plural } from "@/components/frames/frame-rules"
+import type { FrameData, FrameOptionKind, FrameOrientation } from "@/components/frames/types"
 import { useFrameOptions } from "@/components/frames/use-frame-options"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -11,15 +11,16 @@ import { cn } from "@/lib/utils"
 type FrameBulkBarProps = {
     /** The selected frames still on screen: every action applies to them only. */
     frames: FrameData[]
-    onToggleCategory: (category: number, everyFrameHasIt: boolean) => void
+    /** Adds a category, a colour or a theme to the frames, or takes it away when every one of them has it. */
+    onToggleOption: (kind: FrameOptionKind, id: number, everyFrameHasIt: boolean) => void
     onOrientation: (orientation: FrameOrientation) => void
-    onColor: (color: number) => void
-    onTheme: (theme: number) => void
     onVisibility: (hidden: boolean) => void
     onClear: () => void
 }
 
 type Coverage = "all" | "some" | "none"
+
+const MENU_LABELS: Record<FrameOptionKind, string> = { category: "Categories", color: "Colours", theme: "Themes" }
 
 /** The bar's buttons, light on its dark background. */
 const onDark = "text-background hover:bg-background/10 hover:text-background"
@@ -39,8 +40,8 @@ function Mark({ state }: { state: Coverage }) {
     )
 }
 
-export function FrameBulkBar({ frames, onToggleCategory, onOrientation, onColor, onTheme, onVisibility, onClear }: FrameBulkBarProps) {
-    const { categories, colors, themes } = useFrameOptions()
+export function FrameBulkBar({ frames, onToggleOption, onOrientation, onVisibility, onClear }: FrameBulkBarProps) {
+    const options = useFrameOptions()
 
     if (frames.length === 0) {
         return null
@@ -53,64 +54,35 @@ export function FrameBulkBar({ frames, onToggleCategory, onOrientation, onColor,
         >
             <span className="mr-2 tabular-nums">{plural(frames.length, "frame")} selected</span>
 
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <Button size="sm" variant="outline" className={cn("border-background/25 bg-transparent", onDark)}>
-                        Categories <ChevronDownIcon />
-                    </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                    {categories.map((category) => {
-                        const state = coverage(frames, (frame) => frame.categories.includes(category.id))
+            {OPTION_KINDS.map((kind) => (
+                <DropdownMenu key={kind}>
+                    <DropdownMenuTrigger asChild>
+                        <Button size="sm" variant="outline" className={cn("border-background/25 bg-transparent", onDark)}>
+                            {MENU_LABELS[kind]} <ChevronDownIcon />
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                        {options[OPTION_LIST[kind]].map((option) => {
+                            const state = coverage(frames, (frame) => frame[OPTION_LIST[kind]].includes(option.id))
 
-                        return (
-                            <DropdownMenuItem
-                                key={category.id}
-                                onSelect={(event) => {
-                                    event.preventDefault()
-                                    onToggleCategory(category.id, state === "all")
-                                }}
-                            >
-                                <Mark state={state} />
-                                {category.label}
-                            </DropdownMenuItem>
-                        )
-                    })}
-                </DropdownMenuContent>
-            </DropdownMenu>
-
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <Button size="sm" variant="outline" className={cn("border-background/25 bg-transparent", onDark)}>
-                        Colour <ChevronDownIcon />
-                    </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                    {colors.map((color) => (
-                        <DropdownMenuItem key={color.id} onSelect={() => onColor(color.id)}>
-                            <Mark state={coverage(frames, (frame) => frame.color === color.id)} />
-                            <FrameColorSwatch decorative hex={color.hex} label={color.label} className="size-3.5" />
-                            {color.label}
-                        </DropdownMenuItem>
-                    ))}
-                </DropdownMenuContent>
-            </DropdownMenu>
-
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <Button size="sm" variant="outline" className={cn("border-background/25 bg-transparent", onDark)}>
-                        Theme <ChevronDownIcon />
-                    </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                    {themes.map((theme) => (
-                        <DropdownMenuItem key={theme.id} onSelect={() => onTheme(theme.id)}>
-                            <Mark state={coverage(frames, (frame) => frame.theme === theme.id)} />
-                            {theme.label}
-                        </DropdownMenuItem>
-                    ))}
-                </DropdownMenuContent>
-            </DropdownMenu>
+                            return (
+                                <DropdownMenuItem
+                                    key={option.id}
+                                    onSelect={(event) => {
+                                        // The menu stays open to pick several values.
+                                        event.preventDefault()
+                                        onToggleOption(kind, option.id, state === "all")
+                                    }}
+                                >
+                                    <Mark state={state} />
+                                    {"hex" in option && <FrameColorSwatch decorative hex={option.hex} label={option.label} className="size-3.5" />}
+                                    {option.label}
+                                </DropdownMenuItem>
+                            )
+                        })}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            ))}
 
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>

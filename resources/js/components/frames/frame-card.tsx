@@ -17,8 +17,8 @@ type FrameCardProps = {
 
 export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCardProps) {
     const { colors, themes } = useFrameOptions()
-    const color = colors.find((option) => option.id === frame.color)
-    const theme = themes.find((option) => option.id === frame.theme)
+    const frameColors = colors.filter((option) => frame.colors.includes(option.id))
+    const frameThemes = themes.filter((option) => frame.themes.includes(option.id))
 
     return (
         <div
@@ -73,16 +73,17 @@ export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCard
                     </div>
                     <span className="text-xs text-muted-foreground">{ORIENTATION_LABELS[frame.orientation]}</span>
                 </div>
-                {(color || theme) && (
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        {color && (
-                            <span className="inline-flex min-w-0 items-center gap-1" data-frame-color={color.id} data-option-label={color.label}>
-                                <FrameColorSwatch decorative hex={color.hex} label={color.label} className="size-3.5" />
-                                <span className="truncate">{color.label}</span>
+                {(frameColors.length > 0 || frameThemes.length > 0) && (
+                    <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                        {frameColors.map((color) => (
+                            <span key={color.id} className="inline-flex min-w-0 items-center gap-1" data-frame-color={color.id} data-option-label={color.label}>
+                                {/* A single colour is named beside its swatch; several only show their swatches, named on hover. */}
+                                <FrameColorSwatch decorative={frameColors.length === 1} hex={color.hex} label={color.label} className="size-3.5" />
+                                {frameColors.length === 1 && <span className="truncate">{color.label}</span>}
                             </span>
-                        )}
-                        {color && theme && <span aria-hidden>·</span>}
-                        {theme && <span className="truncate">{theme.label}</span>}
+                        ))}
+                        {frameColors.length > 0 && frameThemes.length > 0 && <span aria-hidden>·</span>}
+                        {frameThemes.length > 0 && <span className="truncate">{frameThemes.map((theme) => theme.label).join(", ")}</span>}
                     </div>
                 )}
             </div>

@@ -31,8 +31,8 @@ export const NO_FILTERS: FrameFilters = { category: null, color: null, theme: nu
 export function matchesFilters(frame: CatalogFrame, filters: FrameFilters, favorites: string[]): boolean {
     return (
         (filters.category === null || frame.categories.includes(filters.category)) &&
-        (filters.color === null || frame.color === filters.color) &&
-        (filters.theme === null || frame.theme === filters.theme) &&
+        (filters.color === null || frame.colors.includes(filters.color)) &&
+        (filters.theme === null || frame.themes.includes(filters.theme)) &&
         (!filters.favorites || favorites.includes(frame.id))
     );
 }
@@ -45,8 +45,8 @@ export function activeFilterCount(filters: FrameFilters): number {
 export function usedOptions(options: FrameOptions, frames: CatalogFrame[]): FrameOptions {
     return {
         categories: options.categories.filter((option) => frames.some((frame) => frame.categories.includes(option.id))),
-        colors: options.colors.filter((option) => frames.some((frame) => frame.color === option.id)),
-        themes: options.themes.filter((option) => frames.some((frame) => frame.theme === option.id)),
+        colors: options.colors.filter((option) => frames.some((frame) => frame.colors.includes(option.id))),
+        themes: options.themes.filter((option) => frames.some((frame) => frame.themes.includes(option.id))),
     };
 }
 

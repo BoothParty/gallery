@@ -11,9 +11,9 @@ import { FrameIgnoredRow, FrameReviewRow } from "@/components/frames/frame-revie
 import { FrameSheet } from "@/components/frames/frame-sheet"
 import { ORIENTATION_LABELS, applyChange, matchesSearch, plural } from "@/components/frames/frame-rules"
 import { FrameFilterMenu } from "@/components/frames/frame-filter-menu"
-import { FrameOptionsDialog, frameOptionsTitle, type FrameOptionKind } from "@/components/frames/frame-options-dialog"
+import { FrameOptionsDialog, frameOptionsTitle } from "@/components/frames/frame-options-dialog"
 import { segment } from "@/components/frames/frame-ui"
-import type { CanvaState, FrameChange, FrameData, FrameOptions, FrameOrientation } from "@/components/frames/types"
+import type { CanvaState, FrameChange, FrameData, FrameOptionKind, FrameOptions, FrameOrientation } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -110,8 +110,8 @@ export default function FramesIndex({ frames, canva, options, ...sidebar }: Page
 
     const shown = useMemo(() => library.filter((frame) =>
         (category === "all" || frame.categories.includes(category))
-        && (color === "all" || frame.color === color)
-        && (theme === "all" || frame.theme === theme)
+        && (color === "all" || frame.colors.includes(color))
+        && (theme === "all" || frame.themes.includes(theme))
         && (orientation === "all" || frame.orientation === orientation)
         && matchesSearch(frame, search, options),
     ), [library, category, color, theme, orientation, search, options])
@@ -303,12 +303,8 @@ export default function FramesIndex({ frames, canva, options, ...sidebar }: Page
 
                     <FrameBulkBar
                         frames={selected}
-                        onToggleCategory={(category, everyFrameHasIt) => updateSelected(
-                            everyFrameHasIt ? { remove_category: category } : { add_category: category },
-                        )}
+                        onToggleOption={(kind, id, everyFrameHasIt) => updateSelected({ [`${everyFrameHasIt ? "remove" : "add"}_${kind}`]: id })}
                         onOrientation={(value) => updateSelected({ orientation: value })}
-                        onColor={(value) => updateSelected({ color: value })}
-                        onTheme={(value) => updateSelected({ theme: value })}
                         onVisibility={setSelectedVisibility}
                         onClear={() => setSelection(new Set())}
                     />

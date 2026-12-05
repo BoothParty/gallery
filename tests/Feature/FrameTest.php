@@ -104,17 +104,18 @@ it('falls back on the full image for a page downloaded before thumbnails', funct
         ->and($page->transparentThumbnailUrl())->toContain('frames/0t-thumb.webp');
 });
 
-it('adds and removes a category only once', function () {
-    [$wedding, $party] = [frameOptionId('Wedding'), frameOptionId('Party')];
-    $frame = Frame::factory()->withCategories('Wedding')->create();
+it('adds and removes an option only once, leaving the other lists alone', function () {
+    [$wedding, $party, $blue] = [frameOptionId('Wedding'), frameOptionId('Party'), frameOptionId('Blue')];
+    $frame = Frame::factory()->withCategories('Wedding')->withColors('Blue')->create();
 
-    $frame->addCategory($wedding);
-    $frame->addCategory($party);
+    $frame->addOption(FrameOptionKind::Category, $wedding);
+    $frame->addOption(FrameOptionKind::Category, $party);
     expect($frame->fresh()->categories->modelKeys())->toBe([$wedding, $party]);
 
-    $frame->removeCategory($wedding);
-    $frame->removeCategory($wedding);
-    expect($frame->fresh()->categories->modelKeys())->toBe([$party]);
+    $frame->removeOption(FrameOptionKind::Category, $wedding);
+    $frame->removeOption(FrameOptionKind::Category, $wedding);
+    expect($frame->fresh()->categories->modelKeys())->toBe([$party])
+        ->and($frame->fresh()->colors->modelKeys())->toBe([$blue]);
 });
 
 it('keeps the date a frame was first hidden', function () {
@@ -157,32 +158,34 @@ it('gives a new frame one default category, colour and theme, and takes them all
 
     expect($frame->categories)->toHaveCount(1)
         ->and($frame->categories->first()->kind)->toBe(FrameOptionKind::Category)
-        ->and($frame->color->kind)->toBe(FrameOptionKind::Color)
-        ->and($frame->theme->kind)->toBe(FrameOptionKind::Theme)
+        ->and($frame->colors)->toHaveCount(1)
+        ->and($frame->colors->first()->kind)->toBe(FrameOptionKind::Color)
+        ->and($frame->themes)->toHaveCount(1)
+        ->and($frame->themes->first()->kind)->toBe(FrameOptionKind::Theme)
         ->and($unclassified->categories)->toBeEmpty()
-        ->and($unclassified->color)->toBeNull()
-        ->and($unclassified->theme)->toBeNull()
+        ->and($unclassified->colors)->toBeEmpty()
+        ->and($unclassified->themes)->toBeEmpty()
         ->and(FrameOption::count())->toBe(21);
 });
 
 it('gives a frame options outside the defaults, with a grey swatch for a colour', function () {
-    $frame = Frame::factory()->withColor('Lilac')->withTheme('Rock')->withCategories('Garden party')->create();
+    $frame = Frame::factory()->withColors('Lilac')->withThemes('Rock')->withCategories('Garden party')->create();
 
-    expect($frame->color->hex)->toBe('#999999')
-        ->and($frame->theme->hex)->toBeNull()
-        ->and($frame->theme->kind)->toBe(FrameOptionKind::Theme)
+    expect($frame->colors->sole()->hex)->toBe('#999999')
+        ->and($frame->themes->sole()->hex)->toBeNull()
+        ->and($frame->themes->sole()->kind)->toBe(FrameOptionKind::Theme)
         ->and($frame->categories->pluck('label')->all())->toBe(['Garden party'])
-        ->and(Frame::factory()->withColor('Lilac')->create()->color_id)->toBe($frame->color_id);
+        ->and(Frame::factory()->withColors('Lilac')->create()->colors->modelKeys())->toBe($frame->colors->modelKeys());
 });
 
 it('loses an option deleted from the list', function () {
-    $frame = Frame::factory()->withCategories('Wedding', 'Party')->withColor('Blue')->create();
+    $frame = Frame::factory()->withCategories('Wedding', 'Party')->withColors('Blue')->create();
 
     FrameOption::find(frameOptionId('Blue'))->delete();
     FrameOption::find(frameOptionId('Party'))->delete();
 
     $frame->refresh();
-    expect($frame->color_id)->toBeNull()
+    expect($frame->colors)->toBeEmpty()
         ->and($frame->categories->pluck('label')->all())->toBe(['Wedding']);
 });
 
@@ -345,16 +348,16 @@ it('needs a colour and a theme to be published', function () {
     expect($frame->canBePublished())->toBeFalse()
         ->and(fn () => $frame->publish())->toThrow(FrameNotPublishable::class, 'needs a category, a colour, a theme and a background page before it is published.');
 
-    $frame->update(['color_id' => frameOptionId('Dusty pink')]);
+    $frame->addOption(FrameOptionKind::Color, frameOptionId('Dusty pink'));
     expect($frame->canBePublished())->toBeFalse();
 
-    $frame->update(['theme_id' => frameOptionId('Minimalist')]);
+    $frame->addOption(FrameOptionKind::Theme, frameOptionId('Minimalist'));
     expect($frame->canBePublished())->toBeTrue();
 });
 
-it('keeps the colour and theme of a published frame', function () {
-    $frame = Frame::factory()->withPages()->published()->withColor('Dusty pink')->withTheme('Minimalist')->create();
+it('keeps the last colour and theme of a published frame', function () {
+    $frame = Frame::factory()->withPages()->published()->withColors('Dusty pink')->withThemes('Minimalist')->create();
 
-    expect(fn () => DB::transaction(fn () => $frame->applyChange(['color' => null])))->toThrow(FrameNotPublishable::class, 'needs a category, a colour, a theme and a background page to stay in the library.')
-        ->and($frame->fresh()->color->label)->toBe('Dusty pink');
+    expect(fn () => DB::transaction(fn () => $frame->applyChange(['remove_color' => frameOptionId('Dusty pink')])))->toThrow(FrameNotPublishable::class, 'needs a category, a colour, a theme and a background page to stay in the library.')
+        ->and($frame->fresh()->colors->pluck('label')->all())->toBe(['Dusty pink']);
 });

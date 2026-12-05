@@ -349,7 +349,7 @@ it('asks for exactly one bulk change on known frames', function () {
 });
 
 it('sends the options, in their order, with the frames', function () {
-    $frame = Frame::factory()->withCategories('Party', 'Wedding')->withColor('Terracotta')->withTheme('Festive & colourful')->create();
+    $frame = Frame::factory()->withCategories('Party', 'Wedding')->withColors('Terracotta')->withThemes('Festive & colourful')->create();
     FrameOption::find(frameOptionId('Wedding'))->update(['position' => 99]);
 
     $this->get(route('admin.frames.index'))
@@ -365,54 +365,63 @@ it('sends the options, in their order, with the frames', function () {
             ->missing('themes')
             ->where('frames.0.id', $frame->uuid)
             ->where('frames.0.categories', [frameOptionId('Party'), frameOptionId('Wedding')])
-            ->where('frames.0.color', frameOptionId('Terracotta'))
-            ->where('frames.0.theme', frameOptionId('Festive & colourful')));
+            ->where('frames.0.colors', [frameOptionId('Terracotta')])
+            ->where('frames.0.themes', [frameOptionId('Festive & colourful')]));
 });
 
-it('sets the colour and theme of a frame, the last one sent winning', function () {
+it('adds and removes colours and themes of a frame, one at a time', function () {
     $frame = Frame::factory()->unclassified()->create();
 
-    $this->patch(route('admin.frames.update', $frame), ['color' => frameOptionId('Sage green')])->assertSessionHasNoErrors();
-    $this->patch(route('admin.frames.update', $frame), ['color' => frameOptionId('Neon')]);
-    $this->patch(route('admin.frames.update', $frame), ['theme' => frameOptionId('Boho & nature')]);
+    $this->patch(route('admin.frames.update', $frame), ['add_color' => frameOptionId('Neon')])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.update', $frame), ['add_color' => frameOptionId('Sage green')]);
+    $this->patch(route('admin.frames.update', $frame), ['add_color' => frameOptionId('Sage green')]);
+    $this->patch(route('admin.frames.update', $frame), ['add_theme' => frameOptionId('Minimalist')]);
+    $this->patch(route('admin.frames.update', $frame), ['add_theme' => frameOptionId('Boho & nature')]);
 
-    expect($frame->refresh()->color->label)->toBe('Neon')->and($frame->theme->label)->toBe('Boho & nature');
+    expect($frame->refresh()->colors->pluck('label')->all())->toBe(['Sage green', 'Neon'])
+        ->and($frame->themes->pluck('label')->all())->toBe(['Boho & nature', 'Minimalist']);
 
-    $this->patch(route('admin.frames.update', $frame), ['color' => null])->assertSessionHasNoErrors();
-    expect($frame->refresh()->color)->toBeNull();
+    $this->patch(route('admin.frames.update', $frame), ['remove_color' => frameOptionId('Neon')])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.update', $frame), ['remove_theme' => frameOptionId('Boho & nature')])->assertSessionHasNoErrors();
+
+    expect($frame->refresh()->colors->pluck('label')->all())->toBe(['Sage green'])
+        ->and($frame->themes->pluck('label')->all())->toBe(['Minimalist']);
+
+    $this->patch(route('admin.frames.update', $frame), ['add_color' => frameOptionId('Blue'), 'remove_color' => frameOptionId('Sage green')])->assertSessionHasErrors('add_color');
 });
 
 it('refuses an unknown colour or theme', function () {
-    $frame = Frame::factory()->withColor('Dusty pink')->withTheme('Minimalist')->create();
+    $frame = Frame::factory()->withColors('Dusty pink')->withThemes('Minimalist')->create();
 
-    $this->patch(route('admin.frames.update', $frame), ['color' => 'violet'])->assertSessionHasErrors('color');
-    $this->patch(route('admin.frames.update', $frame), ['theme' => 999999])->assertSessionHasErrors('theme');
+    $this->patch(route('admin.frames.update', $frame), ['add_color' => 'violet'])->assertSessionHasErrors('add_color');
+    $this->patch(route('admin.frames.update', $frame), ['add_theme' => 999999])->assertSessionHasErrors('add_theme');
 
-    expect($frame->refresh()->color->label)->toBe('Dusty pink')->and($frame->theme->label)->toBe('Minimalist');
+    expect($frame->refresh()->colors->pluck('label')->all())->toBe(['Dusty pink'])->and($frame->themes->pluck('label')->all())->toBe(['Minimalist']);
 });
 
 it('refuses an option of another kind or one that no longer exists', function () {
-    $frame = Frame::factory()->withCategories('Wedding')->withColor('Dusty pink')->withTheme('Minimalist')->create();
+    $frame = Frame::factory()->withCategories('Wedding')->withColors('Dusty pink')->withThemes('Minimalist')->create();
     $deleted = FrameOption::factory()->category()->create();
     $deleted->delete();
 
-    $this->patch(route('admin.frames.update', $frame), ['color' => frameOptionId('Boho & nature')])->assertSessionHasErrors('color');
-    $this->patch(route('admin.frames.update', $frame), ['theme' => frameOptionId('Blue')])->assertSessionHasErrors('theme');
+    $this->patch(route('admin.frames.update', $frame), ['add_color' => frameOptionId('Boho & nature')])->assertSessionHasErrors('add_color');
+    $this->patch(route('admin.frames.update', $frame), ['remove_theme' => frameOptionId('Blue')])->assertSessionHasErrors('remove_theme');
     $this->patch(route('admin.frames.update', $frame), ['add_category' => $deleted->id])->assertSessionHasErrors('add_category');
     $this->patch(route('admin.frames.update', $frame), ['remove_category' => frameOptionId('Neon')])->assertSessionHasErrors('remove_category');
-    $this->patch(route('admin.frames.bulk-update'), ['frames' => [$frame->uuid], 'color' => frameOptionId('Wedding')])->assertSessionHasErrors('color');
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => [$frame->uuid], 'add_color' => frameOptionId('Wedding')])->assertSessionHasErrors('add_color');
     $this->patch(route('admin.frames.bulk-update'), ['frames' => [$frame->uuid], 'add_category' => $deleted->id])->assertSessionHasErrors('add_category');
 
     $frame->refresh();
-    expect($frame->color->label)->toBe('Dusty pink')
-        ->and($frame->theme->label)->toBe('Minimalist')
+    expect($frame->colors->pluck('label')->all())->toBe(['Dusty pink'])
+        ->and($frame->themes->pluck('label')->all())->toBe(['Minimalist'])
         ->and($frame->categories->pluck('label')->all())->toBe(['Wedding']);
 });
 
-it('refuses an option deleted between the validation and the save', function (string $field, string $kind, string $request) {
+it('refuses an option deleted between the validation and the save', function (string $kind, string $request) {
     $frame = Frame::factory()->unclassified()->create();
     $option = FrameOption::factory()->{$kind}()->create();
     $this->app->afterResolving($request, fn () => $option->delete());
+    $field = "add_{$kind}";
 
     $bulk = $request === BulkUpdateFramesRequest::class;
     $this->patch(
@@ -421,57 +430,57 @@ it('refuses an option deleted between the validation and the save', function (st
     )->assertSessionHasErrors($field);
 
     $frame->refresh();
-    expect($frame->color_id)->toBeNull()
-        ->and($frame->theme_id)->toBeNull()
+    expect($frame->colors)->toBeEmpty()
+        ->and($frame->themes)->toBeEmpty()
         ->and($frame->categories)->toBeEmpty();
-})->with([
-    'colour' => ['color', 'color'],
-    'theme' => ['theme', 'theme'],
-    'category' => ['add_category', 'category'],
-])->with([
+})->with(['color', 'theme', 'category'])->with([
     'one frame' => UpdateFrameRequest::class,
     'in bulk' => BulkUpdateFramesRequest::class,
 ]);
 
-it('refuses to clear the colour or theme of a published frame', function () {
-    $frame = Frame::factory()->withPages()->published()->withColor('Dusty pink')->withTheme('Minimalist')->create(['name' => 'Garde']);
+it('refuses to take the last colour or theme of a published frame away', function () {
+    $frame = Frame::factory()->withPages()->published()->withColors('Dusty pink', 'Blue')->withThemes('Minimalist')->create(['name' => 'Garde']);
     $error = ['frame' => 'The frame “Garde” needs a category, a colour, a theme and a background page to stay in the library.'];
 
-    $this->patch(route('admin.frames.update', $frame), ['color' => null])->assertSessionHasErrors($error);
-    $this->patch(route('admin.frames.update', $frame), ['theme' => null])->assertSessionHasErrors($error);
+    $this->patch(route('admin.frames.update', $frame), ['remove_color' => frameOptionId('Blue')])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.update', $frame), ['remove_color' => frameOptionId('Dusty pink')])->assertSessionHasErrors($error);
+    $this->patch(route('admin.frames.update', $frame), ['remove_theme' => frameOptionId('Minimalist')])->assertSessionHasErrors($error);
 
-    expect($frame->refresh()->color->label)->toBe('Dusty pink')->and($frame->theme->label)->toBe('Minimalist');
+    expect($frame->refresh()->colors->pluck('label')->all())->toBe(['Dusty pink'])->and($frame->themes->pluck('label')->all())->toBe(['Minimalist']);
 });
 
 it('lets a published frame without colour or theme receive them, one at a time', function () {
     $frame = Frame::factory()->withPages()->published()->unclassified()->withCategories('Wedding')->create(['name' => 'Ancien']);
 
     $this->patch(route('admin.frames.update', $frame), ['name' => 'Ancien renommé'])->assertSessionHasNoErrors();
-    $this->patch(route('admin.frames.update', $frame), ['color' => frameOptionId('Sage green')])->assertSessionHasNoErrors();
-    $this->patch(route('admin.frames.update', $frame), ['theme' => frameOptionId('Boho & nature')])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.update', $frame), ['add_color' => frameOptionId('Sage green')])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.update', $frame), ['add_theme' => frameOptionId('Boho & nature')])->assertSessionHasNoErrors();
 
     $frame->refresh();
 
     expect($frame->name)->toBe('Ancien renommé')
-        ->and($frame->color->label)->toBe('Sage green')
-        ->and($frame->theme->label)->toBe('Boho & nature');
+        ->and($frame->colors->pluck('label')->all())->toBe(['Sage green'])
+        ->and($frame->themes->pluck('label')->all())->toBe(['Boho & nature']);
 });
 
-it('changes the colour or theme of the selected frames', function () {
-    [$rose, $minimal, $night, $festive] = [frameOptionId('Dusty pink'), frameOptionId('Minimalist'), frameOptionId('Night & gold'), frameOptionId('Festive & colourful')];
-    [$first, $second] = Frame::factory()->count(2)->withColor('Cream & gold')->withTheme('Elegant & classic')->create();
-    $other = Frame::factory()->withColor('Cream & gold')->withTheme('Elegant & classic')->create();
+it('adds and removes a colour or a theme on the selected frames', function () {
+    [$rose, $minimal, $night] = [frameOptionId('Dusty pink'), frameOptionId('Minimalist'), frameOptionId('Night & gold')];
+    [$first, $second] = Frame::factory()->count(2)->withColors('Cream & gold')->withThemes('Elegant & classic')->create();
+    $other = Frame::factory()->withColors('Cream & gold')->withThemes('Elegant & classic')->create();
     $ids = [$first->uuid, $second->uuid];
+    $labels = fn (Frame $frame, string $list) => $frame->refresh()->{$list}->pluck('label')->all();
 
-    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'color' => $rose])->assertSessionHasNoErrors();
-    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'theme' => $minimal])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'add_color' => $rose])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'add_theme' => $minimal])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'remove_color' => frameOptionId('Cream & gold')])->assertSessionHasNoErrors();
 
-    expect($first->refresh()->color_id)->toBe($rose)->and($first->theme_id)->toBe($minimal)
-        ->and($second->refresh()->color_id)->toBe($rose)->and($second->theme_id)->toBe($minimal)
-        ->and($other->refresh()->color->label)->toBe('Cream & gold')->and($other->theme->label)->toBe('Elegant & classic');
+    expect($labels($first, 'colors'))->toBe(['Dusty pink'])->and($labels($first, 'themes'))->toBe(['Elegant & classic', 'Minimalist'])
+        ->and($labels($second, 'colors'))->toBe(['Dusty pink'])->and($labels($second, 'themes'))->toBe(['Elegant & classic', 'Minimalist'])
+        ->and($labels($other, 'colors'))->toBe(['Cream & gold'])->and($labels($other, 'themes'))->toBe(['Elegant & classic']);
 
-    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'color' => $night, 'hidden' => true])->assertSessionHasErrors();
-    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'color' => $night, 'theme' => $festive])->assertSessionHasErrors();
-    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'color' => null])->assertSessionHasErrors();
-    expect($first->refresh()->color_id)->toBe($rose);
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'add_color' => $night, 'hidden' => true])->assertSessionHasErrors();
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'add_color' => $night, 'remove_theme' => $minimal])->assertSessionHasErrors();
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'add_color' => null])->assertSessionHasErrors();
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids])->assertSessionHasErrors();
+    expect($labels($first, 'colors'))->toBe(['Dusty pink']);
 });

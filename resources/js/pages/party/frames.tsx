@@ -99,7 +99,7 @@ function FavoritesBar({ frames, options, hidden, onSend }: FavoritesBarProps) {
             <span className="flex pl-1">
                 {frames.slice(0, 3).map((frame, index) => (
                     <span key={frame.id} className={`rounded-full shadow-[0_0_0_2px_var(--color-ink)] ${index > 0 ? '-ml-[7px]' : ''}`}>
-                        <Swatch hex={options.colors.find((color) => color.id === frame.color)?.hex} size={22} />
+                        <Swatch hex={options.colors.find((color) => frame.colors.includes(color.id))?.hex} size={22} />
                     </span>
                 ))}
             </span>

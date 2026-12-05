@@ -33,7 +33,7 @@ class FrameController extends Controller
         return Inertia::render('admin/frames/index', [
             ...$adminDashboardDataService->sidebarData(),
             'frames' => fn () => FrameResource::collection(
-                Frame::query()->with(['pages', 'categories'])->latest()->latest('id')->get()
+                Frame::query()->with(['pages', 'categories', 'colors', 'themes'])->latest()->latest('id')->get()
             )->resolve(),
             'options' => fn () => [
                 'categories' => FrameOption::listOf(FrameOptionKind::Category),
@@ -76,7 +76,7 @@ class FrameController extends Controller
             $change = $request->safe()->except('frames');
 
             FrameOption::lockReferencedBy($change);
-            $frames = Frame::query()->with('categories')->whereIn('uuid', $request->validated('frames'))->lockForUpdate()->get();
+            $frames = Frame::query()->with(['categories', 'colors', 'themes'])->whereIn('uuid', $request->validated('frames'))->lockForUpdate()->get();
 
             $frames->each(fn (Frame $frame) => $frame->applyChange($change));
         });

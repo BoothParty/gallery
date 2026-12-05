@@ -84,17 +84,16 @@ it('leaves out a frame whose images are not composed yet', function () {
 it('sends what each frame is filtered by, and the lists in their order', function () {
     $link = FrameLink::factory()->create();
     $frame = catalogFrame();
-    $frame->update([
-        'color_id' => FrameOption::factory()->create(['kind' => FrameOptionKind::Color, 'label' => 'Vert sauge', 'hex' => '#8a9b7a', 'position' => 0])->id,
-        'theme_id' => FrameOption::factory()->create(['kind' => FrameOptionKind::Theme, 'label' => 'Bohème', 'position' => 0])->id,
-    ]);
-    $frame->addCategory(FrameOption::factory()->create(['label' => 'Mariage'])->id);
+    $frame->addOption(FrameOptionKind::Color, FrameOption::factory()->create(['kind' => FrameOptionKind::Color, 'label' => 'Vert sauge', 'hex' => '#8a9b7a', 'position' => 0])->id);
+    $frame->addOption(FrameOptionKind::Theme, FrameOption::factory()->create(['kind' => FrameOptionKind::Theme, 'label' => 'Bohème', 'position' => 0])->id);
+    $frame->addOption(FrameOptionKind::Category, FrameOption::factory()->create(['label' => 'Mariage'])->id);
+    $frame = $frame->fresh();
 
     $this->get($link->publicUrl())
         ->assertInertia(fn ($page) => $page
-            ->where('frames.0.categories', $frame->fresh()->categories->modelKeys())
-            ->where('frames.0.color', $frame->color_id)
-            ->where('frames.0.theme', $frame->theme_id)
+            ->where('frames.0.categories', $frame->categories->modelKeys())
+            ->where('frames.0.colors', $frame->colors->modelKeys())
+            ->where('frames.0.themes', $frame->themes->modelKeys())
             ->where('options.categories', FrameOption::listOf(FrameOptionKind::Category))
             ->where('options.colors', FrameOption::listOf(FrameOptionKind::Color))
             ->where('options.themes', FrameOption::listOf(FrameOptionKind::Theme))

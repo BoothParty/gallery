@@ -150,7 +150,9 @@ class FrameOption extends Model
             }
 
             return Frame::query()
-                ->with(['categories' => fn (BelongsToMany $categories) => $categories->sharedLock()])
+                ->with(collect(FrameOptionKind::cases())->mapWithKeys(fn (FrameOptionKind $each) => [
+                    $each->relation() => fn (BelongsToMany $options) => $options->sharedLock(),
+                ])->all())
                 ->whereIn('id', $carriers)
                 ->where('status', FrameStatus::Published)
                 ->lockForUpdate()
@@ -173,9 +175,9 @@ class FrameOption extends Model
      */
     public static function lockReferencedBy(array $change): void
     {
-        $fields = ['add_category' => FrameOptionKind::Category, 'color' => FrameOptionKind::Color, 'theme' => FrameOptionKind::Theme];
+        foreach (FrameOptionKind::cases() as $kind) {
+            $field = "add_{$kind->value}";
 
-        foreach ($fields as $field => $kind) {
             if (isset($change[$field]) && self::query()->whereKey($change[$field])->where('kind', $kind)->sharedLock()->first() === null) {
                 throw ValidationException::withMessages([$field => __('validation.exists', ['attribute' => str_replace('_', ' ', $field)])]);
             }
@@ -190,10 +192,6 @@ class FrameOption extends Model
      */
     private static function framesCarrying(FrameOptionKind $kind, Collection $optionIds): Builder
     {
-        return match ($kind) {
-            FrameOptionKind::Category => Frame::query()->whereHas('categories', fn (Builder $categories) => $categories->whereIn('frame_options.id', $optionIds)),
-            FrameOptionKind::Color => Frame::query()->whereIn('color_id', $optionIds),
-            FrameOptionKind::Theme => Frame::query()->whereIn('theme_id', $optionIds),
-        };
+        return Frame::query()->whereHas($kind->relation(), fn (Builder $options) => $options->whereIn('frame_options.id', $optionIds));
     }
 }

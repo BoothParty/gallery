@@ -43,6 +43,19 @@ function browsableFrame(string $name, FrameOrientation $orientation, array $vari
     return $frame;
 }
 
+/**
+ * Put these options on a frame in place of the ones of their lists the
+ * factory gave it.
+ */
+function classifyFrame(Frame $frame, FrameOption ...$options): void
+{
+    foreach ($options as $option) {
+        $current = $frame->options($option->kind);
+        $current->detach($current->pluck('frame_options.id')->all());
+        $frame->addOption($option->kind, $option->id);
+    }
+}
+
 it('shows the frames of the booth first, the others as adaptable, in the version asked', function () {
     $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
     $both = browsableFrame('Arche dorée', FrameOrientation::Portrait, [FrameVariant::Single, FrameVariant::Quad]);
@@ -114,8 +127,7 @@ function filterableFrames(): array
 
     $make = function (string $name, $category, $color, $theme) {
         $frame = browsableFrame($name, FrameOrientation::Portrait, [FrameVariant::Single]);
-        $frame->categories()->sync([$category->id]);
-        $frame->update(['color_id' => $color->id, 'theme_id' => $theme->id]);
+        classifyFrame($frame, $category, $color, $theme);
 
         return $frame;
     };
@@ -406,8 +418,7 @@ it('asks the event, themes and colours at each visit, then filters and ranks the
     $navy = FrameOption::factory()->create(['kind' => FrameOptionKind::Color, 'label' => 'Bleu marine', 'hex' => '#1f3349']);
     $make = function (string $name, $category, $theme, $color) {
         $frame = browsableFrame($name, FrameOrientation::Portrait, [FrameVariant::Single]);
-        $frame->categories()->sync([$category->id]);
-        $frame->update(['theme_id' => $theme->id, 'color_id' => $color->id]);
+        classifyFrame($frame, $category, $theme, $color);
 
         return $frame;
     };
