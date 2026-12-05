@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreFrameLinkRequest;
 use App\Http\Requests\UpdateFrameLinkRequest;
 use App\Models\FrameLink;
+use App\Models\FrameRequest;
 use App\Services\AdminDashboardDataService;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -20,7 +21,7 @@ class FrameLinkController extends Controller
     {
         return Inertia::render('admin/frame-links/index', [
             ...$adminDashboardDataService->sidebarData(),
-            'rows' => FrameLink::query()->with('notionLink')->withCount('favoriteFrames')->latest()->latest('id')->get()
+            'rows' => FrameLink::query()->with(['notionLink', 'requests.frames'])->withCount('favoriteFrames')->latest()->latest('id')->get()
                 ->map(fn (FrameLink $link): array => [
                     'id' => $link->id,
                     'client_name' => $link->client_name,
@@ -32,6 +33,15 @@ class FrameLinkController extends Controller
                     'created_at' => $link->created_at?->toIso8601String(),
                     'public_url' => $link->publicUrl(),
                     'notion_link' => $link->notionLinkData(),
+                    'requests' => $link->requests->map(fn (FrameRequest $request): array => [
+                        'id' => $request->id,
+                        'mode' => $request->mode->value,
+                        'frames' => $request->frames->pluck('name'),
+                        'comment' => $request->comment,
+                        'client_name' => $request->client_name,
+                        'client_email' => $request->client_email,
+                        'created_at' => $request->created_at?->toIso8601String(),
+                    ]),
                 ]),
             'notion_enabled' => filled(config('services.notion.token')),
         ]);

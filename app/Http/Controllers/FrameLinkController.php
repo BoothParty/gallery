@@ -43,7 +43,12 @@ class FrameLinkController extends Controller
             ]);
 
         return Inertia::render('party/frames', [
-            'link' => ['orientation' => $frameLink->orientation->value, 'url' => $frameLink->publicUrl()],
+            'link' => [
+                'orientation' => $frameLink->orientation->value,
+                'url' => $frameLink->publicUrl(),
+                'client_name' => $frameLink->client_name,
+                'client_email' => $frameLink->client_email,
+            ],
             'frames' => $frames,
             'options' => fn () => [
                 'categories' => FrameOption::listOf(FrameOptionKind::Category),
