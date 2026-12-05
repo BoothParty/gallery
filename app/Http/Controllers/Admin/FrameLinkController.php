@@ -20,13 +20,14 @@ class FrameLinkController extends Controller
     {
         return Inertia::render('admin/frame-links/index', [
             ...$adminDashboardDataService->sidebarData(),
-            'rows' => FrameLink::query()->with('notionLink')->latest()->latest('id')->get()
+            'rows' => FrameLink::query()->with('notionLink')->withCount('favoriteFrames')->latest()->latest('id')->get()
                 ->map(fn (FrameLink $link): array => [
                     'id' => $link->id,
                     'client_name' => $link->client_name,
                     'client_email' => $link->client_email,
                     'orientation' => $link->orientation->value,
                     'views' => $link->views,
+                    'favorites' => $link->favorite_frames_count,
                     'last_visited_at' => $link->last_visited_at?->toIso8601String(),
                     'created_at' => $link->created_at?->toIso8601String(),
                     'public_url' => $link->publicUrl(),

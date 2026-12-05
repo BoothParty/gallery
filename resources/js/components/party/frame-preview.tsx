@@ -84,3 +84,12 @@ export function VariantIcon({ variant }: { variant: FrameVariant }) {
         </span>
     );
 }
+
+/** The heart of favourites, filled once the frame is one. */
+export function HeartIcon({ filled, size = 16 }: { filled: boolean; size?: number }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z" />
+        </svg>
+    );
+}

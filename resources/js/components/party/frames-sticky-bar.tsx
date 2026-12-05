@@ -1,5 +1,3 @@
-import { useState } from 'react';
-
 import {
     FilterMenu,
     FilterSheet,
@@ -9,7 +7,7 @@ import {
     type FrameFilters,
     type FrameOptions,
 } from '@/components/party/frame-filters';
-import { VARIANT_LABELS, VariantIcon, type FrameVariant } from '@/components/party/frame-preview';
+import { HeartIcon, VARIANT_LABELS, VariantIcon, type FrameVariant } from '@/components/party/frame-preview';
 
 interface FramesStickyBarProps {
     /** Frames left once filtered. */
@@ -19,6 +17,11 @@ interface FramesStickyBarProps {
     options: FrameOptions;
     filters: FrameFilters;
     onFiltersChange: (filters: FrameFilters) => void;
+    /** How many of the frames shown the client hearted. */
+    favoriteCount: number;
+    /** The phone's filter sheet, which the page hides its floating bar behind. */
+    sheetOpen: boolean;
+    onSheetOpenChange: (open: boolean) => void;
 }
 
 function VariantToggle({ variant, onChange, compact }: { variant: FrameVariant; onChange: (variant: FrameVariant) => void; compact: boolean }) {
@@ -48,8 +51,19 @@ function VariantToggle({ variant, onChange, compact }: { variant: FrameVariant; 
  * frames are left, and which version the previews show. On a phone the
  * filters move to a sheet behind a « Filtres » button.
  */
-export default function FramesStickyBar({ count, variant, onVariantChange, options, filters, onFiltersChange }: FramesStickyBarProps) {
-    const [sheetOpen, setSheetOpen] = useState(false);
+export default function FramesStickyBar({
+    count,
+    variant,
+    onVariantChange,
+    options,
+    filters,
+    onFiltersChange,
+    favoriteCount,
+    sheetOpen,
+    onSheetOpenChange: setSheetOpen,
+}: FramesStickyBarProps) {
+    const favoritesLabel = favoriteCount > 0 ? `Favoris (${favoriteCount})` : 'Favoris';
+    const toggleFavorites = () => onFiltersChange({ ...filters, favorites: !filters.favorites });
     const activeCount = activeFilterCount(filters);
     const noun = count > 1 ? 'cadres' : 'cadre';
 
@@ -75,6 +89,17 @@ export default function FramesStickyBar({ count, variant, onVariantChange, optio
                     <span data-frames-count-compact className="min-w-0 flex-1 truncate text-xs text-muted">
                         {count} {noun}
                     </span>
+                    <button
+                        type="button"
+                        aria-pressed={filters.favorites}
+                        aria-label={favoritesLabel}
+                        onClick={toggleFavorites}
+                        className={`flex size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full border ${
+                            filters.favorites ? 'border-ink bg-ink text-cream' : 'border-ink/18 text-ink'
+                        }`}
+                    >
+                        <HeartIcon filled={filters.favorites} size={15} />
+                    </button>
                     <VariantToggle variant={variant} onChange={onVariantChange} compact />
                 </div>
 
@@ -122,6 +147,17 @@ export default function FramesStickyBar({ count, variant, onVariantChange, optio
                                 onChange={(theme) => onFiltersChange({ ...filters, theme })}
                             />
                         )}
+                        <button
+                            type="button"
+                            aria-pressed={filters.favorites}
+                            onClick={toggleFavorites}
+                            className={`inline-flex cursor-pointer items-center gap-[7px] rounded-full border px-3.5 py-[7px] whitespace-nowrap transition-colors ${
+                                filters.favorites ? 'border-ink bg-ink text-cream' : 'border-ink/16 text-ink hover:border-ink/40'
+                            }`}
+                        >
+                            <HeartIcon filled={filters.favorites} size={13} />
+                            {favoritesLabel}
+                        </button>
                         <div className="flex-1" />
                         {activeCount > 0 && (
                             <button type="button" onClick={() => onFiltersChange(NO_FILTERS)} className="cursor-pointer text-xs text-muted hover:text-ink">

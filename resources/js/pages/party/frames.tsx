@@ -1,51 +1,146 @@
-import { Head } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 
-import { NO_FILTERS, matchesFilters, usedOptions, type FrameFilters, type FrameOptions } from '@/components/party/frame-filters';
-import FramePreview, { ORIENTATION_NAMES, type CatalogFrame, type FrameOrientation, type FrameVariant } from '@/components/party/frame-preview';
+import { NO_FILTERS, Swatch, matchesFilters, usedOptions, type FrameFilters, type FrameOptions } from '@/components/party/frame-filters';
+import FramePreview, { HeartIcon, ORIENTATION_NAMES, type CatalogFrame, type FrameOrientation, type FrameVariant } from '@/components/party/frame-preview';
 import { useFrameViewer } from '@/components/party/frame-viewer';
 import FramesStickyBar from '@/components/party/frames-sticky-bar';
 import GalleryNotice from '@/components/party/gallery-notice';
 import PartyLayout from '@/layouts/party-layout';
+import { onAnyFailure } from '@/lib/request-failure';
 
 interface Props {
-    link: { orientation: FrameOrientation };
+    link: { orientation: FrameOrientation; url: string };
     frames: CatalogFrame[];
     options: FrameOptions;
+    /** Ids of the frames the client hearted, in the order they did. */
+    favorites: string[];
+}
+
+interface FrameGridProps {
+    frames: CatalogFrame[];
+    variant: FrameVariant;
+    onOpen: (id: string) => void;
+    favorites: string[];
+    onToggleFavorite: (id: string) => void;
 }
 
 /** Previews fill a 316 px tall cell: portrait frames by their height, landscape ones by their width. */
 const TILE_EDGE: Record<FrameOrientation, number> = { portrait: 262, landscape: 232 };
 
-function FrameGrid({ frames, variant, onOpen }: { frames: CatalogFrame[]; variant: FrameVariant; onOpen: (id: string) => void }) {
+function FrameGrid({ frames, variant, onOpen, favorites, onToggleFavorite }: FrameGridProps) {
     return (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))] gap-x-3 gap-y-[clamp(22px,3vw,36px)] sm:gap-x-5">
-            {frames.map((frame) => (
-                <article key={frame.id} data-frame={frame.id} className="flex flex-col gap-3">
-                    <button
-                        type="button"
-                        onClick={() => onOpen(frame.id)}
-                        aria-label={`Voir ${frame.name} en grand`}
-                        className="flex h-[316px] cursor-zoom-in items-center justify-center rounded-[3px] bg-placeholder px-3"
-                    >
-                        <FramePreview frame={frame} variant={variant} edge={TILE_EDGE[frame.orientation]} />
-                    </button>
-                    <h2 className="px-0.5 font-serif text-[22px] leading-tight">{frame.name}</h2>
-                </article>
-            ))}
+            {frames.map((frame) => {
+                const favorite = favorites.includes(frame.id);
+
+                return (
+                    <article key={frame.id} data-frame={frame.id} className="flex flex-col gap-3">
+                        <div className="relative">
+                            <button
+                                type="button"
+                                onClick={() => onOpen(frame.id)}
+                                aria-label={`Voir ${frame.name} en grand`}
+                                className="flex h-[316px] w-full cursor-zoom-in items-center justify-center rounded-[3px] bg-placeholder px-3"
+                            >
+                                <FramePreview frame={frame} variant={variant} edge={TILE_EDGE[frame.orientation]} />
+                            </button>
+                            <button
+                                type="button"
+                                aria-pressed={favorite}
+                                aria-label={favorite ? `Retirer ${frame.name} des favoris` : `Ajouter ${frame.name} aux favoris`}
+                                onClick={() => onToggleFavorite(frame.id)}
+                                className={`absolute top-2.5 right-2.5 flex size-9 cursor-pointer items-center justify-center rounded-full bg-cream/94 shadow-[0_1px_3px_rgba(23,21,18,0.14)] transition-transform hover:scale-108 ${
+                                    favorite ? 'text-heart' : 'text-ink'
+                                }`}
+                            >
+                                <HeartIcon filled={favorite} />
+                            </button>
+                        </div>
+                        <h2 className="px-0.5 font-serif text-[22px] leading-tight">{frame.name}</h2>
+                    </article>
+                );
+            })}
         </div>
     );
 }
 
-export default function Frames({ link, frames, options }: Props) {
+/** Follows the client down the page once they hearted a frame: up to three of their colours and how many. */
+function FavoritesBar({ frames, options, hidden }: { frames: CatalogFrame[]; options: FrameOptions; hidden: boolean }) {
+    const shown = !hidden && frames.length > 0;
+
+    return (
+        <div
+            data-favorites-bar
+            aria-hidden={!shown}
+            className={`fixed bottom-[72px] left-1/2 z-30 flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-3.5 rounded-full bg-ink py-[7px] pr-[18px] pl-3.5 text-cream shadow-[0_12px_32px_rgba(20,18,15,0.25)] transition-[opacity,translate] duration-250 ${
+                shown ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-5 opacity-0'
+            }`}
+        >
+            <span className="flex pl-1">
+                {frames.slice(0, 3).map((frame, index) => (
+                    <span key={frame.id} className={`rounded-full shadow-[0_0_0_2px_var(--color-ink)] ${index > 0 ? '-ml-[7px]' : ''}`}>
+                        <Swatch hex={options.colors.find((color) => color.id === frame.color)?.hex} size={22} />
+                    </span>
+                ))}
+            </span>
+            <span className="text-sm whitespace-nowrap">
+                {frames.length} {frames.length > 1 ? 'favoris' : 'favori'}
+            </span>
+        </div>
+    );
+}
+
+export default function Frames({ link, frames, options, favorites }: Props) {
     const [variant, setVariant] = useState<FrameVariant>('x1');
     const [filters, setFilters] = useState<FrameFilters>(NO_FILTERS);
+    const [sheetOpen, setSheetOpen] = useState(false);
     const offered = useMemo(() => usedOptions(options, frames), [options, frames]);
-    const shown = frames.filter((frame) => matchesFilters(frame, filters));
+    const shown = frames.filter((frame) => matchesFilters(frame, filters, favorites));
     const fitting = shown.filter((frame) => frame.orientation === link.orientation);
     const adaptable = shown.filter((frame) => frame.orientation !== link.orientation);
     const otherOrientation: FrameOrientation = link.orientation === 'portrait' ? 'landscape' : 'portrait';
-    const { open, viewer } = useFrameViewer({ frames: [...fitting, ...adaptable], variant, orientation: link.orientation });
+    // A hearted frame the studio took off the catalogue since is not counted.
+    const favoriteFrames = favorites.flatMap((id) => frames.find((frame) => frame.id === id) ?? []);
+
+    /** Shown at once; the server's answer confirms it, or a failure takes it back. */
+    const toggleFavorite = (id: string) => {
+        const adding = !favorites.includes(id);
+        const visit = router.optimistic<Props>((props) => ({
+            favorites: adding ? [...props.favorites, id] : props.favorites.filter((favorite) => favorite !== id),
+        }));
+        const visitOptions = { preserveScroll: true, preserveState: true, only: ['favorites'], ...onAnyFailure(() => {}) };
+        const url = `${link.url}/favoris/${id}`;
+
+        if (adding) {
+            visit.put(url, {}, visitOptions);
+        } else {
+            visit.delete(url, visitOptions);
+        }
+    };
+
+    const { open, viewer } = useFrameViewer({
+        frames: [...fitting, ...adaptable],
+        variant,
+        orientation: link.orientation,
+        actions: (frame) => {
+            const favorite = favorites.includes(frame.id);
+
+            return (
+                <button
+                    type="button"
+                    aria-pressed={favorite}
+                    onClick={() => toggleFavorite(frame.id)}
+                    className="inline-flex cursor-pointer items-center gap-[9px] rounded-full border border-cream/28 px-4 py-[11px] text-[13px] text-cream hover:border-cream md:px-[22px] md:py-[13px] md:text-sm"
+                >
+                    <HeartIcon filled={favorite} size={15} />
+                    {favorite ? 'Dans mes favoris' : 'Ajouter aux favoris'}
+                </button>
+            );
+        },
+    });
+    const noFavoritesYet = filters.favorites && favoriteFrames.length === 0;
+    const grid = { variant, onOpen: open, favorites, onToggleFavorite: toggleFavorite };
 
     return (
         <PartyLayout>
@@ -69,6 +164,9 @@ export default function Frames({ link, frames, options }: Props) {
                     options={offered}
                     filters={filters}
                     onFiltersChange={setFilters}
+                    favoriteCount={favoriteFrames.length}
+                    sheetOpen={sheetOpen}
+                    onSheetOpenChange={setSheetOpen}
                 />
             )}
 
@@ -79,7 +177,7 @@ export default function Frames({ link, frames, options }: Props) {
                     </GalleryNotice>
                 ) : shown.length === 0 ? (
                     <GalleryNotice
-                        heading="Aucun cadre pour ces filtres"
+                        heading={noFavoritesYet ? 'Pas encore de favoris' : 'Aucun cadre pour ces filtres'}
                         action={
                             <button
                                 type="button"
@@ -90,11 +188,13 @@ export default function Frames({ link, frames, options }: Props) {
                             </button>
                         }
                     >
-                        Essayez un autre événement ou une autre couleur : le studio peut aussi adapter un modèle à vos teintes.
+                        {noFavoritesYet
+                            ? "Touchez le cœur d'un cadre pour retrouver ici ceux qui vous plaisent."
+                            : 'Essayez un autre événement ou une autre couleur : le studio peut aussi adapter un modèle à vos teintes.'}
                     </GalleryNotice>
                 ) : (
                     <>
-                        {fitting.length > 0 && <FrameGrid frames={fitting} variant={variant} onOpen={open} />}
+                        {fitting.length > 0 && <FrameGrid frames={fitting} {...grid} />}
 
                         {adaptable.length > 0 && (
                             <section data-frames-adaptable className="flex flex-col gap-[clamp(16px,2.4vw,26px)]">
@@ -105,12 +205,14 @@ export default function Frames({ link, frames, options }: Props) {
                                         format {ORIENTATION_NAMES[link.orientation]} de votre borne.
                                     </p>
                                 </div>
-                                <FrameGrid frames={adaptable} variant={variant} onOpen={open} />
+                                <FrameGrid frames={adaptable} {...grid} />
                             </section>
                         )}
                     </>
                 )}
             </main>
+
+            <FavoritesBar frames={favoriteFrames} options={options} hidden={sheetOpen} />
 
             {viewer}
         </PartyLayout>

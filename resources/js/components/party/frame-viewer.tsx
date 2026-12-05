@@ -67,6 +67,8 @@ interface FrameViewerOptions {
     variant: FrameVariant;
     /** The orientation of the client's booth, for frames the studio adapts. */
     orientation: FrameOrientation;
+    /** What the client can do with the frame shown, beside its name. */
+    actions?: (frame: CatalogFrame) => ReactNode;
 }
 
 /**
@@ -78,7 +80,7 @@ interface FrameViewerOptions {
  * Returns the function opening a frame, and the parts React renders inside
  * the viewer.
  */
-export function useFrameViewer({ frames, variant, orientation }: FrameViewerOptions): { open: (id: string) => void; viewer: ReactNode } {
+export function useFrameViewer({ frames, variant, orientation, actions }: FrameViewerOptions): { open: (id: string) => void; viewer: ReactNode } {
     const lightbox = useRef<PhotoSwipeLightbox | null>(null);
     const framesRef = useRef(frames);
     const shownRef = useRef<FrameVariant>(variant);
@@ -129,6 +131,8 @@ export function useFrameViewer({ frames, variant, orientation }: FrameViewerOpti
             clearTimeout(resizeTimer);
             resizeTimer = setTimeout(() => show(shownRef.current), 120);
         });
+        // PhotoSwipe listens to the keyboard once its opening fade is over.
+        box.on('openingAnimationEnd', () => box.pswp?.element?.setAttribute('data-viewer-ready', ''));
         box.on('destroy', () => {
             setCurrent(null);
             setInfoElement(null);
@@ -212,6 +216,7 @@ export function useFrameViewer({ frames, variant, orientation }: FrameViewerOpti
                                 </span>
                             )}
                         </div>
+                        {actions && <div className="flex flex-wrap items-center gap-2">{actions(current)}</div>}
                     </div>,
                     infoElement,
                 )}
