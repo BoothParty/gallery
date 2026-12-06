@@ -8,6 +8,7 @@ use Database\Factories\FrameLinkFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -80,6 +81,19 @@ class FrameLink extends Model
             'orientation' => FrameOrientation::class,
             'last_visited_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The frames the client hearted, in the order they did.
+     *
+     * @return BelongsToMany<Frame, $this>
+     */
+    public function favoriteFrames(): BelongsToMany
+    {
+        return $this->belongsToMany(Frame::class, 'frame_link_favorites')
+            ->withTimestamps()
+            ->orderByPivot('created_at')
+            ->orderByPivot('frame_id');
     }
 
     /**

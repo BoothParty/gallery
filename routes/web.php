@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\TransferController as AdminTransferController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Auth\OAuthController;
 use App\Http\Controllers\ContractController;
+use App\Http\Controllers\FrameFavoriteController;
 use App\Http\Controllers\FrameLinkController;
 use App\Http\Controllers\PartyController;
 use App\Http\Controllers\PartyDashboardController;
@@ -56,6 +57,10 @@ Route::get('contrat/{contract:uuid}', [ContractController::class, 'show'])->name
  * for the same reason.
  */
 Route::get('cadres/{frameLink:token}', [FrameLinkController::class, 'show'])->name('frame-links.show');
+Route::middleware('throttle:frame-favorites')->group(function (): void {
+    Route::put('cadres/{frameLink:token}/favoris/{frame}', [FrameFavoriteController::class, 'store'])->name('frame-links.favorites.store');
+    Route::delete('cadres/{frameLink:token}/favoris/{frame}', [FrameFavoriteController::class, 'destroy'])->name('frame-links.favorites.destroy');
+});
 
 Route::prefix('{party}')->name('party.')->group(function () {
     Route::get('/', [PartyController::class, 'show'])

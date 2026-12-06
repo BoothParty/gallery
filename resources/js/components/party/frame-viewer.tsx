@@ -67,6 +67,8 @@ interface FrameViewerOptions {
     variant: FrameVariant;
     /** The orientation of the client's booth, for frames the studio adapts. */
     orientation: FrameOrientation;
+    /** What the client can do with the frame shown, beside its name. */
+    actions?: (frame: CatalogFrame) => ReactNode;
 }
 
 /**
@@ -78,7 +80,7 @@ interface FrameViewerOptions {
  * Returns the function opening a frame, and the parts React renders inside
  * the viewer.
  */
-export function useFrameViewer({ frames, variant, orientation }: FrameViewerOptions): { open: (id: string) => void; viewer: ReactNode } {
+export function useFrameViewer({ frames, variant, orientation, actions }: FrameViewerOptions): { open: (id: string) => void; viewer: ReactNode } {
     const lightbox = useRef<PhotoSwipeLightbox | null>(null);
     const framesRef = useRef(frames);
     const shownRef = useRef<FrameVariant>(variant);
@@ -101,7 +103,7 @@ export function useFrameViewer({ frames, variant, orientation }: FrameViewerOpti
     }, []);
 
     useEffect(() => {
-        const frameAt = (pswp: PhotoSwipe) => framesRef.current.find((frame) => frame.id === pswp.currSlide?.data.frameId) ?? null;
+        const frameAt = (pswp: PhotoSwipe) => (pswp.currSlide?.data.frame as CatalogFrame | undefined) ?? null;
         let resizeTimer: ReturnType<typeof setTimeout> | undefined;
 
         const box = new PhotoSwipeLightbox({
@@ -119,7 +121,7 @@ export function useFrameViewer({ frames, variant, orientation }: FrameViewerOpti
         });
 
         box.addFilter('itemData', (item) => {
-            const frame = framesRef.current.find((candidate) => candidate.id === item.frameId);
+            const frame = item.frame as CatalogFrame | undefined;
 
             return { ...item, ...stageSize(), html: frame ? slideHtml(frame, shownVariant(frame, shownRef.current)) : '' };
         });
@@ -129,6 +131,8 @@ export function useFrameViewer({ frames, variant, orientation }: FrameViewerOpti
             clearTimeout(resizeTimer);
             resizeTimer = setTimeout(() => show(shownRef.current), 120);
         });
+        // PhotoSwipe listens to the keyboard once its opening fade is over.
+        box.on('openingAnimationEnd', () => box.pswp?.element?.setAttribute('data-viewer-ready', ''));
         box.on('destroy', () => {
             setCurrent(null);
             setInfoElement(null);
@@ -189,9 +193,11 @@ export function useFrameViewer({ frames, variant, orientation }: FrameViewerOpti
 
             shownRef.current = variant;
             setShown(variant);
+            // Each slide keeps its frame as the viewer opened it: one the filters drop meanwhile,
+            // such as a heart taken back under « Favoris », still shows until the viewer closes.
             lightbox.current.loadAndOpen(
                 index,
-                framesRef.current.map((frame) => ({ frameId: frame.id })),
+                framesRef.current.map((frame) => ({ frame })),
             );
         },
         [variant],
@@ -212,6 +218,7 @@ export function useFrameViewer({ frames, variant, orientation }: FrameViewerOpti
                                 </span>
                             )}
                         </div>
+                        {actions && <div className="flex flex-wrap items-center gap-2">{actions(current)}</div>}
                     </div>,
                     infoElement,
                 )}

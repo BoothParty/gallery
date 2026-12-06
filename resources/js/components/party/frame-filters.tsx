@@ -20,20 +20,23 @@ export interface FrameFilters {
     category: number | null;
     color: number | null;
     theme: number | null;
+    /** Only the frames the client hearted. */
+    favorites: boolean;
 }
 
-export const NO_FILTERS: FrameFilters = { category: null, color: null, theme: null };
+export const NO_FILTERS: FrameFilters = { category: null, color: null, theme: null, favorites: false };
 
-export function matchesFilters(frame: CatalogFrame, filters: FrameFilters): boolean {
+export function matchesFilters(frame: CatalogFrame, filters: FrameFilters, favorites: string[]): boolean {
     return (
         (filters.category === null || frame.categories.includes(filters.category)) &&
         (filters.color === null || frame.color === filters.color) &&
-        (filters.theme === null || frame.theme === filters.theme)
+        (filters.theme === null || frame.theme === filters.theme) &&
+        (!filters.favorites || favorites.includes(frame.id))
     );
 }
 
 export function activeFilterCount(filters: FrameFilters): number {
-    return Object.values(filters).filter((value) => value !== null).length;
+    return Object.values(filters).filter((value) => value !== null && value !== false).length;
 }
 
 /** Only the values at least one frame carries: the others would lead to an empty grid. */
@@ -174,7 +177,7 @@ export function FilterSheet({ open, onClose, options, filters, onChange, count }
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [open, onClose]);
 
-    const toggle = (key: keyof FrameFilters, id: number) => onChange({ ...filters, [key]: filters[key] === id ? null : id });
+    const toggle = (key: 'color' | 'theme', id: number) => onChange({ ...filters, [key]: filters[key] === id ? null : id });
     const sectionLabel = 'text-[11px] tracking-[0.16em] text-muted uppercase';
 
     return (

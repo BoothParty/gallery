@@ -17,13 +17,15 @@ class FrameLinkController extends Controller
      * The client's catalogue, reached through the link's token. Every visit
      * counts in the link's stats. The page is kept out of search engines:
      * the token is all it takes to open it. A frame shows once its images
-     * are composed.
+     * are composed. A heart reloads the favourites alone: that is not a visit.
      */
     public function show(Request $request, FrameLink $frameLink): Response
     {
-        $frameLink->recordVisit();
+        if (! $request->hasHeader('X-Inertia-Partial-Component')) {
+            $frameLink->recordVisit();
+        }
 
-        $frames = Frame::query()->shownToClients()->with('categories')
+        $frames = fn () => Frame::query()->shownToClients()->with('categories')
             ->latest('published_at')->latest('id')->get()
             ->map(fn (Frame $frame): array => [
                 'id' => $frame->uuid,
@@ -41,13 +43,14 @@ class FrameLinkController extends Controller
             ]);
 
         return Inertia::render('party/frames', [
-            'link' => ['orientation' => $frameLink->orientation->value],
+            'link' => ['orientation' => $frameLink->orientation->value, 'url' => $frameLink->publicUrl()],
             'frames' => $frames,
-            'options' => [
+            'options' => fn () => [
                 'categories' => FrameOption::listOf(FrameOptionKind::Category),
                 'colors' => FrameOption::listOf(FrameOptionKind::Color),
                 'themes' => FrameOption::listOf(FrameOptionKind::Theme),
             ],
+            'favorites' => fn () => $frameLink->favoriteFrames()->pluck('uuid'),
         ])->toResponse($request)->header('X-Robots-Tag', 'noindex, nofollow');
     }
 }

@@ -88,6 +88,14 @@ class AppServiceProvider extends ServiceProvider
         });
 
         /**
+         * A heart is a click, so a client browsing quickly sends many; the
+         * ceiling only bounds abuse. Keyed by address and link token.
+         */
+        RateLimiter::for('frame-favorites', function (Request $request): Limit {
+            return Limit::perMinute(120)->by($request->ip().':'.(string) $request->route('frameLink'));
+        });
+
+        /**
          * Every phone in the room polls this endpoint, so the ceiling is per
          * event rather than per device: eighty guests at the fastest cadence
          * spend 480 of it. Keyed like its neighbours, by address and party,

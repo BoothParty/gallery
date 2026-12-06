@@ -29,6 +29,7 @@ type FrameLinkRow = {
     client_email: string
     orientation: FrameOrientation
     views: number
+    favorites: number
     last_visited_at: string | null
     created_at: string | null
     public_url: string
@@ -59,6 +60,9 @@ const buildColumns = (notionEnabled: boolean, onLinkNotion: (link: FrameLinkRow)
                     : `${link.views} ${link.views === 1 ? "visit" : "visits"} · last ${formatShortDate(link.last_visited_at)}`}
             </span>
         ),
+    }),
+    dataColumn<FrameLinkRow>("favorites", "Favorites", {
+        cell: (link) => <span className="text-[13px] text-muted-foreground">{link.favorites === 0 ? "None" : link.favorites}</span>,
     }),
     dataColumn<FrameLinkRow>("created_at", "Created", { type: "datetime" }),
     dataColumn<FrameLinkRow>("public_url", "Link", { cell: (link) => <CopyButton value={link.public_url} label="Copy link" size="sm" /> }),

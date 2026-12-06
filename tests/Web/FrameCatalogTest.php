@@ -10,6 +10,7 @@ use App\Models\FrameLink;
 use App\Models\FrameOption;
 use App\Models\FramePage;
 use Illuminate\Support\Facades\Queue;
+use Tests\BrowserPage;
 
 beforeEach(function () {
     Queue::fake([ComposeFramePreviews::class]);
@@ -72,6 +73,20 @@ it('tells the client when no frame is published yet', function () {
         ->assertMissing('[data-frames-count]')
         ->assertNoJavaScriptErrors();
 });
+
+/**
+ * Read a value back until it is the one expected. A heart shows at once and
+ * reaches the server after; the page keeps running between two reads, so
+ * the request is served meanwhile.
+ */
+function expectEventually(BrowserPage $page, Closure $value, mixed $expected): void
+{
+    for ($attempt = 0; $attempt < 50 && $value() !== $expected; $attempt++) {
+        $page->wait(0.1);
+    }
+
+    expect($value())->toBe($expected);
+}
 
 /**
  * Three frames to filter: a wedding in sage, a bohemian birthday in sage, an
@@ -159,6 +174,7 @@ it('opens a frame large, with its missing version said, and goes through the fra
         ->assertSeeIn('.pswp__counter', '1 / 2')
         ->assertSee('Ce modèle n\'existe qu\'en 4 photos')
         ->assertDontSeeIn('.pswp', 'adapté au format')
+        ->assertPresent('.pswp[data-viewer-ready]')
         ->keys('.pswp', 'ArrowRight')
         ->assertPresent("[data-frame-viewer=\"{$landscape->uuid}\"]")
         ->assertSeeIn('.pswp', 'Modèle paysage, adapté au format portrait de votre borne')
@@ -198,5 +214,75 @@ it('shows one version at a time on a phone, with a toggle', function () {
         ->click('[aria-label="Voir la version 4 photos"]')
         ->assertPresent('.pswp [data-viewer-variant="x4"]')
         ->assertMissing('.pswp [data-viewer-variant="x1"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('hearts frames from the cards and the viewer, keeps them, and filters on them', function () {
+    $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
+    $arche = browsableFrame('Arche dorée', FrameOrientation::Portrait, [FrameVariant::Single]);
+    $douceur = browsableFrame('Douceur rose', FrameOrientation::Portrait, [FrameVariant::Single]);
+
+    $page = browserPage(fn () => visit($link->publicUrl()));
+
+    $page->click('[data-frames-filters] [aria-pressed] >> text=Favoris')
+        ->assertSee('Pas encore de favoris')
+        ->click('Voir tous les cadres')
+        ->click('[aria-label="Ajouter Arche dorée aux favoris"]')
+        ->assertPresent('[aria-label="Retirer Arche dorée des favoris"][aria-pressed="true"]')
+        ->assertSeeIn('[data-favorites-bar]', '1 favori')
+        ->assertSeeIn('[data-frames-filters]', 'Favoris (1)')
+        ->click('[aria-label="Voir Douceur rose en grand"]')
+        ->click('.pswp >> text=Ajouter aux favoris')
+        ->assertSeeIn('.pswp', 'Dans mes favoris')
+        ->assertPresent('.pswp[data-viewer-ready]')
+        ->keys('.pswp', 'Escape')
+        ->assertSeeIn('[data-favorites-bar]', '2 favoris');
+
+    expectEventually($page, fn () => $link->favoriteFrames()->pluck('uuid')->all(), [$arche->uuid, $douceur->uuid]);
+
+    $page->click('[aria-label="Retirer Douceur rose des favoris"]')
+        ->click('[data-frames-filters] >> text=Favoris (1)')
+        ->assertSeeIn('[data-frames-count]', '1')
+        ->assertDontSee('Douceur rose')
+        ->assertNoJavaScriptErrors();
+
+    expectEventually($page, fn () => $link->favoriteFrames()->pluck('uuid')->all(), [$arche->uuid]);
+});
+
+it('keeps showing a frame unhearted in the viewer while only the favourites are shown', function () {
+    $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
+    $arche = browsableFrame('Arche dorée', FrameOrientation::Portrait, [FrameVariant::Single]);
+    $douceur = browsableFrame('Douceur rose', FrameOrientation::Portrait, [FrameVariant::Single]);
+    $link->favoriteFrames()->attach([$arche->id, $douceur->id]);
+
+    $page = browserPage(fn () => visit($link->publicUrl()));
+
+    $page->click('[data-frames-filters] >> text=Favoris (2)')
+        ->click('[aria-label="Voir Arche dorée en grand"]')
+        ->assertPresent('.pswp[data-viewer-ready]')
+        ->click('.pswp >> text=Dans mes favoris')
+        ->assertSeeIn('.pswp', 'Ajouter aux favoris')
+        ->keys('.pswp', 'ArrowRight')
+        ->assertPresent("[data-frame-viewer=\"{$douceur->uuid}\"]")
+        ->keys('.pswp', 'ArrowLeft')
+        ->assertPresent("[data-frame-viewer=\"{$arche->uuid}\"]")
+        ->assertPresent('.pswp__item img[alt^="Arche dorée"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('filters on the hearts from the phone bar, and hides the favourites bar behind the sheet', function () {
+    $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
+    $link->favoriteFrames()->attach(browsableFrame('Arche dorée', FrameOrientation::Portrait, [FrameVariant::Single]));
+    browsableFrame('Douceur rose', FrameOrientation::Portrait, [FrameVariant::Single]);
+
+    $page = browserPage(fn () => visit($link->publicUrl()));
+
+    $page->resize(390, 844)
+        ->assertAttribute('[data-favorites-bar]', 'aria-hidden', 'false')
+        ->click('[aria-label="Favoris (1)"]')
+        ->assertSeeIn('[data-frames-count-compact]', '1 cadre')
+        ->assertSeeIn('[data-filters-badge]', '1')
+        ->click('button >> text=Filtres')
+        ->assertAttribute('[data-favorites-bar]', 'aria-hidden', 'true')
         ->assertNoJavaScriptErrors();
 });
