@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\ContractController as AdminContractController;
+use App\Http\Controllers\Admin\FrameController as AdminFrameController;
 use App\Http\Controllers\Admin\GalleryController as AdminGalleryController;
 use App\Http\Controllers\Admin\NotionPageController as AdminNotionPageController;
 use App\Http\Controllers\Admin\NotionPageSearchController as AdminNotionPageSearchController;
@@ -100,5 +101,6 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::post('contracts/{contract}/send', [AdminContractController::class, 'send'])->name('contracts.send');
     Route::put('contracts/{contract}/notion-page', [AdminNotionPageController::class, 'contract'])->name('contracts.notion-page');
     Route::resource('contracts', AdminContractController::class)->only(['index', 'store', 'destroy']);
+    Route::resource('frames', AdminFrameController::class)->only(['index']);
     Route::resource('users', AdminUserController::class)->only(['index', 'store', 'update', 'destroy']);
 });

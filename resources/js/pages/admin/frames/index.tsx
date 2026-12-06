@@ -1,0 +1,293 @@
+import { useMemo, useState } from "react"
+import { toast } from "sonner"
+import { InboxIcon, RefreshCwIcon } from "lucide-react"
+
+import { AdminLayout, type SidebarData } from "@/components/admin-layout"
+import { FrameBulkBar } from "@/components/frames/frame-bulk-bar"
+import { FrameCard } from "@/components/frames/frame-card"
+import { FrameIgnoredRow, FrameReviewRow } from "@/components/frames/frame-review-row"
+import { FrameSheet } from "@/components/frames/frame-sheet"
+import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, matchesSearch, plural, withRules } from "@/components/frames/frame-rules"
+import type { FrameCategory, FrameData, FrameOrientation } from "@/components/frames/types"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
+import { Toaster } from "@/components/ui/sonner"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { cn } from "@/lib/utils"
+
+type PageProps = SidebarData & { frames: FrameData[] }
+
+type Tab = "library" | "review" | "ignored"
+
+const pill = (active: boolean) => cn(
+    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors",
+    active ? "border-foreground bg-foreground text-background" : "bg-card hover:border-foreground/40",
+)
+
+/**
+ * Frames designed in Canva. Every change only lives in this page's state for
+ * now: saving them comes with the next step of the feature.
+ */
+export default function FramesIndex({ frames: initialFrames, ...sidebar }: PageProps) {
+    const [frames, setFrames] = useState(initialFrames)
+    const [tab, setTab] = useState<Tab>("library")
+    const [search, setSearch] = useState("")
+    const [category, setCategory] = useState<FrameCategory | "all">("all")
+    const [orientation, setOrientation] = useState<FrameOrientation | "all">("all")
+    const [openId, setOpenId] = useState<string | null>(null)
+    const [selection, setSelection] = useState<Set<string>>(new Set())
+
+    const library = frames.filter((frame) => frame.status === "published")
+    const review = frames.filter((frame) => frame.status === "pending")
+    const ignored = frames.filter((frame) => frame.status === "ignored")
+
+    const shown = useMemo(() => library.filter((frame) =>
+        (category === "all" || frame.categories.includes(category))
+        && (orientation === "all" || frame.orientation === orientation)
+        && matchesSearch(frame, search),
+    ), [library, category, orientation, search])
+
+    const update = (id: string, change: (frame: FrameData) => FrameData) =>
+        setFrames((current) => current.map((frame) => frame.id === id ? change(frame) : frame))
+
+    const publish = (frame: FrameData) => {
+        update(frame.id, (current) => ({ ...current, status: "published", published_at: current.published_at ?? new Date().toISOString() }))
+        toast(`“${frame.name}” added to the library`)
+    }
+
+    const ignore = (frame: FrameData, message = `“${frame.name}” ignored`) => {
+        update(frame.id, (current) => ({ ...current, status: "ignored" }))
+        toast(message)
+    }
+
+    const requeue = (frame: FrameData) => {
+        update(frame.id, (current) => ({ ...current, status: "pending" }))
+        toast(`“${frame.name}” back to review`)
+    }
+
+    // Only the selected frames the filters still show: a selection made before filtering never reaches hidden cards.
+    const selected = shown.filter((frame) => selection.has(frame.id))
+    const allShownSelected = shown.length > 0 && shown.every((frame) => selection.has(frame.id))
+
+    const toggleSelection = (id: string) => setSelection((current) => {
+        const next = new Set(current)
+
+        if (!next.delete(id)) {
+            next.add(id)
+        }
+
+        return next
+    })
+
+    const updateSelected = (change: (frame: FrameData) => FrameData) => {
+        const ids = new Set(selected.map((frame) => frame.id))
+
+        setFrames((current) => current.map((frame) => ids.has(frame.id) ? withRules(change(frame)) : frame))
+    }
+
+    const setSelectedVisibility = (hidden: boolean) => {
+        updateSelected((frame) => ({ ...frame, hidden }))
+        toast(hidden ? `${plural(selected.length, "frame")} hidden from clients` : `${plural(selected.length, "frame")} visible in the catalogue`)
+    }
+
+    const changeTab = (value: Tab) => {
+        setTab(value)
+        setSelection(new Set())
+    }
+
+    const counts: Record<Tab, number> = { library: library.length, review: review.length, ignored: ignored.length }
+
+    return (
+        <AdminLayout
+            title="Administration / Frames"
+            sidebar={sidebar}
+            description="Frames designed in Canva, offered to clients to get ideas and pick theirs."
+            actions={
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <span tabIndex={0}>
+                            <Button variant="outline" disabled>
+                                <RefreshCwIcon />
+                                Sync
+                            </Button>
+                        </span>
+                    </TooltipTrigger>
+                    <TooltipContent>Canva sync is coming soon</TooltipContent>
+                </Tooltip>
+            }
+        >
+            <Tabs value={tab} onValueChange={(value) => changeTab(value as Tab)}>
+                <TabsList variant="line" className="mb-2">
+                    {([["library", "Library"], ["review", "To review"], ["ignored", "Ignored"]] as const).map(([value, label]) => (
+                        <TabsTrigger key={value} value={value}>
+                            {label}
+                            <span
+                                data-tab-count={value}
+                                className={cn(
+                                    "rounded-full px-1.5 text-[11px] tabular-nums",
+                                    value === "review" && counts.review > 0 ? "bg-foreground text-background" : "bg-foreground/7",
+                                )}
+                            >
+                                {counts[value]}
+                            </span>
+                        </TabsTrigger>
+                    ))}
+                </TabsList>
+
+                <TabsContent value="library" className="flex flex-col gap-4">
+                    {review.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-3">
+                            <InboxIcon className="size-4 text-muted-foreground" />
+                            <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="text-sm font-medium">
+                                    {review.length} new Canva design{review.length > 1 ? "s" : ""} to review
+                                </span>
+                                <span className="text-xs text-muted-foreground">
+                                    Map their pages to the ×1 and ×4 variants and add a category before publishing them.
+                                </span>
+                            </span>
+                            <Button size="sm" onClick={() => changeTab("review")}>Review</Button>
+                        </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-3">
+                        <Input
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            aria-label="Search frames"
+                            placeholder="Search frames…"
+                            className="max-w-xs"
+                        />
+                        <div className="inline-flex h-10 rounded-lg bg-muted p-1">
+                            {([["all", "All formats"], ["portrait", ORIENTATION_LABELS.portrait], ["landscape", ORIENTATION_LABELS.landscape]] as const).map(([value, label]) => (
+                                <button
+                                    key={value}
+                                    type="button"
+                                    data-orientation-filter={value}
+                                    aria-pressed={orientation === value}
+                                    onClick={() => setOrientation(value)}
+                                    className={cn(
+                                        "rounded-md px-3.5 text-sm",
+                                        orientation === value ? "bg-card shadow-xs" : "text-muted-foreground hover:text-foreground",
+                                    )}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="ml-auto"
+                            disabled={shown.length === 0}
+                            onClick={() => setSelection((current) => {
+                                const next = new Set(current)
+                                shown.forEach((frame) => allShownSelected ? next.delete(frame.id) : next.add(frame.id))
+
+                                return next
+                            })}
+                        >
+                            {allShownSelected ? "Deselect all" : "Select all"}
+                        </Button>
+                        <span className="text-xs text-muted-foreground tabular-nums">{plural(shown.length, "frame")}</span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                        {(["all", ...CATEGORIES] as const).map((value) => (
+                            <button
+                                key={value}
+                                type="button"
+                                data-category-filter={value}
+                                aria-pressed={category === value}
+                                onClick={() => setCategory(value)}
+                                className={pill(category === value)}
+                            >
+                                {value === "all" ? "All" : CATEGORY_LABELS[value]}
+                                <span className="tabular-nums opacity-60">
+                                    {value === "all" ? library.length : library.filter((frame) => frame.categories.includes(value)).length}
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+
+                    <FrameBulkBar
+                        frames={selected}
+                        onToggleCategory={(category, everyFrameHasIt) => updateSelected((frame) => ({
+                            ...frame,
+                            categories: everyFrameHasIt
+                                ? frame.categories.filter((other) => other !== category)
+                                : frame.categories.includes(category) ? frame.categories : [...frame.categories, category],
+                        }))}
+                        onOrientation={(value) => updateSelected((frame) => ({ ...frame, orientation: value }))}
+                        onVisibility={setSelectedVisibility}
+                        onClear={() => setSelection(new Set())}
+                    />
+
+                    {shown.length > 0 ? (
+                        <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
+                            {shown.map((frame) => (
+                                <FrameCard
+                                    key={frame.id}
+                                    frame={frame}
+                                    onOpen={() => setOpenId(frame.id)}
+                                    selected={selection.has(frame.id)}
+                                    corner={
+                                        <Checkbox
+                                            aria-label={`Select ${frame.name}`}
+                                            checked={selection.has(frame.id)}
+                                            onCheckedChange={() => toggleSelection(frame.id)}
+                                            className="size-5 bg-card shadow-xs"
+                                        />
+                                    }
+                                />
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
+                            {library.length === 0 ? "No frame in the library yet." : "No frame matches these filters."}
+                        </p>
+                    )}
+                </TabsContent>
+
+                <TabsContent value="review" className="flex flex-col gap-3">
+                    {review.map((frame) => (
+                        <FrameReviewRow
+                            key={frame.id}
+                            frame={frame}
+                            onIgnore={() => ignore(frame)}
+                            onReview={() => setOpenId(frame.id)}
+                            onPublish={() => publish(frame)}
+                        />
+                    ))}
+                    {review.length === 0 && (
+                        <p className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
+                            All caught up. New designs from the Canva folder will show up here.
+                        </p>
+                    )}
+                </TabsContent>
+
+                <TabsContent value="ignored" className="flex flex-col gap-2">
+                    {ignored.map((frame) => <FrameIgnoredRow key={frame.id} frame={frame} onRequeue={() => requeue(frame)} />)}
+                    {ignored.length === 0 && (
+                        <p className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
+                            No ignored design.
+                        </p>
+                    )}
+                </TabsContent>
+            </Tabs>
+
+            <FrameSheet
+                frame={frames.find((frame) => frame.id === openId) ?? null}
+                onClose={() => setOpenId(null)}
+                onChange={(changed) => update(changed.id, () => changed)}
+                onPublish={publish}
+                onIgnore={ignore}
+                onRequeue={requeue}
+            />
+
+            <Toaster position="bottom-center" />
+        </AdminLayout>
+    )
+}

@@ -1,0 +1,232 @@
+<?php
+
+use App\Enums\FrameVariant;
+use App\Models\Frame;
+use App\Models\FramePage;
+use App\Models\User;
+use Database\Seeders\FrameSeeder;
+
+beforeEach(function () {
+    $this->actingAs(User::factory()->create());
+});
+
+it('lists published frames in the library, with tab counts', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->assertSeeIn('[data-tab-count=library]', '14')
+        ->assertSeeIn('[data-tab-count=review]', '3')
+        ->assertSeeIn('[data-tab-count=ignored]', '1')
+        ->assertSee('3 new Canva designs to review')
+        ->assertCount('[data-frame-card]', 14)
+        ->assertSee('Hidden from clients')
+        ->assertDontSee('Cadres photobooth')
+        ->assertDontSeeIn('[data-frame-card="Bohème champêtre"]', 'New')
+        ->assertNoJavaScriptErrors();
+});
+
+it('filters by category and by an accent-free search', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-category-filter=baptism]')
+        ->assertCount('[data-frame-card]', 2)
+        ->click('[data-category-filter=all]')
+        ->fill('[aria-label="Search frames"]', 'boheme')
+        ->assertCount('[data-frame-card]', 1)
+        ->assertSee('Bohème champêtre')
+        ->fill('[aria-label="Search frames"]', 'zzz')
+        ->assertSee('No frame matches these filters.')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows a frame without pages and an empty review queue without errors', function () {
+    Frame::factory()->published()->create(['name' => 'Sans page']);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->assertSee('Sans page')
+        ->assertDontSee('new Canva design')
+        ->assertNoJavaScriptErrors();
+});
+
+it('publishes a design from the review tab into the library', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->assertCount('[data-review-row]', 3)
+        ->assertSee('No category: pick one before publishing.')
+        ->assertDontSee('Detected')
+        ->click('[data-review-row="Eucalyptus"] >> text=Publish')
+        ->assertSee('“Eucalyptus” added to the library')
+        ->assertSeeIn('[data-tab-count=library]', '15')
+        ->assertSeeIn('[data-tab-count=review]', '2')
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps Publish disabled for a design without category, and ignores then restores it', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->assertPresent('[data-review-row="Design sans titre"] button[data-publish]:disabled')
+        ->click('[data-review-row="Design sans titre"] >> text="Ignore"')
+        ->assertSeeIn('[data-tab-count=ignored]', '2')
+        ->click('[data-tab-count=ignored]')
+        ->click('[data-ignored-row="Design sans titre"] >> text=Back to review')
+        ->assertSeeIn('[data-tab-count=review]', '3')
+        ->assertNoJavaScriptErrors();
+});
+
+it('maps a page to a variant in the detail sheet, freeing the previous one', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->click('[data-review-row="Design sans titre"] >> text=Review')
+        ->assertSee('New Canva design · to review')
+        ->assertAttribute('[data-page-variant="0"] >> text="×1"', 'aria-pressed', 'true')
+        ->click('[data-page-variant="1"] >> text="×1"')
+        ->assertAttribute('[data-page-variant="1"] >> text="×1"', 'aria-pressed', 'true')
+        ->assertAttribute('[data-page-variant="0"] >> text="Ignore"', 'aria-pressed', 'true')
+        ->click('[role=dialog] [data-category-toggle=wedding]')
+        ->click('Publish to library')
+        ->assertSeeIn('[data-tab-count=library]', '15')
+        ->assertNoJavaScriptErrors();
+});
+
+it('renames and hides a library frame from its sheet', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[aria-label="Edit the frame Terracotta"]')
+        ->assertSee('Library frame')
+        ->assertDontSee('Detected')
+        ->fill('[role=dialog] input[aria-label="Frame name"]', 'Terre cuite')
+        ->click('[aria-label="Visible in the client catalogue"]')
+        ->assertSee('Only admins can see it.')
+        ->click('[role=dialog] >> text=Done')
+        ->assertSeeIn('[data-frame-card="Terre cuite"]', 'Hidden from clients')
+        ->assertNoJavaScriptErrors();
+});
+
+it('hides selected frames in bulk, only among the cards on screen', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[aria-label="Select Bohème champêtre"]')
+        ->click('[aria-label="Select Petit nuage"]')
+        ->assertSeeIn('[data-bulk-bar]', '2 frames selected')
+        ->click('[data-category-filter=baptism]')
+        ->click('[data-bulk-bar] >> text=Hide from clients')
+        ->assertSee('1 frame hidden from clients')
+        ->assertSeeIn('[data-frame-card="Petit nuage"]', 'Hidden from clients')
+        ->click('[data-category-filter=all]')
+        ->assertDontSeeIn('[data-frame-card="Bohème champêtre"]', 'Hidden from clients')
+        ->assertNoJavaScriptErrors();
+});
+
+it('says the library is empty rather than blaming filters', function () {
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->assertSee('No frame in the library yet.')
+        ->assertDontSee('No frame matches these filters.')
+        ->assertSeeIn('[data-tab-count=library]', '0')
+        ->assertNoJavaScriptErrors();
+});
+
+it('gives portrait and landscape cards the same preview height', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->assertCount('[data-frame-card]', 14);
+
+    $heights = $page->script(<<<'JS'
+        () => [...new Set([...document.querySelectorAll('[data-frame-card] > button')].map((button) => Math.round(button.getBoundingClientRect().height)))]
+    JS);
+
+    expect($heights)->toHaveCount(1);
+});
+
+it('opens a detail sheet wide enough for the page mapping', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->click('[aria-label="Edit the frame Terracotta"]')->assertSee('Library frame');
+
+    $width = $page->script("() => document.querySelector('[role=dialog]').getBoundingClientRect().width");
+
+    expect((int) $width)->toBe(620);
+});
+
+it('sizes the format filter like the search input', function () {
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->assertPresent('[data-orientation-filter=all]');
+
+    $heights = $page->script(<<<'JS'
+        () => [
+            Math.round(document.querySelector('[aria-label="Search frames"]').getBoundingClientRect().height),
+            Math.round(document.querySelector('[data-orientation-filter=all]').parentElement.getBoundingClientRect().height),
+        ]
+    JS);
+
+    expect($heights[1])->toBe($heights[0]);
+});
+
+it('shows only the mapped pages of a long design in the review tab', function () {
+    $frame = Frame::factory()->create(['name' => 'Amblot', 'canva_title' => '12-12-26_Amblot']);
+    foreach (range(0, 14) as $position) {
+        FramePage::factory()->for($frame)->create([
+            'position' => $position,
+            'variant' => match ($position) {
+                3 => FrameVariant::Single,
+                7 => FrameVariant::Quad,
+                default => null,
+            },
+        ]);
+    }
+    $unmapped = Frame::factory()->create(['name' => 'Sans variante', 'canva_title' => '13-12-26_Durand']);
+    FramePage::factory()->for($unmapped)->count(3)->sequence(['position' => 0], ['position' => 1], ['position' => 2])->create();
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->assertCount('[data-review-row="Amblot"] [data-review-page]', 2)
+        ->assertSeeIn('[data-review-row="Amblot"]', 'P4 → ×1')
+        ->assertSeeIn('[data-review-row="Amblot"]', 'P8 → ×4')
+        ->assertSeeIn('[data-review-row="Amblot"]', '+13 other pages')
+        ->assertCount('[data-review-row="Sans variante"] [data-review-page]', 1)
+        ->assertSeeIn('[data-review-row="Sans variante"]', '+2 other pages')
+        ->assertNoJavaScriptErrors();
+});
+
+it('lines review rows up whatever their orientation and page count', function () {
+    $this->seed(FrameSeeder::class);
+    $long = Frame::factory()->landscape()->create(['name' => 'Amblot']);
+    foreach (range(0, 4) as $position) {
+        FramePage::factory()->for($long)->create(['position' => $position, 'variant' => $position === 2 ? FrameVariant::Single : null]);
+    }
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->click('[data-tab-count=review]')->assertCount('[data-review-row]', 4);
+
+    $layout = $page->script(<<<'JS'
+        () => ({
+            heights: [...new Set([...document.querySelectorAll('[data-review-row]')].map((row) => Math.round(row.getBoundingClientRect().height)))],
+            titles: [...new Set([...document.querySelectorAll('[data-review-title]')].map((title) => Math.round(title.getBoundingClientRect().left)))],
+            counters: [...new Set([...document.querySelectorAll('[data-review-more]')].map((counter) => Math.round(counter.getBoundingClientRect().left)))],
+        })
+    JS);
+
+    expect($layout['heights'])->toHaveCount(1)
+        ->and($layout['titles'])->toHaveCount(1)
+        ->and($layout['counters'])->toHaveCount(1);
+});
