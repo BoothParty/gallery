@@ -187,8 +187,15 @@ it('drags pages with the keyboard, and puts one back with Escape without closing
         ->assertSeeIn('[data-cell="background:both"]', 'Page 1')
         ->keys('[data-page-tile="2"]', 'Enter')
         ->assertVisible('[data-drop="overlay:x1"]')
-        ->wait(0.2)
-        ->keys('[data-page-tile="2"]', ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'Enter'])
+        ->wait(0.2);
+
+    // Each arrow jumps to a target and may scroll the sheet: sent in one burst, the arrows outrun dnd-kit measuring
+    // the targets again, so each one gets the same short pause.
+    foreach (['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft'] as $arrow) {
+        $page->keys('[data-page-tile="2"]', $arrow)->wait(0.2);
+    }
+
+    $page->keys('[data-page-tile="2"]', 'Enter')
         ->assertSeeIn('[data-cell="overlay:x1"]', 'Page 3')
         ->assertSeeIn('[data-cell="background:both"]', 'Page 1')
         ->assertNoJavaScriptErrors();
