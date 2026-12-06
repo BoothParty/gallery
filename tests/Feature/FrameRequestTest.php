@@ -23,6 +23,10 @@ function requestableFrame(array $attributes = []): Frame
 {
     $frame = Frame::factory()->published()->create($attributes);
     $frame->assignPage(FrameLayer::Background, FrameVariant::Single, FramePage::factory()->for($frame)->downloaded("frames/{$frame->id}")->create());
+    $frame->forceFill([
+        Frame::thumbnailColumn(FrameVariant::Single) => "frames/{$frame->uuid}/x1-composed-thumb.webp",
+        Frame::previewColumn(FrameVariant::Single) => "frames/{$frame->uuid}/x1-composed.webp",
+    ])->save();
 
     return $frame;
 }
@@ -86,6 +90,7 @@ it('turns down an incomplete request', function (array $data, string $field) {
     'no favourite' => [['mode' => 'favorites', 'frames' => []], 'frames'],
     'two frames chosen' => [fn () => ['mode' => 'one', 'frames' => [requestableFrame()->uuid, requestableFrame()->uuid]], 'frames'],
     'a frame clients cannot see' => [fn () => ['mode' => 'one', 'frames' => [Frame::factory()->create()->uuid]], 'frames'],
+    'a frame whose images are not composed yet' => [fn () => ['mode' => 'one', 'frames' => [tap(requestableFrame(), fn (Frame $frame) => $frame->forceFill([Frame::previewColumn(FrameVariant::Single) => null])->save())->uuid]], 'frames'],
     'an unknown mode' => [['mode' => 'other'], 'mode'],
 ]);
 

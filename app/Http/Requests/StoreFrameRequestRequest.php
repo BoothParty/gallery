@@ -53,7 +53,7 @@ class StoreFrameRequestRequest extends FormRequest
             function (Validator $validator): void {
                 $frames = $validator->safe()['frames'] ?? [];
 
-                if ($frames !== [] && Frame::query()->visibleToClients()->whereIn('uuid', $frames)->count() !== count($frames)) {
+                if ($frames !== [] && Frame::query()->shownToClients()->whereIn('uuid', $frames)->count() !== count($frames)) {
                     $validator->errors()->add('frames', 'Un des cadres n’est plus proposé : rechargez la page.');
                 }
             },
