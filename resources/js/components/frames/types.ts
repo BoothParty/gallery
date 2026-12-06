@@ -13,6 +13,8 @@ export type FramePageData = {
     position: number
     /** The page exported from Canva; null until the sync brings it. */
     image_url: string | null
+    /** The same page without background, laid over a background when the page is an overlay. */
+    transparent_image_url: string | null
 }
 
 /** One frame as `FrameResource` sends it. */

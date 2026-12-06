@@ -20,6 +20,7 @@ class FramePage extends Model
     protected $fillable = [
         'position',
         'image_path',
+        'transparent_image_path',
     ];
 
     /**

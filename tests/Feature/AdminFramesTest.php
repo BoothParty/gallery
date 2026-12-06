@@ -100,11 +100,13 @@ it('refuses to sync without a connection, or without Canva', function () {
 
 it('sends a signed URL for the pages already downloaded', function () {
     $frame = Frame::factory()->create();
-    FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0.png"]);
+    FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0.png", 'transparent_image_path' => "frames/{$frame->uuid}/0-transparent.png"]);
     FramePage::factory()->for($frame)->create(['position' => 1]);
 
     $this->get(route('admin.frames.index'))
         ->assertInertia(fn ($page) => $page
             ->where('frames.0.pages.0.image_url', fn ($url) => str_contains($url, "frames/{$frame->uuid}/0.png"))
-            ->where('frames.0.pages.1.image_url', null));
+            ->where('frames.0.pages.0.transparent_image_url', fn ($url) => str_contains($url, "frames/{$frame->uuid}/0-transparent.png"))
+            ->where('frames.0.pages.1.image_url', null)
+            ->where('frames.0.pages.1.transparent_image_url', null));
 });

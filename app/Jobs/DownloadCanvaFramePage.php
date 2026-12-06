@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 /**
- * Stores one exported page of a Canva design on S3, in place of the previous
- * export of that page.
+ * Stores one exported page of a Canva design on S3, as designed and without
+ * background, in place of the previous export of that page.
  */
 class DownloadCanvaFramePage implements ShouldQueue
 {
@@ -36,14 +36,23 @@ class DownloadCanvaFramePage implements ShouldQueue
     /**
      * @param  string  $url  Canva's download link, valid for 24 hours.
      * @param  CarbonInterface  $canvaUpdatedAt  The Canva date of the export that queued this download.
+     * @param  string|null  $transparentUrl  The same page without background.
      */
-    public function __construct(public FramePage $page, public string $url, public CarbonInterface $canvaUpdatedAt) {}
+    public function __construct(
+        public FramePage $page,
+        public string $url,
+        public CarbonInterface $canvaUpdatedAt,
+        public ?string $transparentUrl = null,
+    ) {}
 
     /**
-     * Each export gets its own file name, since the disk serves images as
+     * Each export gets its own file names, since the disk serves images as
      * immutable and an overwritten path would stay stale. A download from an
-     * export a newer one has replaced is dropped. The first page gives the
-     * design's true ratio, sharper than the listing's thumbnail.
+     * export a newer one has replaced is dropped. Both images are downloaded
+     * before anything is stored, so a failed download leaves the page as it
+     * was. The
+     * first page gives the design's true ratio, sharper than the listing's
+     * thumbnail.
      */
     public function handle(): void
     {
@@ -54,21 +63,35 @@ class DownloadCanvaFramePage implements ShouldQueue
         }
 
         $image = Http::timeout(60)->get($this->url)->throw()->body();
-        $path = "frames/{$frame->uuid}/{$this->page->position}-{$this->canvaUpdatedAt->timestamp}.png";
-        $previous = $this->page->image_path;
+        $transparent = $this->transparentUrl === null ? null : Http::timeout(60)->get($this->transparentUrl)->throw()->body();
+        $name = "frames/{$frame->uuid}/{$this->page->position}-{$this->canvaUpdatedAt->timestamp}";
+
+        $this->store('image_path', "{$name}.png", $image);
+
+        if ($transparent !== null) {
+            $this->store('transparent_image_path', "{$name}-transparent.png", $transparent);
+        }
+
+        if ($this->page->position === 0 && ($size = getimagesizefromstring($image)) !== false) {
+            $frame->update(['width' => $size[0], 'height' => $size[1]]);
+        }
+    }
+
+    /**
+     * Put an image on S3, point the page at it, then drop the image it replaces.
+     */
+    private function store(string $column, string $path, string $image): void
+    {
+        $previous = $this->page->{$column};
 
         if (! Storage::disk('s3')->put($path, $image)) {
             throw new RuntimeException("S3 did not store {$path}.");
         }
 
-        $this->page->update(['image_path' => $path]);
+        $this->page->update([$column => $path]);
 
         if ($previous !== null && $previous !== $path) {
             Storage::disk('s3')->delete($previous);
-        }
-
-        if ($this->page->position === 0 && ($size = getimagesizefromstring($image)) !== false) {
-            $frame->update(['width' => $size[0], 'height' => $size[1]]);
         }
     }
 }

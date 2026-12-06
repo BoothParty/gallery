@@ -16,12 +16,18 @@ use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 /**
- * Exports every page of a frame's Canva design as PNG, then hands each page
- * to a download job.
+ * Exports every page of a frame's Canva design as PNG twice, as designed and
+ * without background (for pages used as overlays), then hands each page to a
+ * download job.
  *
- * Canva exports asynchronously: while the export runs, or when Canva rate
- * limits it, the job dispatches itself again with the export's id rather than
- * holding a worker, since a release() would use up an attempt and lose that id.
+        Storage::disk('s3')->delete($lostImages);
+
+        $pages->each(fn (FramePage $page) => DownloadCanvaFramePage::dispatch(
+            $page,
+            $urls[$page->position],
+            $this->canvaUpdatedAt,
+            $transparentUrls[$page->position] ?? null,
+        ));
  */
 class ExportCanvaFrame implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -40,13 +46,13 @@ class ExportCanvaFrame implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     /**
      * @param  CarbonInterface  $canvaUpdatedAt  When Canva last changed the design, as the sync read it.
-     * @param  string|null  $exportId  Canva's export job, once started.
-     * @param  CarbonInterface|null  $startedAt  When the export was started.
+     * @param  array{opaque?: string, transparent?: string}  $exportIds  Canva's export jobs, once started.
+     * @param  CarbonInterface|null  $startedAt  When the first export was started.
      */
     public function __construct(
         public Frame $frame,
         public CarbonInterface $canvaUpdatedAt,
-        public ?string $exportId = null,
+        public array $exportIds = [],
         public ?CarbonInterface $startedAt = null,
     ) {}
 
@@ -57,40 +63,44 @@ class ExportCanvaFrame implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public function handle(Canva $canva): void
     {
-        $exportId = $this->exportId;
+        $exportIds = $this->exportIds;
         $startedAt = $this->startedAt ?? now();
 
         try {
-            $exportId ??= $canva->createExport($this->frame->canva_design_id, $this->format());
-            $export = $canva->export($exportId);
+            $exportIds['opaque'] ??= $canva->createExport($this->frame->canva_design_id, $this->format(transparent: false));
+            $exportIds['transparent'] ??= $canva->createExport($this->frame->canva_design_id, $this->format(transparent: true));
+            $exports = array_map(fn (string $exportId) => $canva->export($exportId), $exportIds);
         } catch (CanvaDisconnected) {
             return;
         } catch (CanvaRateLimited) {
-            self::dispatch($this->frame, $this->canvaUpdatedAt, $exportId, $exportId === null ? null : $startedAt)->delay(60);
+            self::dispatch($this->frame, $this->canvaUpdatedAt, $exportIds, $exportIds === [] ? null : $startedAt)->delay(60);
 
             return;
         }
 
-        match ($export['status']) {
-            'success' => $this->store($export['urls']),
-            'failed' => $this->fail(new RuntimeException("Canva could not export the design {$this->frame->canva_design_id}.")),
-            default => $startedAt->diffInMinutes(now()) >= self::TIMEOUT
-                ? $this->fail(new RuntimeException('Canva took over '.self::TIMEOUT." minutes to export the design {$this->frame->canva_design_id}."))
-                : self::dispatch($this->frame, $this->canvaUpdatedAt, $exportId, $startedAt)->delay(10),
+        $statuses = array_column($exports, 'status');
+
+        match (true) {
+            in_array('failed', $statuses, true) => $this->fail(new RuntimeException("Canva could not export the design {$this->frame->canva_design_id}.")),
+            // Edited between the two exports: the next sync exports it again, the design being newer.
+            $statuses === ['success', 'success'] && count($exports['opaque']['urls']) !== count($exports['transparent']['urls']) => $this->fail(new RuntimeException("The design {$this->frame->canva_design_id} changed while it was exported.")),
+            $statuses === ['success', 'success'] => $this->store($exports['opaque']['urls'], $exports['transparent']['urls']),
+            $startedAt->diffInMinutes(now()) >= self::TIMEOUT => $this->fail(new RuntimeException('Canva took over '.self::TIMEOUT." minutes to export the design {$this->frame->canva_design_id}.")),
+            default => self::dispatch($this->frame, $this->canvaUpdatedAt, $exportIds, $startedAt)->delay(10),
         };
     }
 
     /**
-     * PNG on the longest side of the ratio the sync found. No transparent
-     * background: Canva only allows it on paid plans.
+     * PNG on the longest side of the ratio the sync found, with or without
+     * the page's background (a paid Canva feature, which the team has).
      *
      * @return array<string, mixed>
      */
-    private function format(): array
+    private function format(bool $transparent): array
     {
         $side = $this->frame->width > $this->frame->height ? 'width' : 'height';
 
-        return ['type' => 'png', $side => self::SIZE];
+        return ['type' => 'png', $side => self::SIZE, ...($transparent ? ['transparent_background' => true] : [])];
     }
 
     /**
@@ -99,11 +109,15 @@ class ExportCanvaFrame implements ShouldBeUniqueUntilProcessing, ShouldQueue
      * emptied by the database and their image deleted.
      *
      * @param  list<string>  $urls  One per page, in page order.
+     * @param  list<string>  $transparentUrls  The same pages without background.
      */
-    private function store(array $urls): void
+    private function store(array $urls, array $transparentUrls): void
     {
         $lost = $this->frame->pages()->where('position', '>=', count($urls));
-        $lostImages = $lost->clone()->pluck('image_path')->filter()->all();
+        $lostImages = $lost->clone()->get(['image_path', 'transparent_image_path'])
+            ->flatMap(fn (FramePage $page) => [$page->image_path, $page->transparent_image_path])
+            ->filter()
+            ->all();
 
         $pages = DB::transaction(function () use ($urls, $lost) {
             $lost->delete();
@@ -119,6 +133,11 @@ class ExportCanvaFrame implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
         Storage::disk('s3')->delete($lostImages);
 
-        $pages->each(fn (FramePage $page) => DownloadCanvaFramePage::dispatch($page, $urls[$page->position], $this->canvaUpdatedAt));
+        $pages->each(fn (FramePage $page) => DownloadCanvaFramePage::dispatch(
+            $page,
+            $urls[$page->position],
+            $this->canvaUpdatedAt,
+            $transparentUrls[$page->position] ?? null,
+        ));
     }
 }

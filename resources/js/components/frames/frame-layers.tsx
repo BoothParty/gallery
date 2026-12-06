@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { ArrowDownToLineIcon, XIcon } from "lucide-react"
 
-import { FramePreview } from "@/components/frames/frame-preview"
+import { CHECKER, FramePreview } from "@/components/frames/frame-preview"
 import {
     LAYER_LABELS,
     LAYERS,
@@ -36,11 +36,6 @@ const TARGETS: { variant: FrameVariant | "both"; label: string }[] = [
     { variant: "both", label: "×1 + ×4" },
     { variant: "x4", label: "×4 only" },
 ]
-const CHECKER = {
-    backgroundImage: "linear-gradient(45deg,var(--muted) 25%,transparent 25%,transparent 75%,var(--muted) 75%),linear-gradient(45deg,var(--muted) 25%,transparent 25%,transparent 75%,var(--muted) 75%)",
-    backgroundSize: "14px 14px",
-    backgroundPosition: "0 0,7px 7px",
-}
 
 const parse = (key: DropKey) => key.split(":") as [FrameLayer, FrameVariant | "both"]
 const dropAt = ({ clientX, clientY }: PointerEvent) =>
@@ -216,7 +211,7 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
                                 lift?.from?.layer === layer && lift.from.variants.join() === variants.join() && "opacity-35",
                             )}
                         >
-                            <FramePreview frame={frame} page={page} size="sm" className="w-16" />
+                            <FramePreview frame={frame} page={page} size="sm" transparent={layer === "overlay"} className="w-16" />
                         </div>
                         <span className="flex flex-col text-sm">
                             <span className="font-medium">Page {page.position + 1}</span>
@@ -290,7 +285,10 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
                 {background ? (
                     <div className="relative w-[124px] shadow-md">
                         <FramePreview frame={frame} page={background} size="md" />
-                        {overlay?.image_url && <img src={overlay.image_url} alt="" className="absolute inset-0 size-full object-cover" />}
+                        {/* The transparent version, else the normal export while it downloads. */}
+                        {(overlay?.transparent_image_url ?? overlay?.image_url) && (
+                            <img src={overlay.transparent_image_url ?? overlay.image_url ?? undefined} alt="" className="absolute inset-0 size-full object-cover" />
+                        )}
                     </div>
                 ) : (
                     <div
