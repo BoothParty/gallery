@@ -44,6 +44,25 @@ it('fails when the download fails, without touching the page', function () {
         ->and($page->fresh()->image_path)->toBeNull();
 });
 
+it('leaves the frame to export again once its download gives up', function () {
+    $export = now()->subMinute()->startOfSecond();
+    $frame = Frame::factory()->create(['canva_synced_at' => $export]);
+    $page = FramePage::factory()->for($frame)->create(['position' => 0]);
+
+    (new DownloadCanvaFramePage($page, 'https://x.test/1.png', $export, 'https://x.test/1t.png'))->failed(new Exception);
+
+    expect($frame->fresh()->canva_synced_at)->toBeNull();
+});
+
+it('leaves a newer export alone when an older download gives up', function () {
+    $frame = Frame::factory()->create(['canva_synced_at' => now()->startOfSecond()]);
+    $page = FramePage::factory()->for($frame)->create(['position' => 0]);
+
+    (new DownloadCanvaFramePage($page, 'https://x.test/1.png', now()->subHour(), 'https://x.test/1t.png'))->failed(new Exception);
+
+    expect($frame->fresh()->canva_synced_at)->not->toBeNull();
+});
+
 it('stores each export under a new name and deletes the previous image', function () {
     $frame = Frame::factory()->create(['canva_synced_at' => now()]);
     Storage::disk('s3')->put("frames/{$frame->uuid}/0-1.png", 'old');

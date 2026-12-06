@@ -187,13 +187,14 @@ class Canva
     /**
      * Trade the refresh token for new tokens. Canva's refresh tokens work
      * once only, so two jobs must never refresh together: the second one
-     * waits for the lock, then reads what the first one stored.
+     * waits for the lock, longer than the token request may take, then
+     * reads what the first one stored.
      *
      * @throws CanvaDisconnected when Canva refuses the refresh token.
      */
     protected function refresh(bool $force = false): string
     {
-        return Cache::lock('canva-token', 30)->block(10, function () use ($force) {
+        return Cache::lock('canva-token', 30)->block(25, function () use ($force) {
             $connection = CanvaConnection::current() ?? throw new CanvaDisconnected('Canva is not connected.');
 
             if (! $force && $connection->expires_at->isAfter(now()->addMinutes(5))) {

@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\Frame;
 use App\Models\FramePage;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -94,6 +95,17 @@ class DownloadCanvaFramePage implements ShouldQueue
         if ($this->page->position === 0 && ($size = getimagesizefromstring($image)) !== false) {
             $frame->update(['width' => $size[0], 'height' => $size[1]]);
         }
+    }
+
+    /**
+     * A page that never got stored leaves its frame unsynced, so the next sync
+     * exports the design again instead of taking it as up to date.
+     */
+    public function failed(?Throwable $exception): void
+    {
+        Frame::query()->whereKey($this->page->frame_id)
+            ->where('canva_synced_at', $this->canvaUpdatedAt)
+            ->update(['canva_synced_at' => null]);
     }
 
     /**

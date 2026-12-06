@@ -113,6 +113,9 @@ class SyncCanvaFrames implements ShouldBeUnique, ShouldQueue
                         && ($frame->canva_synced_at === null || $updatedAt->greaterThan($frame->canva_synced_at))) {
                         $this->refresh($frame, $design, $updatedAt);
                         ExportCanvaFrame::dispatch($frame, $updatedAt);
+                    } elseif ($frame->canva_edit_url !== $design['urls']['edit_url']) {
+                        // Canva's edit link only lasts 30 days: an unchanged design still gets the fresh one.
+                        $frame->updateQuietly(['canva_edit_url' => $design['urls']['edit_url']]);
                     }
                 }
             }
