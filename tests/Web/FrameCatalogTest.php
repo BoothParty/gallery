@@ -249,6 +249,27 @@ it('hearts frames from the cards and the viewer, keeps them, and filters on them
     expectEventually($page, fn () => $link->favoriteFrames()->pluck('uuid')->all(), [$arche->uuid]);
 });
 
+it('keeps showing a frame unhearted in the viewer while only the favourites are shown', function () {
+    $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
+    $arche = browsableFrame('Arche dorée', FrameOrientation::Portrait, [FrameVariant::Single]);
+    $douceur = browsableFrame('Douceur rose', FrameOrientation::Portrait, [FrameVariant::Single]);
+    $link->favoriteFrames()->attach([$arche->id, $douceur->id]);
+
+    $page = browserPage(fn () => visit($link->publicUrl()));
+
+    $page->click('[data-frames-filters] >> text=Favoris (2)')
+        ->click('[aria-label="Voir Arche dorée en grand"]')
+        ->assertPresent('.pswp[data-viewer-ready]')
+        ->click('.pswp >> text=Dans mes favoris')
+        ->assertSeeIn('.pswp', 'Ajouter aux favoris')
+        ->keys('.pswp', 'ArrowRight')
+        ->assertPresent("[data-frame-viewer=\"{$douceur->uuid}\"]")
+        ->keys('.pswp', 'ArrowLeft')
+        ->assertPresent("[data-frame-viewer=\"{$arche->uuid}\"]")
+        ->assertPresent('.pswp__item img[alt^="Arche dorée"]')
+        ->assertNoJavaScriptErrors();
+});
+
 it('filters on the hearts from the phone bar, and hides the favourites bar behind the sheet', function () {
     $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
     $link->favoriteFrames()->attach(browsableFrame('Arche dorée', FrameOrientation::Portrait, [FrameVariant::Single]));

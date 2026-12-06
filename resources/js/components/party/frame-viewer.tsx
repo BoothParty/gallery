@@ -103,7 +103,7 @@ export function useFrameViewer({ frames, variant, orientation, actions }: FrameV
     }, []);
 
     useEffect(() => {
-        const frameAt = (pswp: PhotoSwipe) => framesRef.current.find((frame) => frame.id === pswp.currSlide?.data.frameId) ?? null;
+        const frameAt = (pswp: PhotoSwipe) => (pswp.currSlide?.data.frame as CatalogFrame | undefined) ?? null;
         let resizeTimer: ReturnType<typeof setTimeout> | undefined;
 
         const box = new PhotoSwipeLightbox({
@@ -121,7 +121,7 @@ export function useFrameViewer({ frames, variant, orientation, actions }: FrameV
         });
 
         box.addFilter('itemData', (item) => {
-            const frame = framesRef.current.find((candidate) => candidate.id === item.frameId);
+            const frame = item.frame as CatalogFrame | undefined;
 
             return { ...item, ...stageSize(), html: frame ? slideHtml(frame, shownVariant(frame, shownRef.current)) : '' };
         });
@@ -193,9 +193,11 @@ export function useFrameViewer({ frames, variant, orientation, actions }: FrameV
 
             shownRef.current = variant;
             setShown(variant);
+            // Each slide keeps its frame as the viewer opened it: one the filters drop meanwhile,
+            // such as a heart taken back under « Favoris », still shows until the viewer closes.
             lightbox.current.loadAndOpen(
                 index,
-                framesRef.current.map((frame) => ({ frameId: frame.id })),
+                framesRef.current.map((frame) => ({ frame })),
             );
         },
         [variant],
