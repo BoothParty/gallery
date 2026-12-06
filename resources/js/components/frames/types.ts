@@ -33,3 +33,12 @@ export type FrameData = {
     missing_variants: FrameVariant[]
     pages: FramePageData[]
 }
+
+/** Where the app stands with Canva, as the frames page receives it. */
+export type CanvaState = {
+    /** A Canva client id is configured. */
+    enabled: boolean
+    connected: boolean
+    syncing: boolean
+    last_synced_at: string | null
+}

@@ -39,6 +39,13 @@ return [
         'webhook_secret' => env('DOCUMENSO_WEBHOOK_SECRET'),
     ],
 
+    'canva' => [
+        'client_id' => env('CANVA_CLIENT_ID'),
+        'client_secret' => env('CANVA_CLIENT_SECRET'),
+        'folder_id' => env('CANVA_FOLDER_ID'),
+        'max_pending' => (int) env('CANVA_MAX_PENDING', 20),
+    ],
+
     'notion' => [
         'token' => env('NOTION_API_TOKEN'),
         'database_id' => env('NOTION_DATABASE_ID'),

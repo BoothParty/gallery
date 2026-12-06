@@ -1,8 +1,12 @@
 <?php
 
+use App\Jobs\SyncCanvaFrames;
+use App\Models\CanvaConnection;
 use App\Models\Frame;
 use App\Models\FramePage;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     $this->actingAs(User::factory()->create());
@@ -41,4 +45,64 @@ it('sends guests to the login page', function () {
     auth()->logout();
 
     $this->get(route('admin.frames.index'))->assertRedirect(route('login'));
+});
+
+it('tells the page whether Canva is configured and connected', function () {
+    config(['services.canva.client_id' => 'OC-test']);
+
+    $this->get(route('admin.frames.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('canva.enabled', true)
+            ->where('canva.connected', false)
+            ->where('canva.syncing', false)
+            ->where('canva.last_synced_at', null));
+
+    CanvaConnection::factory()->create(['last_synced_at' => now()]);
+
+    $this->get(route('admin.frames.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('canva.connected', true)
+            ->where('canva.last_synced_at', fn ($date) => $date !== null));
+});
+
+it('says Canva is disabled without a client id', function () {
+    config(['services.canva.client_id' => null]);
+
+    $this->get(route('admin.frames.index'))
+        ->assertInertia(fn ($page) => $page->where('canva.enabled', false));
+});
+
+it('queues a sync from the Sync button and says it is running', function () {
+    config(['services.canva.client_id' => 'OC-test']);
+    CanvaConnection::factory()->create();
+    Queue::fake();
+
+    $this->post(route('admin.frames.sync'))->assertRedirect(route('admin.frames.index'));
+
+    Queue::assertPushed(SyncCanvaFrames::class);
+    expect(Cache::has(SyncCanvaFrames::FLAG))->toBeTrue();
+    $this->get(route('admin.frames.index'))->assertInertia(fn ($page) => $page->where('canva.syncing', true));
+});
+
+it('refuses to sync without a connection, or without Canva', function () {
+    config(['services.canva.client_id' => 'OC-test']);
+    Queue::fake();
+
+    $this->post(route('admin.frames.sync'))->assertStatus(409);
+
+    config(['services.canva.client_id' => null]);
+    $this->post(route('admin.frames.sync'))->assertNotFound();
+
+    Queue::assertNothingPushed();
+});
+
+it('sends a signed URL for the pages already downloaded', function () {
+    $frame = Frame::factory()->create();
+    FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0.png"]);
+    FramePage::factory()->for($frame)->create(['position' => 1]);
+
+    $this->get(route('admin.frames.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('frames.0.pages.0.image_url', fn ($url) => str_contains($url, "frames/{$frame->uuid}/0.png"))
+            ->where('frames.0.pages.1.image_url', null));
 });

@@ -43,6 +43,7 @@ class Frame extends Model
         'canva_title',
         'canva_edit_url',
         'canva_updated_at',
+        'canva_synced_at',
         'published_at',
     ];
 
@@ -78,6 +79,7 @@ class Frame extends Model
             'categories' => AsEnumCollection::of(FrameCategory::class),
             'hidden_at' => 'datetime',
             'canva_updated_at' => 'datetime',
+            'canva_synced_at' => 'datetime',
             'published_at' => 'datetime',
         ];
     }

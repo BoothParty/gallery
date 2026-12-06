@@ -1,10 +1,13 @@
 <?php
 
 use App\Enums\FrameVariant;
+use App\Jobs\SyncCanvaFrames;
+use App\Models\CanvaConnection;
 use App\Models\Frame;
 use App\Models\FramePage;
 use App\Models\User;
 use Database\Seeders\FrameSeeder;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     $this->actingAs(User::factory()->create());
@@ -229,4 +232,94 @@ it('lines review rows up whatever their orientation and page count', function ()
     expect($layout['heights'])->toHaveCount(1)
         ->and($layout['titles'])->toHaveCount(1)
         ->and($layout['counters'])->toHaveCount(1);
+});
+
+it('offers to connect Canva, then to sync once connected', function () {
+    config(['services.canva.client_id' => 'OC-test']);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->assertSee('Connect Canva')
+        ->assertAttribute('a[data-canva-connect]', 'href', route('admin.canva.connect'))
+        ->assertMissing('[aria-label="Canva sync options"]')
+        ->assertNoJavaScriptErrors();
+
+    CanvaConnection::factory()->create();
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->assertDontSee('Connect Canva')
+        ->assertPresent('[aria-label="Canva sync options"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('shows no Canva button when Canva is not configured', function () {
+    config(['services.canva.client_id' => null]);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->assertDontSee('Connect Canva')
+        ->assertMissing('[aria-label="Canva sync options"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('disconnects Canva from the sync menu', function () {
+    config(['services.canva.client_id' => 'OC-test']);
+    CanvaConnection::factory()->create();
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->click('[aria-label="Canva sync options"]')
+        ->click('Disconnect Canva')
+        ->assertSee('Connect Canva')
+        ->assertNoJavaScriptErrors();
+
+    expect(CanvaConnection::count())->toBe(0);
+});
+
+it('starts a sync and shows it running', function () {
+    config(['services.canva.client_id' => 'OC-test']);
+    CanvaConnection::factory()->create();
+    Queue::fake();
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('button[data-syncing]')
+        ->assertSee('Sync started')
+        ->assertPresent('button[data-syncing="true"]:disabled')
+        ->assertNoJavaScriptErrors();
+    Queue::assertPushed(SyncCanvaFrames::class);
+});
+
+it('shows a page image once it is downloaded', function () {
+    $frame = Frame::factory()->published()->create(['name' => 'Avec image']);
+    FramePage::factory()->for($frame)->single()->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0.png"]);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->assertPresent('[data-frame-card="Avec image"] img');
+});
+
+it('shows frames imported while the page was open', function () {
+    config(['services.canva.client_id' => 'OC-test']);
+    CanvaConnection::factory()->create();
+    Queue::fake();
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->click('button[data-syncing]')->assertSee('Sync started');
+
+    Frame::factory()->create(['canva_title' => 'Arrivé par la synchro']);
+
+    $page->click('[data-tab-count=review]')
+        ->assertSee('Arrivé par la synchro')
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps polling until a just imported frame gets its pages', function () {
+    config(['services.canva.client_id' => 'OC-test']);
+    CanvaConnection::factory()->create(['last_synced_at' => now()]);
+    $frame = Frame::factory()->create(['canva_title' => 'Tout juste importé']);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->click('[data-tab-count=review]')->assertSee('Tout juste importé');
+
+    FramePage::factory()->for($frame)->single()->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0-1.png"]);
+
+    $page->assertPresent('[data-review-row="'.$frame->name.'"] img');
 });

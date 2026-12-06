@@ -6,6 +6,7 @@ use App\Enums\FrameCategory;
 use App\Enums\FrameVariant;
 use App\Models\Frame;
 use App\Models\FramePage;
+use App\Services\SignedStorageUrl;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -53,8 +54,8 @@ class FrameResource extends JsonResource
                 'id' => $page->id,
                 'position' => $page->position,
                 'variant' => $page->variant?->value,
-                // Filled once the Canva sync exports the pages.
-                'image_url' => null,
+                // Missing until the Canva sync has downloaded the page.
+                'image_url' => $page->image_path ? SignedStorageUrl::for($page->image_path) : null,
             ])->all(),
         ];
     }
