@@ -304,7 +304,9 @@ it('puts the screen back when the server turns a change down', function () {
     $page = browserPage(fn () => visit(route('admin.frames.index')));
     $page->click('[data-tab-count=review]')->assertPresent('[data-review-row="Eucalyptus"]');
 
-    Frame::query()->where('name', 'Eucalyptus')->firstOrFail()->categories()->detach();
+    // Categories alone: a bare detach() would empty the colours and themes too, all three sharing one pivot.
+    $categories = Frame::query()->where('name', 'Eucalyptus')->firstOrFail()->categories();
+    $categories->detach($categories->pluck('frame_options.id')->all());
 
     $page->click('[data-review-row="Eucalyptus"] >> text=Publish')
         ->assertSee('needs a category, a colour, a theme and a background page')
