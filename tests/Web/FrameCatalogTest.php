@@ -409,8 +409,9 @@ it('asks the event, themes and colours at each visit, then filters and ranks the
 
         return $frame;
     };
-    $classic = $make('Arche dorée', $wedding, $elegant, $navy);
+    // Made first, so the catalogue's own order puts it last: only the answers bring it to the front.
     $leafy = $make('Eucalyptus', $wedding, $boho, $sage);
+    $classic = $make('Arche dorée', $wedding, $elegant, $navy);
     $make('Confettis', $birthday, $boho, $navy);
     $boho->update(['sample_frame_id' => $leafy->id]);
     $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
