@@ -128,6 +128,35 @@ it('validates the list', function (array $options, string $errorKey) {
     'unknown id' => [[['id' => 999999, 'label' => 'A', 'hex' => '#111111']], 'options.0.id'],
 ]);
 
+it('keeps the line of help of an event and the frame illustrating a theme', function () {
+    $wedding = FrameOption::query()->where('kind', FrameOptionKind::Category)->where('label', 'Wedding')->sole();
+    $boho = FrameOption::query()->where('kind', FrameOptionKind::Theme)->where('label', 'Boho & nature')->sole();
+    $sample = Frame::factory()->create();
+    $keep = fn (FrameOptionKind $kind, array $changes) => FrameOption::query()->ofKind($kind)->get()
+        ->map(fn (FrameOption $option) => ['id' => $option->id, 'label' => $option->label, ...($option->is($wedding) || $option->is($boho) ? $changes : [])])
+        ->all();
+
+    saveOptions(FrameOptionKind::Category, $keep(FrameOptionKind::Category, ['help' => '  Cérémonie, cocktail  ']))->assertSessionHasNoErrors();
+    saveOptions(FrameOptionKind::Theme, $keep(FrameOptionKind::Theme, ['sample_frame' => $sample->uuid]))->assertSessionHasNoErrors();
+
+    expect($wedding->fresh()->help)->toBe('Cérémonie, cocktail')
+        ->and($boho->fresh()->sample_frame_id)->toBe($sample->id)
+        ->and(collect(FrameOption::listOf(FrameOptionKind::Theme))->firstWhere('id', $boho->id)['sample_frame'])->toBe($sample->uuid);
+
+    $sample->delete();
+
+    expect($boho->fresh()->sample_frame_id)->toBeNull();
+});
+
+it('takes a line of help for events only, and a sample frame for themes only', function (FrameOptionKind $kind, array $option, string $errorKey) {
+    saveOptions($kind, [$option])->assertSessionHasErrors($errorKey);
+})->with([
+    'help on a theme' => [FrameOptionKind::Theme, ['label' => 'A', 'help' => 'Aide'], 'options.0.help'],
+    'sample on an event' => [FrameOptionKind::Category, ['label' => 'A', 'sample_frame' => 'x'], 'options.0.sample_frame'],
+    'unknown sample' => [FrameOptionKind::Theme, ['label' => 'A', 'sample_frame' => 'unknown'], 'options.0.sample_frame'],
+    'help too long' => [FrameOptionKind::Category, ['label' => 'A', 'help' => str_repeat('a', 121)], 'options.0.help'],
+]);
+
 it('refuses a hex for a theme', function () {
     saveOptions(FrameOptionKind::Theme, [['label' => 'A', 'hex' => '#111111']])
         ->assertSessionHasErrors('options.0.hex');

@@ -37,7 +37,7 @@ export const frameOptionsTitle = (kind: FrameOptionKind) => TEXTS[kind].title
 const DEFAULT_HEX = "#999999"
 
 /** A row of the draft: an option already saved (with its id) or one just added (with a key only). */
-type DraftRow = { key: string, id?: number, label: string, hex: string }
+type DraftRow = { key: string, id?: number, label: string, hex: string, help: string, sampleFrame: string }
 
 /** Edits the list of events, colours or themes; open while `kind` is set. */
 export function FrameOptionsDialog({ kind, onClose }: { kind: FrameOptionKind | null, onClose: () => void }) {
@@ -73,6 +73,10 @@ function FrameOptionsForm({ kind, onClose, onDraggingChange }: FrameOptionsFormP
     const { frames } = usePage<{ frames: FrameData[] }>().props
     const saved = ({ category: options.categories, color: options.colors, theme: options.themes })[kind]
     const isColor = kind === "color"
+    // A theme is illustrated by a frame of the library, or one already chosen since unpublished.
+    const sampleFrames = [...frames]
+        .filter((frame) => frame.status === "published" || options.themes.some((theme) => theme.sample_frame === frame.id))
+        .sort((a, b) => a.name.localeCompare(b.name))
 
     const nextKey = useRef(0)
     const [draft, setDraft] = useState<DraftRow[]>(() => saved.map((option) => ({
@@ -80,6 +84,8 @@ function FrameOptionsForm({ kind, onClose, onDraggingChange }: FrameOptionsFormP
         id: option.id,
         label: option.label,
         hex: "hex" in option ? option.hex : DEFAULT_HEX,
+        help: "help" in option ? option.help ?? "" : "",
+        sampleFrame: "sample_frame" in option ? option.sample_frame ?? "" : "",
     })))
     // The ids of the list as saved when the draft started: the server refuses the save if it changed since.
     const [base] = useState(() => saved.map((option) => option.id))
@@ -105,7 +111,7 @@ function FrameOptionsForm({ kind, onClose, onDraggingChange }: FrameOptionsFormP
     const add = () => {
         const key = `new-${nextKey.current++}`
 
-        setDraft((rows) => [...rows, { key, label: "", hex: DEFAULT_HEX }])
+        setDraft((rows) => [...rows, { key, label: "", hex: DEFAULT_HEX, help: "", sampleFrame: "" }])
         setFreshKey(key)
     }
 
@@ -128,6 +134,8 @@ function FrameOptionsForm({ kind, onClose, onDraggingChange }: FrameOptionsFormP
             ...(row.id === undefined ? {} : { id: row.id }),
             label: row.label,
             ...(isColor ? { hex: row.hex.trim().toLowerCase() } : {}),
+            ...(kind === "category" ? { help: row.help } : {}),
+            ...(kind === "theme" ? { sample_frame: row.sampleFrame || null } : {}),
         }))
 
         router.put(route("admin.frame-options.update", { kind }), { options: body, base }, {
@@ -161,9 +169,10 @@ function FrameOptionsForm({ kind, onClose, onDraggingChange }: FrameOptionsFormP
                             <OptionRow
                                 key={row.key}
                                 row={row}
-                                isColor={isColor}
+                                kind={kind}
+                                sampleFrames={sampleFrames}
                                 autoFocus={row.key === freshKey}
-                                errors={[errors[`options.${index}.label`], errors[`options.${index}.hex`], errors[`options.${index}.id`]].filter(Boolean)}
+                                errors={[errors[`options.${index}.label`], errors[`options.${index}.hex`], errors[`options.${index}.help`], errors[`options.${index}.sample_frame`], errors[`options.${index}.id`]].filter(Boolean)}
                                 onChange={(changes) => edit(row.key, changes)}
                                 onRemove={() => remove(row.key)}
                             />
@@ -195,14 +204,16 @@ function FrameOptionsForm({ kind, onClose, onDraggingChange }: FrameOptionsFormP
 
 type OptionRowProps = {
     row: DraftRow
-    isColor: boolean
+    kind: FrameOptionKind
+    sampleFrames: FrameData[]
     autoFocus: boolean
     errors: string[]
     onChange: (changes: Partial<DraftRow>) => void
     onRemove: () => void
 }
 
-function OptionRow({ row, isColor, autoFocus, errors, onChange, onRemove }: OptionRowProps) {
+function OptionRow({ row, kind, sampleFrames, autoFocus, errors, onChange, onRemove }: OptionRowProps) {
+    const isColor = kind === "color"
     const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.key })
     const picker = useRef<HTMLInputElement>(null)
     const hasValidHex = /^#[0-9a-f]{6}$/i.test(row.hex.trim())
@@ -266,6 +277,28 @@ function OptionRow({ row, isColor, autoFocus, errors, onChange, onRemove }: Opti
                     <XIcon />
                 </Button>
             </div>
+            {kind === "category" && (
+                <Input
+                    aria-label={`Help for ${name}`}
+                    placeholder="Help shown to clients, e.g. Ceremony, cocktail, party"
+                    value={row.help}
+                    onChange={(event) => onChange({ help: event.target.value })}
+                    className="ml-8 w-auto text-[13px]"
+                />
+            )}
+            {kind === "theme" && (
+                <select
+                    aria-label={`Sample frame of ${name}`}
+                    value={row.sampleFrame}
+                    onChange={(event) => onChange({ sampleFrame: event.target.value })}
+                    className="ml-8 h-9 rounded-md border border-input bg-transparent px-2 text-[13px] shadow-xs"
+                >
+                    <option value="">No sample frame</option>
+                    {sampleFrames.map((frame) => (
+                        <option key={frame.id} value={frame.id}>{frame.name}</option>
+                    ))}
+                </select>
+            )}
             {errors.map((message) => (
                 <p key={message} className="pl-8 text-sm text-destructive">{message}</p>
             ))}

@@ -56,7 +56,12 @@ export type FrameOption = { id: number; label: string }
 export type ColorOption = FrameOption & { hex: string }
 
 /** Every list of values frames can carry, each in the order shown everywhere. */
-export type FrameOptions = { categories: FrameOption[]; colors: ColorOption[]; themes: FrameOption[] }
+export type CategoryOption = FrameOption & { help: string | null }
+
+/** A theme, with the frame illustrating it in the clients' questionnaire. */
+export type ThemeOption = FrameOption & { sample_frame: string | null }
+
+export type FrameOptions = { categories: CategoryOption[]; colors: ColorOption[]; themes: ThemeOption[] }
 
 /** Stand-ins for the guests' photos, by orientation and variant: transparent images the size of the frame. */
 export type SamplePhotos = Record<FrameOrientation, Record<FrameVariant, string>>

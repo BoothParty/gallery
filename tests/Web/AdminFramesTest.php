@@ -826,3 +826,26 @@ it('keeps the dialog and its draft on Escape during a keyboard drag, and clears 
 
     expect(FrameOption::query()->ofKind(FrameOptionKind::Category)->pluck('label')->take(2)->all())->toBe(['Wedding', 'Birthday']);
 });
+
+it('gives events a line of help and themes a sample frame for the clients’ questionnaire', function () {
+    $sample = Frame::factory()->published()->withPages()->create(['name' => 'Eucalyptus']);
+    Frame::factory()->create(['name' => 'Pas publié']);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-filter=category]')
+        ->click('[data-manage=category]')
+        ->fill('[data-option-row="Wedding"] [aria-label="Help for Wedding"]', 'Cérémonie, cocktail, soirée')
+        ->click('[role=dialog] >> text="Save"')
+        ->assertMissing('[role=dialog]')
+        ->click('[data-filter=theme]')
+        ->click('[data-manage=theme]')
+        ->assertDontSeeIn('[data-option-row="Boho & nature"] select', 'Pas publié')
+        ->select('[data-option-row="Boho & nature"] select', $sample->uuid)
+        ->click('[role=dialog] >> text="Save"')
+        ->assertMissing('[role=dialog]')
+        ->assertNoJavaScriptErrors();
+
+    expect(FrameOption::query()->where('label', 'Wedding')->value('help'))->toBe('Cérémonie, cocktail, soirée')
+        ->and(FrameOption::query()->where('label', 'Boho & nature')->value('sample_frame_id'))->toBe($sample->id);
+});

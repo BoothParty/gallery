@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { NO_FILTERS, Swatch, matchesFilters, usedOptions, type FrameFilters, type FrameOptions } from '@/components/party/frame-filters';
 import FramePreview, { HeartIcon, ORIENTATION_NAMES, type CatalogFrame, type FrameOrientation, type FrameVariant } from '@/components/party/frame-preview';
 import { useFrameViewer } from '@/components/party/frame-viewer';
+import FrameWizard, { answerScore, type FrameAnswers } from '@/components/party/frame-wizard';
 import FramesStickyBar from '@/components/party/frames-sticky-bar';
 import GalleryNotice from '@/components/party/gallery-notice';
 import SendPanel, { type SendRequest } from '@/components/party/send-panel';
@@ -20,6 +21,8 @@ interface Props {
 
 interface FrameGridProps {
     frames: CatalogFrame[];
+    /** The questionnaire's answers, which mark the frames suiting them best. */
+    answers: FrameAnswers | null;
     variant: FrameVariant;
     onOpen: (id: string) => void;
     favorites: string[];
@@ -29,7 +32,7 @@ interface FrameGridProps {
 /** Previews fill a 316 px tall cell: portrait frames by their height, landscape ones by their width. */
 const TILE_EDGE: Record<FrameOrientation, number> = { portrait: 262, landscape: 232 };
 
-function FrameGrid({ frames, variant, onOpen, favorites, onToggleFavorite }: FrameGridProps) {
+function FrameGrid({ frames, answers, variant, onOpen, favorites, onToggleFavorite }: FrameGridProps) {
     return (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))] gap-x-3 gap-y-[clamp(22px,3vw,36px)] sm:gap-x-5">
             {frames.map((frame) => {
@@ -46,6 +49,14 @@ function FrameGrid({ frames, variant, onOpen, favorites, onToggleFavorite }: Fra
                             >
                                 <FramePreview frame={frame} variant={variant} edge={TILE_EDGE[frame.orientation]} />
                             </button>
+                            {answerScore(frame, answers) >= 2 && (
+                                <span
+                                    data-recommended
+                                    className="pointer-events-none absolute top-3 left-3 rounded-full bg-cream px-2.5 py-[5px] text-[10px] tracking-[0.16em] text-ink uppercase shadow-[0_1px_3px_rgba(23,21,18,0.12)]"
+                                >
+                                    Recommandé
+                                </span>
+                            )}
                             <button
                                 type="button"
                                 aria-pressed={favorite}
@@ -107,10 +118,20 @@ export default function Frames({ link, frames, options, favorites }: Props) {
     const [filters, setFilters] = useState<FrameFilters>(NO_FILTERS);
     const [sheetOpen, setSheetOpen] = useState(false);
     const [send, setSend] = useState<SendRequest | null>(null);
+    const [wizardOpen, setWizardOpen] = useState(frames.length > 0);
+    const [answers, setAnswers] = useState<FrameAnswers | null>(null);
     const offered = useMemo(() => usedOptions(options, frames), [options, frames]);
-    const shown = frames.filter((frame) => matchesFilters(frame, filters, favorites));
+    // The frames suiting the answers best come first in each section; the sort keeps the others' order.
+    const shown = frames.filter((frame) => matchesFilters(frame, filters, favorites)).sort((a, b) => answerScore(b, answers) - answerScore(a, answers));
     const fitting = shown.filter((frame) => frame.orientation === link.orientation);
     const adaptable = shown.filter((frame) => frame.orientation !== link.orientation);
+    const answerLabels = answers
+        ? [
+              options.categories.find((option) => option.id === answers.category)?.label,
+              ...answers.themes.map((id) => options.themes.find((option) => option.id === id)?.label),
+              ...answers.colors.map((id) => options.colors.find((option) => option.id === id)?.label),
+          ].filter(Boolean)
+        : [];
     const otherOrientation: FrameOrientation = link.orientation === 'portrait' ? 'landscape' : 'portrait';
     // A hearted frame the studio took off the catalogue since is not counted.
     const favoriteFrames = favorites.flatMap((id) => frames.find((frame) => frame.id === id) ?? []);
@@ -165,11 +186,21 @@ export default function Frames({ link, frames, options, favorites }: Props) {
     function openSend(request: SendRequest) {
         close();
         setSheetOpen(false);
+        setWizardOpen(false);
         setSend(request);
     }
+
+    /** The event becomes the filter, the other filters start over; themes and colours rank the frames. */
+    const finishWizard = (given: FrameAnswers) => {
+        setFilters({ ...NO_FILTERS, category: given.category });
+        setAnswers(given.category !== null || given.themes.length > 0 || given.colors.length > 0 ? given : null);
+        setWizardOpen(false);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    const closeWizard = useCallback(() => setWizardOpen(false), []);
     const closeSend = useCallback(() => setSend(null), []);
     const noFavoritesYet = filters.favorites && favoriteFrames.length === 0;
-    const grid = { variant, onOpen: open, favorites, onToggleFavorite: toggleFavorite };
+    const grid = { answers, variant, onOpen: open, favorites, onToggleFavorite: toggleFavorite };
 
     return (
         <PartyLayout>
@@ -223,6 +254,23 @@ export default function Frames({ link, frames, options, favorites }: Props) {
                     </GalleryNotice>
                 ) : (
                     <>
+                        {answers && (
+                            <div data-answers className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded border border-ink/12 bg-cream px-[18px] py-3.5">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-link">
+                                    <path d="M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8z" />
+                                </svg>
+                                <span className="min-w-[200px] flex-1 text-sm leading-normal text-body">
+                                    Classés selon vos réponses : <span className="text-ink">{answerLabels.join(' · ') || 'aucune préférence'}</span>
+                                </span>
+                                <button type="button" onClick={() => setWizardOpen(true)} className="cursor-pointer text-[13px] text-link underline underline-offset-3 hover:text-ink">
+                                    Modifier mes réponses
+                                </button>
+                                <button type="button" onClick={() => setAnswers(null)} className="cursor-pointer text-[13px] text-muted hover:text-ink">
+                                    Effacer
+                                </button>
+                            </div>
+                        )}
+
                         {fitting.length > 0 && <FrameGrid frames={fitting} {...grid} />}
 
                         {adaptable.length > 0 && (
@@ -252,7 +300,9 @@ export default function Frames({ link, frames, options, favorites }: Props) {
                 </button>
             </section>
 
-            <FavoritesBar frames={favoriteFrames} options={options} hidden={sheetOpen || send !== null} onSend={() => openSend({ mode: 'favorites', frameId: null })} />
+            <FavoritesBar frames={favoriteFrames} options={options} hidden={sheetOpen || send !== null || wizardOpen} onSend={() => openSend({ mode: 'favorites', frameId: null })} />
+
+            <FrameWizard open={wizardOpen} onClose={closeWizard} onFinish={finishWizard} options={offered} frames={frames} />
 
             <SendPanel
                 request={send}
