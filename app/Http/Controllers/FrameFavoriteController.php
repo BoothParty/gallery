@@ -14,7 +14,7 @@ class FrameFavoriteController extends Controller
 {
     public function store(FrameLink $frameLink, Frame $frame): RedirectResponse
     {
-        abort_unless(Frame::query()->visibleToClients()->whereKey($frame->id)->exists(), 404);
+        abort_unless(Frame::query()->shownToClients()->whereKey($frame->id)->exists(), 404);
 
         $frameLink->favoriteFrames()->syncWithoutDetaching([$frame->id]);
 

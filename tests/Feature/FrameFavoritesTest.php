@@ -21,9 +21,23 @@ function heartableFrame(array $attributes = []): Frame
 {
     $frame = Frame::factory()->published()->create($attributes);
     $frame->assignPage(FrameLayer::Background, FrameVariant::Single, FramePage::factory()->for($frame)->downloaded("frames/{$frame->id}")->create());
+    $frame->forceFill([
+        Frame::thumbnailColumn(FrameVariant::Single) => "frames/{$frame->uuid}/x1-composed-thumb.webp",
+        Frame::previewColumn(FrameVariant::Single) => "frames/{$frame->uuid}/x1-composed.webp",
+    ])->save();
 
     return $frame;
 }
+
+it('refuses a heart on a frame the page does not show yet, its images not composed', function () {
+    $link = FrameLink::factory()->create();
+    $frame = heartableFrame();
+    $frame->forceFill([Frame::previewColumn(FrameVariant::Single) => null])->save();
+
+    $this->put(route('frame-links.favorites.store', [$link->token, $frame->uuid]))->assertNotFound();
+
+    expect($link->favoriteFrames()->count())->toBe(0);
+});
 
 it('hearts a frame, once, and takes the heart back', function () {
     $link = FrameLink::factory()->create();
