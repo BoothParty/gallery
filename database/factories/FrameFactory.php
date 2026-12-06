@@ -3,9 +3,11 @@
 namespace Database\Factories;
 
 use App\Enums\FrameCategory;
+use App\Enums\FrameColor;
 use App\Enums\FrameLayer;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameStatus;
+use App\Enums\FrameTheme;
 use App\Enums\FrameVariant;
 use App\Models\Frame;
 use App\Models\FramePage;
@@ -35,11 +37,24 @@ class FrameFactory extends Factory
             'width' => 1200,
             'height' => 1800,
             'categories' => [fake()->randomElement(FrameCategory::cases())],
+            'color' => fake()->randomElement(FrameColor::cases()),
+            'theme' => fake()->randomElement(FrameTheme::cases()),
             'canva_design_id' => $designId,
             'canva_title' => $title,
             'canva_edit_url' => "https://www.canva.com/design/{$designId}/edit",
             'canva_updated_at' => now()->subDays(3),
         ];
+    }
+
+    /**
+     * As found in Canva: no colour and no theme yet.
+     */
+    public function unclassified(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'color' => null,
+            'theme' => null,
+        ]);
     }
 
     /**

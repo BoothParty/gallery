@@ -1,4 +1,4 @@
-import type { FrameCategory, FrameChange, FrameData, FrameLayer, FramePageData, FrameVariant, SlotAssignment } from "@/components/frames/types"
+import type { ColorOption, FrameCategory, FrameChange, FrameData, FrameLayer, FramePageData, FrameVariant, SlotAssignment, ThemeOption } from "@/components/frames/types"
 
 export const CATEGORIES: FrameCategory[] = ["wedding", "birthday", "baptism", "corporate", "party", "holidays"]
 
@@ -26,9 +26,9 @@ export function missingVariants(frame: FrameData): FrameVariant[] {
     return VARIANTS.filter((variant) => frame.slots.background[variant] === null)
 }
 
-/** A category to be found and a background to be seen: same rule as `Frame::canBePublished()`. */
+/** A category, a colour and a theme to be found and a background to be seen: same rule as `Frame::canBePublished()`. */
 export function canBePublished(frame: FrameData): boolean {
-    return frame.categories.length > 0 && missingVariants(frame).length < VARIANTS.length
+    return frame.categories.length > 0 && frame.color !== null && frame.theme !== null && missingVariants(frame).length < VARIANTS.length
 }
 
 /** The first thing to fix on a design waiting for review, or null when nothing stands out. */
@@ -37,6 +37,12 @@ export function warningFor(frame: FrameData): string | null {
 
     if (frame.categories.length === 0) {
         return "No category: pick one before publishing."
+    }
+    if (frame.color === null) {
+        return "No colour: pick one before publishing."
+    }
+    if (frame.theme === null) {
+        return "No theme: pick one before publishing."
     }
     if (missing.length === VARIANTS.length) {
         return "No background page."
@@ -129,15 +135,21 @@ export function coverPage(frame: FrameData): FramePageData | undefined {
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
 
-/** Case- and accent-insensitive search on the name, the Canva title and the category labels. */
-export function matchesSearch(frame: FrameData, query: string): boolean {
+/** Case- and accent-insensitive search on the name, the Canva title and the category, colour and theme labels. */
+export function matchesSearch(frame: FrameData, query: string, options: { colors: ColorOption[]; themes: ThemeOption[] }): boolean {
     const needle = fold(query.trim())
 
     if (needle === "") {
         return true
     }
 
-    const haystack = [frame.name, frame.canva.title, ...frame.categories.map((category) => CATEGORY_LABELS[category])].join(" ")
+    const haystack = [
+        frame.name,
+        frame.canva.title,
+        ...frame.categories.map((category) => CATEGORY_LABELS[category]),
+        options.colors.find((option) => option.value === frame.color)?.label,
+        options.themes.find((option) => option.value === frame.theme)?.label,
+    ].join(" ")
 
     return fold(haystack).includes(needle)
 }

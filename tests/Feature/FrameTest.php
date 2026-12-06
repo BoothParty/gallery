@@ -1,8 +1,10 @@
 <?php
 
 use App\Enums\FrameCategory;
+use App\Enums\FrameColor;
 use App\Enums\FrameLayer;
 use App\Enums\FrameStatus;
+use App\Enums\FrameTheme;
 use App\Enums\FrameVariant;
 use App\Exceptions\FrameNotPublishable;
 use App\Models\Frame;
@@ -10,6 +12,7 @@ use App\Models\FramePage;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -280,4 +283,35 @@ it('hides from clients a published frame left without a background', function ()
     $frame->assignPage(FrameLayer::Background, FrameVariant::Quad, null);
 
     expect(Frame::visibleToClients()->count())->toBe(0);
+});
+
+it('gives each colour its label and hex', function () {
+    expect(FrameColor::Sauge->hex())->toBe('#8a9b7a')
+        ->and(FrameColor::Disco->label())->toBe('Neon')
+        ->and(array_column(FrameColor::cases(), 'value'))->toBe(['creme', 'sauge', 'rose', 'terracotta', 'bleu', 'blanc', 'nuit', 'sapin', 'pop', 'disco']);
+});
+
+it('labels each theme', function () {
+    expect(FrameTheme::Boheme->label())->toBe('Boho & nature')
+        ->and(array_column(FrameTheme::cases(), 'value'))->toBe(['boheme', 'elegant', 'festif', 'minimal', 'nuit']);
+});
+
+it('needs a colour and a theme to be published', function () {
+    $frame = Frame::factory()->withPages()->unclassified()->create(['categories' => [FrameCategory::Wedding]]);
+
+    expect($frame->canBePublished())->toBeFalse()
+        ->and(fn () => $frame->publish())->toThrow(FrameNotPublishable::class, 'needs a category, a colour, a theme and a background page before it is published.');
+
+    $frame->update(['color' => FrameColor::Rose]);
+    expect($frame->canBePublished())->toBeFalse();
+
+    $frame->update(['theme' => FrameTheme::Minimal]);
+    expect($frame->canBePublished())->toBeTrue();
+});
+
+it('keeps the colour and theme of a published frame', function () {
+    $frame = Frame::factory()->withPages()->published()->create(['color' => FrameColor::Rose, 'theme' => FrameTheme::Minimal]);
+
+    expect(fn () => DB::transaction(fn () => $frame->applyChange(['color' => null])))->toThrow(FrameNotPublishable::class, 'needs a category, a colour, a theme and a background page to stay in the library.')
+        ->and($frame->fresh()->color)->toBe(FrameColor::Rose);
 });

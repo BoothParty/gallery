@@ -3,14 +3,16 @@
 namespace App\Http\Requests;
 
 use App\Enums\FrameCategory;
+use App\Enums\FrameColor;
 use App\Enums\FrameOrientation;
+use App\Enums\FrameTheme;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
  * One change applied to the frames selected in the library: add or remove a
- * category, set the format, or hide or show them.
+ * category, set the format, the colour or the theme, or hide or show them.
  */
 class BulkUpdateFramesRequest extends FormRequest
 {
@@ -27,10 +29,12 @@ class BulkUpdateFramesRequest extends FormRequest
         return [
             'frames' => ['required', 'array'],
             'frames.*' => ['string', 'distinct', Rule::exists('frames', 'uuid')],
-            'add_category' => ['required_without_all:remove_category,orientation,hidden', 'prohibits:remove_category,orientation,hidden', Rule::enum(FrameCategory::class)],
-            'remove_category' => ['prohibits:orientation,hidden', Rule::enum(FrameCategory::class)],
-            'orientation' => ['prohibits:hidden', Rule::enum(FrameOrientation::class)],
-            'hidden' => ['boolean'],
+            'add_category' => ['required_without_all:remove_category,orientation,hidden,color,theme', 'prohibits:remove_category,orientation,hidden,color,theme', Rule::enum(FrameCategory::class)],
+            'remove_category' => ['prohibits:orientation,hidden,color,theme', Rule::enum(FrameCategory::class)],
+            'orientation' => ['prohibits:hidden,color,theme', Rule::enum(FrameOrientation::class)],
+            'hidden' => ['prohibits:color,theme', 'boolean'],
+            'color' => ['filled', 'prohibits:theme', Rule::enum(FrameColor::class)],
+            'theme' => ['filled', Rule::enum(FrameTheme::class)],
         ];
     }
 }

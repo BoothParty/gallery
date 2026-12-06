@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react"
 import { ArrowUpRightIcon } from "lucide-react"
 
+import { FrameColorButton } from "@/components/frames/frame-color-swatch"
 import { FrameLayers } from "@/components/frames/frame-layers"
 import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, canBePublished } from "@/components/frames/frame-rules"
 import { pill, segment } from "@/components/frames/frame-ui"
 import type { FrameChange, FrameData } from "@/components/frames/types"
+import { useFrameOptions } from "@/components/frames/use-frame-options"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -30,7 +32,22 @@ const EYEBROWS = {
 
 const sectionLabel = "text-xs font-medium tracking-wide text-muted-foreground uppercase"
 
-/** Everything an admin sets on one frame: its name, the background and overlay pages of each variant, categories, format and visibility. */
+/** What stops this frame from being published, said as an instruction; same order as `warningFor()`. */
+function footerHint(frame: FrameData): string {
+    if (frame.categories.length === 0) {
+        return "Pick at least one category."
+    }
+    if (frame.color === null) {
+        return "Pick a colour."
+    }
+    if (frame.theme === null) {
+        return "Pick a theme."
+    }
+
+    return "Pick a background page."
+}
+
+/** Everything an admin sets on one frame: its name, the background and overlay pages of each variant, categories, colour, theme, format and visibility. */
 export function FrameSheet(props: FrameSheetProps) {
     const { frame, onClose } = props
 
@@ -46,6 +63,7 @@ export function FrameSheet(props: FrameSheetProps) {
 
 function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore, onRequeue }: FrameSheetProps & { frame: FrameData }) {
     const publishable = canBePublished(frame)
+    const { colors, themes } = useFrameOptions()
 
     // Typed freely, saved once the field is left: an empty name gives the saved one back.
     const [name, setName] = useState(frame.name)
@@ -120,6 +138,48 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                     </div>
                 </section>
 
+                <section className="flex flex-col gap-3">
+                    <span className={sectionLabel}>Colour</span>
+                    <div className="flex flex-wrap gap-1.5">
+                        {colors.map((color) => {
+                            const active = frame.color === color.value
+
+                            return (
+                                <FrameColorButton
+                                    key={color.value}
+                                    data-color-option={color.value}
+                                    hex={color.hex}
+                                    label={color.label}
+                                    active={active}
+                                    onClick={() => !active && onChange({ color: color.value })}
+                                />
+                            )
+                        })}
+                    </div>
+                </section>
+
+                <section className="flex flex-col gap-3">
+                    <span className={sectionLabel}>Theme</span>
+                    <div className="flex flex-wrap gap-1.5">
+                        {themes.map((theme) => {
+                            const active = frame.theme === theme.value
+
+                            return (
+                                <button
+                                    key={theme.value}
+                                    type="button"
+                                    data-theme-option={theme.value}
+                                    aria-pressed={active}
+                                    onClick={() => !active && onChange({ theme: theme.value })}
+                                    className={pill(active)}
+                                >
+                                    {theme.label}
+                                </button>
+                            )
+                        })}
+                    </div>
+                </section>
+
                 <section className="grid gap-6 sm:grid-cols-2">
                     <div className="flex flex-col gap-2.5">
                         <span className={sectionLabel}>Format</span>
@@ -173,7 +233,7 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                     <>
                         <Button variant="ghost" onClick={() => { onIgnore(frame); onClose() }}>Ignore this design</Button>
                         <span className="flex-1 text-right text-xs text-muted-foreground">
-                            {publishable ? "" : frame.categories.length === 0 ? "Pick at least one category." : "Pick a background page."}
+                            {publishable ? "" : footerHint(frame)}
                         </span>
                         <Button disabled={!publishable || saving} onClick={() => { onPublish(frame); onClose() }}>Publish to library</Button>
                     </>

@@ -77,7 +77,7 @@ export function FrameReviewRow({ frame, onIgnore, onReview, saving, onPublish }:
                 <Button
                     data-publish
                     disabled={!publishable || saving}
-                    title={publishable ? "Publish to library" : "Add a category and map at least one page"}
+                    title={publishable ? "Publish to library" : "Add a category, a colour and a theme, and map at least one page"}
                     onClick={onPublish}
                 >
                     Publish

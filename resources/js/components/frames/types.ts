@@ -27,6 +27,10 @@ export type FrameData = {
     width: number
     height: number
     categories: FrameCategory[]
+    /** An enum value of the colours the page receives; null until picked. */
+    color: string | null
+    /** An enum value of the themes the page receives; null until picked. */
+    theme: string | null
     canva: {
         title: string
         edit_url: string
@@ -42,8 +46,14 @@ export type SlotAssignment = { layer: FrameLayer; variant: FrameVariant; page_id
  * What the screen saves on one frame: the fields `UpdateFrameRequest` takes.
  * Categories go one at a time and slots one change after another, so two quick changes never undo each other.
  */
-export type FrameChange = Partial<Pick<FrameData, "name" | "orientation" | "hidden">>
+export type FrameChange = Partial<Pick<FrameData, "name" | "orientation" | "hidden" | "color" | "theme">>
     & { add_category?: FrameCategory; remove_category?: FrameCategory; assignments?: SlotAssignment[] }
+
+/** A colour a frame can have, as the frames page receives it. */
+export type ColorOption = { value: string; label: string; hex: string }
+
+/** A theme a frame can have, as the frames page receives it. */
+export type ThemeOption = { value: string; label: string }
 
 /** Stand-ins for the guests' photos, by orientation and variant: transparent images the size of the frame. */
 export type SamplePhotos = Record<FrameOrientation, Record<FrameVariant, string>>

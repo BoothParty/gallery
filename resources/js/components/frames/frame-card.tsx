@@ -1,7 +1,9 @@
+import { FrameColorSwatch } from "@/components/frames/frame-color-swatch"
 import { FramePreview } from "@/components/frames/frame-preview"
 import { ORIENTATION_LABELS, VARIANT_LABELS, VARIANTS, coverPage } from "@/components/frames/frame-rules"
 import { CategoryBadges } from "@/components/frames/frame-ui"
 import type { FrameData } from "@/components/frames/types"
+import { useFrameOptions } from "@/components/frames/use-frame-options"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
@@ -14,6 +16,10 @@ type FrameCardProps = {
 }
 
 export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCardProps) {
+    const { colors, themes } = useFrameOptions()
+    const color = colors.find((option) => option.value === frame.color)
+    const theme = themes.find((option) => option.value === frame.theme)
+
     return (
         <div
             data-frame-card={frame.name}
@@ -67,6 +73,18 @@ export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCard
                     </div>
                     <span className="text-xs text-muted-foreground">{ORIENTATION_LABELS[frame.orientation]}</span>
                 </div>
+                {(color || theme) && (
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        {color && (
+                            <span className="inline-flex min-w-0 items-center gap-1" data-frame-color={color.value}>
+                                <FrameColorSwatch decorative hex={color.hex} label={color.label} className="size-3.5" />
+                                <span className="truncate">{color.label}</span>
+                            </span>
+                        )}
+                        {color && theme && <span aria-hidden>·</span>}
+                        {theme && <span className="truncate">{theme.label}</span>}
+                    </div>
+                )}
             </div>
         </div>
     )

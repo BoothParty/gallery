@@ -39,6 +39,8 @@ class FrameResource extends JsonResource
             'orientation' => $this->orientation->value,
             'width' => $this->width,
             'height' => $this->height,
+            'color' => $this->color?->value,
+            'theme' => $this->theme?->value,
             'categories' => $this->categories->map(fn (FrameCategory $category) => $category->value)->values()->all(),
             'canva' => [
                 'title' => $this->canva_title,
