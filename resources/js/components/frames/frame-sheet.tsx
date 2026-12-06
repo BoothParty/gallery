@@ -1,8 +1,9 @@
+import { useEffect, useRef, useState } from "react"
 import { ArrowUpRightIcon } from "lucide-react"
 
 import { FrameLayers } from "@/components/frames/frame-layers"
-import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, canBePublished, withRules } from "@/components/frames/frame-rules"
-import type { FrameData } from "@/components/frames/types"
+import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, canBePublished } from "@/components/frames/frame-rules"
+import type { FrameChange, FrameData } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -11,7 +12,10 @@ import { cn } from "@/lib/utils"
 type FrameSheetProps = {
     frame: FrameData | null
     onClose: () => void
-    onChange: (frame: FrameData) => void
+    /** Saves a change of this frame. */
+    onChange: (change: FrameChange) => void
+    /** Changes still on their way to the server. */
+    saving: boolean
     onPublish: (frame: FrameData) => void
     onIgnore: (frame: FrameData, message?: string) => void
     onRequeue: (frame: FrameData) => void
@@ -31,7 +35,7 @@ const segment = (active: boolean) => cn(
 const sectionLabel = "text-xs font-medium tracking-wide text-muted-foreground uppercase"
 
 /** Everything an admin sets on one frame: its name, the background and overlay pages of each variant, categories, format and visibility. */
-export function FrameSheet({ frame, onClose, onChange, onPublish, onIgnore, onRequeue }: FrameSheetProps) {
+export function FrameSheet({ frame, onClose, onChange, saving, onPublish, onIgnore, onRequeue }: FrameSheetProps) {
     return (
         <Sheet open={frame !== null} onOpenChange={(open) => !open && onClose()}>
             {/* Same variant prefixes as SheetContent's own widths, so tailwind-merge replaces them. */}
@@ -42,6 +46,7 @@ export function FrameSheet({ frame, onClose, onChange, onPublish, onIgnore, onRe
                         frame={frame}
                         onClose={onClose}
                         onChange={onChange}
+                        saving={saving}
                         onPublish={onPublish}
                         onIgnore={onIgnore}
                         onRequeue={onRequeue}
@@ -52,16 +57,34 @@ export function FrameSheet({ frame, onClose, onChange, onPublish, onIgnore, onRe
     )
 }
 
-function FrameSheetBody({ frame, onClose, onChange, onPublish, onIgnore, onRequeue }: FrameSheetProps & { frame: FrameData }) {
+function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore, onRequeue }: FrameSheetProps & { frame: FrameData }) {
     const publishable = canBePublished(frame)
 
-    const set = (change: Partial<FrameData>) => onChange(withRules({ ...frame, ...change }))
+    // Typed freely, saved once the field is left: an empty name gives the saved one back.
+    const [name, setName] = useState(frame.name)
+    useEffect(() => setName(frame.name), [frame.name])
+
+    const saveName = () => {
+        const trimmed = name.trim()
+
+        if (trimmed === "" || trimmed === frame.name) {
+            setName(frame.name)
+        } else {
+            onChange({ name: trimmed })
+        }
+    }
+
+    // Closing the sheet with the field still focused does not blur it.
+    const saveNameRef = useRef(saveName)
+    saveNameRef.current = saveName
+    useEffect(() => () => saveNameRef.current(), [])
 
     return (
         <>
             <SheetHeader className="gap-3 border-b px-6 py-5">
                 <div className="flex items-center gap-3 pr-8">
                     <SheetDescription className="flex-1 text-xs">{EYEBROWS[frame.status]}</SheetDescription>
+                    <span data-saving={saving} className="text-xs text-muted-foreground">{saving ? "Saving…" : "Saved"}</span>
                     <a
                         href={frame.canva.edit_url}
                         target="_blank"
@@ -74,8 +97,10 @@ function FrameSheetBody({ frame, onClose, onChange, onPublish, onIgnore, onReque
                 <SheetTitle className="sr-only">{frame.name}</SheetTitle>
                 <Input
                     aria-label="Frame name"
-                    value={frame.name}
-                    onChange={(event) => set({ name: event.target.value })}
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    onBlur={saveName}
+                    onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
                     className="h-10 text-lg font-medium"
                 />
                 <span className="text-xs text-muted-foreground">
@@ -98,11 +123,7 @@ function FrameSheetBody({ frame, onClose, onChange, onPublish, onIgnore, onReque
                                     type="button"
                                     data-category-toggle={category}
                                     aria-pressed={active}
-                                    onClick={() => set({
-                                        categories: active
-                                            ? frame.categories.filter((other) => other !== category)
-                                            : [...frame.categories, category],
-                                    })}
+                                    onClick={() => onChange(active ? { remove_category: category } : { add_category: category })}
                                     className={cn(
                                         "rounded-full border px-3 py-1 text-xs",
                                         active ? "border-foreground bg-foreground text-background" : "bg-card hover:border-foreground/40",
@@ -125,7 +146,7 @@ function FrameSheetBody({ frame, onClose, onChange, onPublish, onIgnore, onReque
                                     type="button"
                                     aria-pressed={frame.orientation === orientation}
                                     className={segment(frame.orientation === orientation)}
-                                    onClick={() => set({ orientation })}
+                                    onClick={() => onChange({ orientation })}
                                 >
                                     {ORIENTATION_LABELS[orientation]}
                                 </button>
@@ -139,7 +160,7 @@ function FrameSheetBody({ frame, onClose, onChange, onPublish, onIgnore, onReque
                                 type="button"
                                 aria-pressed={!frame.hidden}
                                 aria-label="Visible in the client catalogue"
-                                onClick={() => set({ hidden: !frame.hidden })}
+                                onClick={() => onChange({ hidden: !frame.hidden })}
                                 className={cn(
                                     "relative mt-0.5 h-5.5 w-9.5 shrink-0 rounded-full transition-colors",
                                     frame.hidden ? "bg-foreground/20" : "bg-foreground",
@@ -178,7 +199,7 @@ function FrameSheetBody({ frame, onClose, onChange, onPublish, onIgnore, onReque
                         <Button variant="ghost" onClick={() => { onIgnore(frame, `“${frame.name}” removed from the library`); onClose() }}>
                             Remove from library
                         </Button>
-                        <span className="flex-1 text-right text-xs text-muted-foreground">Changes are not saved yet</span>
+                        <span className="flex-1" />
                         <Button onClick={onClose}>Done</Button>
                     </>
                 )}

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\FrameCategory;
 use App\Enums\FrameLayer;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameVariant;
@@ -186,6 +187,109 @@ it('hides selected frames in bulk, only among the cards on screen', function () 
         ->click('[data-category-filter=all]')
         ->assertDontSeeIn('[data-frame-card="Bohème champêtre"]', 'Hidden from clients')
         ->assertNoJavaScriptErrors();
+});
+
+it('keeps a published design in the library after a reload', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->click('[data-review-row="Eucalyptus"] >> text=Publish')
+        ->assertSee('“Eucalyptus” added to the library');
+
+    $page->navigate(route('admin.frames.index'))
+        ->assertSeeIn('[data-tab-count=library]', '15')
+        ->assertSeeIn('[data-tab-count=review]', '2')
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps the pages placed on a frame after a reload', function () {
+    $frame = Frame::factory()->create(['name' => 'Amblot', 'categories' => []]);
+    collect(range(0, 2))->each(fn (int $position) => FramePage::factory()->for($frame)->create(['position' => $position]));
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->click('[data-review-row="Amblot"] >> text=Review')
+        ->drag('[data-page-tile="1"]', '[data-drop="background:both"]')
+        ->click('[data-page-tile="2"]')
+        ->click('[data-drop="overlay:x4"]')
+        ->assertPresent('[data-saving=false]');
+
+    $page->navigate(route('admin.frames.index'))
+        ->click('[data-tab-count=review]')
+        ->click('[data-review-row="Amblot"] >> text=Review')
+        ->assertSeeIn('[data-cell="background:both"]', 'Page 2')
+        ->assertSeeIn('[data-cell="overlay:x4"]', 'Page 3')
+        ->assertNoJavaScriptErrors();
+});
+
+it('saves a new name on Enter, and keeps the saved one when the field is emptied', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[aria-label="Edit the frame Terracotta"]')
+        ->fill('[role=dialog] input[aria-label="Frame name"]', '  Terre cuite ')
+        ->keys('[role=dialog] input[aria-label="Frame name"]', 'Enter')
+        ->assertPresent('[data-saving=false]')
+        ->fill('[role=dialog] input[aria-label="Frame name"]', '   ')
+        ->click('[role=dialog] [data-category-toggle=wedding]')
+        ->assertValue('[role=dialog] input[aria-label="Frame name"]', 'Terre cuite')
+        ->assertPresent('[data-saving=false]');
+
+    $page->navigate(route('admin.frames.index'))
+        ->assertPresent('[data-frame-card="Terre cuite"]')
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps frames hidden in bulk after a reload', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[aria-label="Select Petit nuage"]')
+        ->click('[data-bulk-bar] >> text=Hide from clients')
+        ->assertSee('1 frame hidden from clients');
+
+    $page->navigate(route('admin.frames.index'))
+        ->assertSeeIn('[data-frame-card="Petit nuage"]', 'Hidden from clients')
+        ->assertNoJavaScriptErrors();
+});
+
+it('puts the screen back when the server turns a change down', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->click('[data-tab-count=review]')->assertPresent('[data-review-row="Eucalyptus"]');
+
+    Frame::query()->where('name', 'Eucalyptus')->firstOrFail()->update(['categories' => []]);
+
+    $page->click('[data-review-row="Eucalyptus"] >> text=Publish')
+        ->assertSee('needs a category and a background page')
+        ->assertSeeIn('[data-tab-count=review]', '3')
+        ->assertSeeIn('[data-tab-count=library]', '14')
+        ->assertNoJavaScriptErrors();
+});
+
+it('keeps two categories picked one right after the other', function () {
+    $frame = Frame::factory()->create(['name' => 'Rapide', 'categories' => []]);
+    $background = FramePage::factory()->for($frame)->create(['position' => 0]);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $background);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->assertSee('No category: pick one before publishing.')
+        ->click('[data-review-row="Rapide"] >> text=Review')
+        ->click('[role=dialog] [data-category-toggle=wedding]')
+        ->click('[role=dialog] [data-category-toggle=party]')
+        ->assertPresent('[data-saving=false]')
+        ->keys('[role=dialog]', 'Escape')
+        ->assertSeeIn('[data-review-row="Rapide"]', 'No ×4 background page.');
+
+    expect($frame->refresh()->categories->all())->toBe([FrameCategory::Wedding, FrameCategory::Party]);
 });
 
 it('says the library is empty rather than blaming filters', function () {

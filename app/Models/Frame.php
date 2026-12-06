@@ -32,7 +32,11 @@ class Frame extends Model
     /** @use HasFactory<FrameFactory> */
     use HasFactory, HasUuids;
 
-    /** @var list<string> */
+    /**
+     * The page slots are left out: only `assignPage()` writes them.
+     *
+     * @var list<string>
+     */
     protected $fillable = [
         'name',
         'status',
@@ -47,10 +51,6 @@ class Frame extends Model
         'canva_updated_at',
         'canva_synced_at',
         'published_at',
-        'x1_background_page_id',
-        'x4_background_page_id',
-        'x1_overlay_page_id',
-        'x4_overlay_page_id',
     ];
 
     /**
@@ -72,6 +72,14 @@ class Frame extends Model
     public function uniqueIds(): array
     {
         return ['uuid'];
+    }
+
+    /**
+     * Routes find frames by the id the admin screen knows.
+     */
+    public function getRouteKeyName(): string
+    {
+        return 'uuid';
     }
 
     /**
@@ -155,6 +163,20 @@ class Frame extends Model
     }
 
     /**
+     * Add a category the frame does not have yet, or take one away.
+     */
+    public function changeCategory(FrameCategory $category, bool $add): void
+    {
+        $has = $this->categories->contains($category);
+
+        if ($add && ! $has) {
+            $this->update(['categories' => $this->categories->push($category)]);
+        } elseif (! $add && $has) {
+            $this->update(['categories' => $this->categories->reject(fn (FrameCategory $each) => $each === $category)->values()]);
+        }
+    }
+
+    /**
      * Put the frame in the library. The first publication date is kept when
      * it comes back after a review.
      *
@@ -169,6 +191,19 @@ class Frame extends Model
         $this->status = FrameStatus::Published;
         $this->published_at ??= now();
         $this->save();
+    }
+
+    /**
+     * Turn down a change that would leave a frame in the library that clients
+     * could not find or see.
+     *
+     * @throws FrameNotPublishable
+     */
+    public function ensureStillPublishable(): void
+    {
+        if ($this->status === FrameStatus::Published && ! $this->canBePublished()) {
+            throw FrameNotPublishable::toStay($this);
+        }
     }
 
     /**

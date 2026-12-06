@@ -9,8 +9,8 @@ import { FrameBulkBar } from "@/components/frames/frame-bulk-bar"
 import { FrameCard } from "@/components/frames/frame-card"
 import { FrameIgnoredRow, FrameReviewRow } from "@/components/frames/frame-review-row"
 import { FrameSheet } from "@/components/frames/frame-sheet"
-import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, matchesSearch, plural, withRules } from "@/components/frames/frame-rules"
-import type { CanvaState, FrameCategory, FrameData, FrameOrientation } from "@/components/frames/types"
+import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, applyAssignments, matchesSearch, plural, withRules } from "@/components/frames/frame-rules"
+import type { CanvaState, FrameCategory, FrameChange, FrameData, FrameOrientation } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -22,16 +22,18 @@ type PageProps = SidebarData & { frames: FrameData[], canva: CanvaState }
 
 type Tab = "library" | "review" | "ignored"
 
+type Payload = NonNullable<Parameters<typeof router.post>[1]>
+
 const pill = (active: boolean) => cn(
     "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors",
     active ? "border-foreground bg-foreground text-background" : "bg-card hover:border-foreground/40",
 )
 
 /**
- * Frames designed in Canva. Every change only lives in this page's state for
- * now: saving them comes with the next step of the feature.
+ * Frames designed in Canva. Every change is saved as it is made: the screen
+ * shows it at once, and puts the frames back if the server turns it down.
  */
-export default function FramesIndex({ frames: initialFrames, canva, ...sidebar }: PageProps) {
+export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
     const { flash } = usePage<PageProps>()
     const canvaError = (flash as { canva_error?: string }).canva_error
 
@@ -40,9 +42,6 @@ export default function FramesIndex({ frames: initialFrames, canva, ...sidebar }
             toast.error(canvaError)
         }
     }, [canvaError])
-
-    // The server's frames win: a sync may have brought new ones. Local edits are not saved yet anyway.
-    useEffect(() => setFrames(initialFrames), [initialFrames])
 
     const startSync = () => router.post(route("admin.frames.sync"), {}, {
         preserveScroll: true,
@@ -53,7 +52,7 @@ export default function FramesIndex({ frames: initialFrames, canva, ...sidebar }
     const awaitingImages = canva.last_synced_at !== null
         && Date.now() - new Date(canva.last_synced_at).getTime() < 10 * 60 * 1000
         // A frame just imported has no page at all until its export succeeds.
-        && initialFrames.some((frame) => frame.status !== "ignored"
+        && frames.some((frame) => frame.status !== "ignored"
             && (frame.pages.length === 0 || frame.pages.some((page) => page.image_url === null)))
     const polling = canva.syncing || awaitingImages
     const { start, stop } = usePoll(5000, { only: ["frames", "canva"] }, { autoStart: false })
@@ -68,7 +67,7 @@ export default function FramesIndex({ frames: initialFrames, canva, ...sidebar }
         return stop
     }, [polling, start, stop])
 
-    const [frames, setFrames] = useState(initialFrames)
+    const [saving, setSaving] = useState(0)
     const [tab, setTab] = useState<Tab>("library")
     const [search, setSearch] = useState("")
     const [category, setCategory] = useState<FrameCategory | "all">("all")
@@ -86,23 +85,62 @@ export default function FramesIndex({ frames: initialFrames, canva, ...sidebar }
         && matchesSearch(frame, search),
     ), [library, category, orientation, search])
 
-    const update = (id: string, change: (frame: FrameData) => FrameData) =>
-        setFrames((current) => current.map((frame) => frame.id === id ? change(frame) : frame))
+    /** Sends a change, showing it on the frames it touches until the server answers. */
+    const send = (
+        method: "post" | "patch",
+        url: string,
+        data: Payload,
+        ids: string[],
+        change: (frame: FrameData) => FrameData,
+        success?: string,
+    ) => {
+        setSaving((count) => count + 1)
+        router
+            .optimistic<PageProps>((props) => ({
+                frames: props.frames.map((frame) => ids.includes(frame.id) ? withRules(change(frame)) : frame),
+            }))[method](url, data, {
+                preserveScroll: true,
+                only: ["frames"],
+                onSuccess: () => success && toast(success),
+                onError: (errors) => toast.error(Object.values(errors)[0] ?? "This change could not be saved."),
+                onHttpException: () => {
+                    toast.error("This change could not be saved.")
 
-    const publish = (frame: FrameData) => {
-        update(frame.id, (current) => ({ ...current, status: "published", published_at: current.published_at ?? new Date().toISOString() }))
-        toast(`“${frame.name}” added to the library`)
+                    return false
+                },
+                onFinish: () => setSaving((count) => count - 1),
+            })
     }
 
-    const ignore = (frame: FrameData, message = `“${frame.name}” ignored`) => {
-        update(frame.id, (current) => ({ ...current, status: "ignored" }))
-        toast(message)
+    const save = (frame: FrameData, change: FrameChange) => {
+        const { add_category: added, remove_category: removed, assignments = [], ...fields } = change
+
+        send("patch", route("admin.frames.update", frame.id), change, [frame.id], (current) => ({
+            ...applyAssignments(current, assignments),
+            ...fields,
+            categories: added && !current.categories.includes(added)
+                ? [...current.categories, added]
+                : current.categories.filter((category) => category !== removed),
+        }))
     }
 
-    const requeue = (frame: FrameData) => {
-        update(frame.id, (current) => ({ ...current, status: "pending" }))
-        toast(`“${frame.name}” back to review`)
-    }
+    const publish = (frame: FrameData) => send(
+        "post", route("admin.frames.publish", frame.id), {}, [frame.id],
+        (current) => ({ ...current, status: "published", published_at: current.published_at ?? new Date().toISOString() }),
+        `“${frame.name}” added to the library`,
+    )
+
+    const ignore = (frame: FrameData, message = `“${frame.name}” ignored`) => send(
+        "post", route("admin.frames.ignore", frame.id), {}, [frame.id],
+        (current) => ({ ...current, status: "ignored" }),
+        message,
+    )
+
+    const requeue = (frame: FrameData) => send(
+        "post", route("admin.frames.requeue", frame.id), {}, [frame.id],
+        (current) => ({ ...current, status: "pending" }),
+        `“${frame.name}” back to review`,
+    )
 
     // Only the selected frames the filters still show: a selection made before filtering never reaches hidden cards.
     const selected = shown.filter((frame) => selection.has(frame.id))
@@ -118,16 +156,17 @@ export default function FramesIndex({ frames: initialFrames, canva, ...sidebar }
         return next
     })
 
-    const updateSelected = (change: (frame: FrameData) => FrameData) => {
-        const ids = new Set(selected.map((frame) => frame.id))
+    const updateSelected = (data: Payload, change: (frame: FrameData) => FrameData, success?: string) => {
+        const ids = selected.map((frame) => frame.id)
 
-        setFrames((current) => current.map((frame) => ids.has(frame.id) ? withRules(change(frame)) : frame))
+        send("patch", route("admin.frames.bulk-update"), { frames: ids, ...data }, ids, change, success)
     }
 
-    const setSelectedVisibility = (hidden: boolean) => {
-        updateSelected((frame) => ({ ...frame, hidden }))
-        toast(hidden ? `${plural(selected.length, "frame")} hidden from clients` : `${plural(selected.length, "frame")} visible in the catalogue`)
-    }
+    const setSelectedVisibility = (hidden: boolean) => updateSelected(
+        { hidden },
+        (frame) => ({ ...frame, hidden }),
+        hidden ? `${plural(selected.length, "frame")} hidden from clients` : `${plural(selected.length, "frame")} visible in the catalogue`,
+    )
 
     const changeTab = (value: Tab) => {
         setTab(value)
@@ -239,13 +278,16 @@ export default function FramesIndex({ frames: initialFrames, canva, ...sidebar }
 
                     <FrameBulkBar
                         frames={selected}
-                        onToggleCategory={(category, everyFrameHasIt) => updateSelected((frame) => ({
-                            ...frame,
-                            categories: everyFrameHasIt
-                                ? frame.categories.filter((other) => other !== category)
-                                : frame.categories.includes(category) ? frame.categories : [...frame.categories, category],
-                        }))}
-                        onOrientation={(value) => updateSelected((frame) => ({ ...frame, orientation: value }))}
+                        onToggleCategory={(category, everyFrameHasIt) => updateSelected(
+                            everyFrameHasIt ? { remove_category: category } : { add_category: category },
+                            (frame) => ({
+                                ...frame,
+                                categories: everyFrameHasIt
+                                    ? frame.categories.filter((other) => other !== category)
+                                    : frame.categories.includes(category) ? frame.categories : [...frame.categories, category],
+                            }),
+                        )}
+                        onOrientation={(value) => updateSelected({ orientation: value }, (frame) => ({ ...frame, orientation: value }))}
                         onVisibility={setSelectedVisibility}
                         onClear={() => setSelection(new Set())}
                     />
@@ -306,7 +348,8 @@ export default function FramesIndex({ frames: initialFrames, canva, ...sidebar }
             <FrameSheet
                 frame={frames.find((frame) => frame.id === openId) ?? null}
                 onClose={() => setOpenId(null)}
-                onChange={(changed) => update(changed.id, () => changed)}
+                onChange={(change) => openId && save(frames.find((frame) => frame.id === openId)!, change)}
+                saving={saving > 0}
                 onPublish={publish}
                 onIgnore={ignore}
                 onRequeue={requeue}

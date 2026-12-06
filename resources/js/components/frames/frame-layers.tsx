@@ -9,17 +9,17 @@ import {
     LAYERS,
     VARIANT_LABELS,
     VARIANTS,
-    clearSlot,
-    placePage,
+    dropAssignments,
     rolesOf,
     type FrameSlot,
 } from "@/components/frames/frame-rules"
-import type { FrameData, FrameLayer, FrameVariant, SamplePhotos } from "@/components/frames/types"
+import type { FrameData, FrameLayer, FrameVariant, SamplePhotos, SlotAssignment } from "@/components/frames/types"
 import { cn } from "@/lib/utils"
 
 type FrameLayersProps = {
     frame: FrameData
-    onChange: (frame: FrameData) => void
+    /** Gets the slot changes of a drop, to be saved. */
+    onChange: (change: { assignments: SlotAssignment[] }) => void
 }
 
 /** A page picked up, by the pointer or by a click, and the cell it comes from if it was already placed. */
@@ -62,11 +62,11 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
     const started = LAYERS.some((layer) => VARIANTS.some((variant) => frame.slots[layer][variant] !== null))
 
     function place(key: DropKey | null, { pageId, from }: Lift) {
-        if (key) {
-            const [layer, target] = parse(key)
-            onChange(placePage(frame, pageId, layer, target, from))
-        } else if (from) {
-            onChange(clearSlot(frame, from))
+        const [layer, variant] = key ? parse(key) : []
+        const assignments = dropAssignments(pageId, layer && variant ? { layer, variant } : null, from)
+
+        if (assignments.length > 0) {
+            onChange({ assignments })
         }
         setLift(null)
     }

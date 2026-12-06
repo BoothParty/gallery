@@ -2,7 +2,13 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\FrameCategory;
+use App\Enums\FrameLayer;
+use App\Enums\FrameVariant;
+use App\Exceptions\FrameNotPublishable;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\BulkUpdateFramesRequest;
+use App\Http\Requests\UpdateFrameRequest;
 use App\Http\Resources\FrameResource;
 use App\Jobs\SyncCanvaFrames;
 use App\Models\CanvaConnection;
@@ -10,6 +16,8 @@ use App\Models\Frame;
 use App\Services\AdminDashboardDataService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -35,6 +43,86 @@ class FrameController extends Controller
     }
 
     /**
+     * Saves one change made on the screen. Two changes of the same frame wait
+     * for each other rather than overwrite each other. Page slots go through
+     * `assignPage()`, so a page never stays in both layers.
+     */
+    public function update(UpdateFrameRequest $request, Frame $frame): RedirectResponse
+    {
+        $this->keepingPublishable(fn () => DB::transaction(function () use ($request, $frame) {
+            $frame = $frame->newQuery()->lockForUpdate()->findOrFail($frame->id);
+
+            $frame->update($request->safe()->only(['name', 'orientation']));
+
+            if ($request->has('add_category') || $request->has('remove_category')) {
+                $frame->changeCategory(FrameCategory::from($request->validated('add_category') ?? $request->validated('remove_category')), $request->has('add_category'));
+            }
+
+            if ($request->has('hidden') && $request->boolean('hidden') !== $frame->isHidden()) {
+                $request->boolean('hidden') ? $frame->hide() : $frame->show();
+            }
+
+            foreach ($request->validated('assignments') ?? [] as $assignment) {
+                $frame->assignPage(
+                    FrameLayer::from($assignment['layer']),
+                    FrameVariant::from($assignment['variant']),
+                    $assignment['page_id'] === null ? null : $frame->pages->find($assignment['page_id']),
+                );
+            }
+
+            $frame->ensureStillPublishable();
+        }));
+
+        return to_route('admin.frames.index');
+    }
+
+    /**
+     * Applies one change to every frame selected in the library.
+     */
+    public function bulkUpdate(BulkUpdateFramesRequest $request): RedirectResponse
+    {
+        $this->keepingPublishable(fn () => DB::transaction(fn () => Frame::query()->whereIn('uuid', $request->validated('frames'))->lockForUpdate()->get()->each(function (Frame $frame) use ($request) {
+            match (true) {
+                $request->has('add_category') => $frame->changeCategory(FrameCategory::from($request->validated('add_category')), true),
+                $request->has('remove_category') => $frame->changeCategory(FrameCategory::from($request->validated('remove_category')), false),
+                $request->has('orientation') => $frame->update(['orientation' => $request->validated('orientation')]),
+                $request->boolean('hidden') && ! $frame->isHidden() => $frame->hide(),
+                ! $request->boolean('hidden') && $frame->isHidden() => $frame->show(),
+                default => null,
+            };
+
+            $frame->ensureStillPublishable();
+        })));
+
+        return to_route('admin.frames.index');
+    }
+
+    /**
+     * Puts the frame in the library; a frame clients could not find or see
+     * is turned down with the reason.
+     */
+    public function publish(Frame $frame): RedirectResponse
+    {
+        $this->keepingPublishable($frame->publish(...));
+
+        return to_route('admin.frames.index');
+    }
+
+    public function ignore(Frame $frame): RedirectResponse
+    {
+        $frame->ignore();
+
+        return to_route('admin.frames.index');
+    }
+
+    public function requeue(Frame $frame): RedirectResponse
+    {
+        $frame->requeue();
+
+        return to_route('admin.frames.index');
+    }
+
+    /**
      * The Sync button: queues a sync now. The flag is set straight away so the
      * screen shows the sync running before a worker picks it up.
      */
@@ -47,6 +135,19 @@ class FrameController extends Controller
         SyncCanvaFrames::dispatch();
 
         return to_route('admin.frames.index');
+    }
+
+    /**
+     * Runs a change, turning down with the reason one that would leave a
+     * frame in the library that clients could not find or see.
+     */
+    private function keepingPublishable(callable $change): void
+    {
+        try {
+            $change();
+        } catch (FrameNotPublishable $exception) {
+            throw ValidationException::withMessages(['frame' => $exception->getMessage()]);
+        }
     }
 
     /**

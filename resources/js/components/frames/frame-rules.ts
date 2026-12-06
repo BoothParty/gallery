@@ -1,4 +1,4 @@
-import type { FrameCategory, FrameData, FrameLayer, FramePageData, FrameVariant } from "@/components/frames/types"
+import type { FrameCategory, FrameData, FrameLayer, FramePageData, FrameVariant, SlotAssignment } from "@/components/frames/types"
 
 export const CATEGORIES: FrameCategory[] = ["wedding", "birthday", "baptism", "corporate", "party", "holidays"]
 
@@ -42,10 +42,10 @@ export function warningFor(frame: FrameData): string | null {
         return "No background page."
     }
     if (missing.includes("x4")) {
-        return "No ×4 variant in this design."
+        return "No ×4 background page."
     }
     if (missing.includes("x1")) {
-        return "No ×1 variant in this design."
+        return "No ×1 background page."
     }
 
     return null
@@ -70,16 +70,25 @@ export function assignPage(frame: FrameData, layer: FrameLayer, variant: FrameVa
 /** Where a dragged page comes from: a layer, for one variant or both. */
 export type FrameSlot = { layer: FrameLayer; variants: FrameVariant[] }
 
-/** Take a page out of the slots it came from, as removing or moving it does. */
-export function clearSlot(frame: FrameData, from: FrameSlot): FrameData {
-    return from.variants.reduce((current, variant) => assignPage(current, from.layer, variant, null), frame)
+/**
+ * The slot changes a drop makes: a page dragged out of a cell leaves it first, then fills the target for one variant
+ * or both. Without a target, the page only leaves its cell.
+ */
+export function dropAssignments(
+    pageId: number,
+    target: { layer: FrameLayer; variant: FrameVariant | "both" } | null,
+    from: FrameSlot | null,
+): SlotAssignment[] {
+    const leaving = (from?.variants ?? []).map((variant) => ({ layer: from!.layer, variant, page_id: null }))
+    const placing = target === null ? [] : (target.variant === "both" ? VARIANTS : [target.variant])
+        .map((variant) => ({ layer: target.layer, variant, page_id: pageId }))
+
+    return [...leaving, ...placing]
 }
 
-/** Put a page in a layer for one variant or both, as a drop does; a page dragged out of a cell leaves it first. */
-export function placePage(frame: FrameData, pageId: number, layer: FrameLayer, target: FrameVariant | "both", from: FrameSlot | null): FrameData {
-    const variants = target === "both" ? VARIANTS : [target]
-
-    return variants.reduce((current, variant) => assignPage(current, layer, variant, pageId), from ? clearSlot(frame, from) : frame)
+/** Apply slot changes in order, as the server does. */
+export function applyAssignments(frame: FrameData, assignments: SlotAssignment[]): FrameData {
+    return assignments.reduce((current, { layer, variant, page_id }) => assignPage(current, layer, variant, page_id), frame)
 }
 
 /** The layer a page is used in and for which variants, or null when no slot uses it. */
