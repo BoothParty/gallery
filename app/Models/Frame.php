@@ -202,6 +202,20 @@ class Frame extends Model
     }
 
     /**
+     * Restrict a query to the frames the clients' page shows: visible, with
+     * the images of at least one variant composed. Hearts and requests are
+     * held to it too, so nothing reaches the studio that the page never showed.
+     *
+     * @param  Builder<Frame>  $query
+     */
+    public function scopeShownToClients(Builder $query): void
+    {
+        $query->visibleToClients()->where(fn (Builder $variants) => $variants
+            ->where(fn (Builder $images) => $images->whereNotNull(self::thumbnailColumn(FrameVariant::Single))->whereNotNull(self::previewColumn(FrameVariant::Single)))
+            ->orWhere(fn (Builder $images) => $images->whereNotNull(self::thumbnailColumn(FrameVariant::Quad))->whereNotNull(self::previewColumn(FrameVariant::Quad))));
+    }
+
+    /**
      * Whether clients could find the frame (a category, a colour, a theme)
      * and see it (a background).
      */

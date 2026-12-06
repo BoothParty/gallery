@@ -23,7 +23,7 @@ class FrameLinkController extends Controller
     {
         $frameLink->recordVisit();
 
-        $frames = Frame::query()->visibleToClients()->with('categories')
+        $frames = Frame::query()->shownToClients()->with('categories')
             ->latest('published_at')->latest('id')->get()
             ->map(fn (Frame $frame): array => [
                 'id' => $frame->uuid,
@@ -38,9 +38,7 @@ class FrameLinkController extends Controller
                     'x1' => $frame->previewUrls(FrameVariant::Single),
                     'x4' => $frame->previewUrls(FrameVariant::Quad),
                 ],
-            ])
-            ->filter(fn (array $frame): bool => $frame['variants']['x1'] !== null || $frame['variants']['x4'] !== null)
-            ->values();
+            ]);
 
         return Inertia::render('party/frames', [
             'link' => ['orientation' => $frameLink->orientation->value],
