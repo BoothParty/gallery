@@ -1,15 +1,15 @@
 <?php
 
-use App\Enums\FrameCategory;
-use App\Enums\FrameColor;
 use App\Enums\FrameLayer;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameStatus;
-use App\Enums\FrameTheme;
 use App\Enums\FrameVariant;
+use App\Http\Requests\BulkUpdateFramesRequest;
+use App\Http\Requests\UpdateFrameRequest;
 use App\Jobs\SyncCanvaFrames;
 use App\Models\CanvaConnection;
 use App\Models\Frame;
+use App\Models\FrameOption;
 use App\Models\FramePage;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
@@ -21,7 +21,7 @@ beforeEach(function () {
 
 it('lists every frame with its pages, newest first', function () {
     $older = Frame::factory()->withPages()->published()->create(['created_at' => now()->subDay()]);
-    $newer = Frame::factory()->create(['name' => 'Eucalyptus', 'categories' => []]);
+    $newer = Frame::factory()->withCategories()->create(['name' => 'Eucalyptus']);
     FramePage::factory()->for($newer)->create(['position' => 0]);
 
     $this->get(route('admin.frames.index'))
@@ -162,20 +162,21 @@ it('saves the name and format of a frame', function () {
 });
 
 it('adds and removes one category at a time, whatever order the requests arrive in', function () {
-    $frame = Frame::factory()->create(['categories' => ['wedding']]);
+    [$wedding, $birthday, $party] = [frameOptionId('Wedding'), frameOptionId('Birthday'), frameOptionId('Party')];
+    $frame = Frame::factory()->withCategories('Wedding')->create();
 
-    $this->patch(route('admin.frames.update', $frame), ['add_category' => 'party'])->assertSessionHasNoErrors();
-    $this->patch(route('admin.frames.update', $frame), ['add_category' => 'birthday']);
-    $this->patch(route('admin.frames.update', $frame), ['add_category' => 'party']);
-    $this->patch(route('admin.frames.update', $frame), ['remove_category' => 'wedding']);
+    $this->patch(route('admin.frames.update', $frame), ['add_category' => $party])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.update', $frame), ['add_category' => $birthday]);
+    $this->patch(route('admin.frames.update', $frame), ['add_category' => $party]);
+    $this->patch(route('admin.frames.update', $frame), ['remove_category' => $wedding]);
 
-    expect($frame->refresh()->categories->all())->toBe([FrameCategory::Party, FrameCategory::Birthday]);
+    expect($frame->refresh()->categories->modelKeys())->toBe([$birthday, $party]);
 });
 
 it('only touches the fields it is sent', function () {
-    $frame = Frame::factory()->create(['name' => 'Garde', 'categories' => ['wedding']]);
+    $frame = Frame::factory()->withCategories('Wedding')->create(['name' => 'Garde']);
 
-    $this->patch(route('admin.frames.update', $frame), ['remove_category' => 'wedding'])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.update', $frame), ['remove_category' => frameOptionId('Wedding')])->assertSessionHasNoErrors();
 
     expect($frame->refresh()->name)->toBe('Garde')->and($frame->categories)->toBeEmpty();
 });
@@ -247,18 +248,19 @@ it('refuses a page of another frame, or an unknown slot', function () {
 });
 
 it('keeps a published frame publishable', function () {
-    $frame = Frame::factory()->withPages()->published()->create(['name' => 'Garde', 'categories' => ['wedding']]);
+    $wedding = frameOptionId('Wedding');
+    $frame = Frame::factory()->withPages()->published()->withCategories('Wedding')->create(['name' => 'Garde']);
     $error = ['frame' => 'The frame “Garde” needs a category, a colour, a theme and a background page to stay in the library.'];
 
-    $this->patch(route('admin.frames.update', $frame), ['remove_category' => 'wedding'])->assertSessionHasErrors($error);
+    $this->patch(route('admin.frames.update', $frame), ['remove_category' => $wedding])->assertSessionHasErrors($error);
     $this->patch(route('admin.frames.update', $frame), ['assignments' => [
         ['layer' => 'background', 'variant' => 'x1', 'page_id' => null],
         ['layer' => 'background', 'variant' => 'x4', 'page_id' => null],
     ]])->assertSessionHasErrors($error);
-    $this->patch(route('admin.frames.bulk-update'), ['frames' => [$frame->uuid], 'remove_category' => 'wedding'])->assertSessionHasErrors($error);
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => [$frame->uuid], 'remove_category' => $wedding])->assertSessionHasErrors($error);
 
     $frame->refresh();
-    expect($frame->categories->all())->toBe([FrameCategory::Wedding])
+    expect($frame->categories->modelKeys())->toBe([$wedding])
         ->and($frame->missingVariants())->toBe([]);
 
     $this->patch(route('admin.frames.update', $frame), ['assignments' => [['layer' => 'background', 'variant' => 'x4', 'page_id' => null]]])
@@ -288,7 +290,7 @@ it('writes the page slots through assignPage only', function () {
 });
 
 it('publishes a frame, ignores it, and sends it back to review', function () {
-    $frame = Frame::factory()->withPages()->create(['categories' => ['wedding']]);
+    $frame = Frame::factory()->withPages()->withCategories('Wedding')->create();
 
     $this->post(route('admin.frames.publish', $frame))->assertRedirect(route('admin.frames.index'));
     expect($frame->refresh()->status)->toBe(FrameStatus::Published);
@@ -301,7 +303,7 @@ it('publishes a frame, ignores it, and sends it back to review', function () {
 });
 
 it('says why a frame cannot be published', function () {
-    $frame = Frame::factory()->create(['name' => 'Vide', 'categories' => []]);
+    $frame = Frame::factory()->withCategories()->create(['name' => 'Vide']);
 
     $this->post(route('admin.frames.publish', $frame))
         ->assertSessionHasErrors(['frame' => 'The frame “Vide” needs a category, a colour, a theme and a background page before it is published.']);
@@ -310,17 +312,18 @@ it('says why a frame cannot be published', function () {
 });
 
 it('changes the selected frames in bulk', function () {
-    [$first, $second] = Frame::factory()->count(2)->create(['categories' => ['wedding'], 'orientation' => FrameOrientation::Portrait]);
-    $other = Frame::factory()->create(['categories' => []]);
+    [$wedding, $party] = [frameOptionId('Wedding'), frameOptionId('Party')];
+    [$first, $second] = Frame::factory()->count(2)->withCategories('Wedding')->create(['orientation' => FrameOrientation::Portrait]);
+    $other = Frame::factory()->withCategories()->create();
     $ids = [$first->uuid, $second->uuid];
 
-    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'add_category' => 'party'])->assertRedirect(route('admin.frames.index'));
-    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'add_category' => 'party']);
-    expect($first->refresh()->categories->all())->toBe([FrameCategory::Wedding, FrameCategory::Party])
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'add_category' => $party])->assertRedirect(route('admin.frames.index'));
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'add_category' => $party]);
+    expect($first->refresh()->categories->modelKeys())->toBe([$wedding, $party])
         ->and($other->refresh()->categories)->toBeEmpty();
 
-    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'remove_category' => 'wedding']);
-    expect($second->refresh()->categories->all())->toBe([FrameCategory::Party]);
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'remove_category' => $wedding]);
+    expect($second->refresh()->categories->modelKeys())->toBe([$party]);
 
     $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'orientation' => 'landscape']);
     expect($first->refresh()->orientation)->toBe(FrameOrientation::Landscape);
@@ -343,80 +346,130 @@ it('asks for exactly one bulk change on known frames', function () {
     expect($frame->refresh()->isHidden())->toBeFalse();
 });
 
-it('sends the colours and themes with the frames', function () {
-    $frame = Frame::factory()->create(['color' => 'terracotta', 'theme' => 'festif']);
+it('sends the options, in their order, with the frames', function () {
+    $frame = Frame::factory()->withCategories('Party', 'Wedding')->withColor('Terracotta')->withTheme('Festive & colourful')->create();
+    FrameOption::find(frameOptionId('Wedding'))->update(['position' => 99]);
 
     $this->get(route('admin.frames.index'))
         ->assertInertia(fn ($page) => $page
-            ->has('colors', 10)
-            ->where('colors.1', ['value' => 'sauge', 'label' => 'Sage green', 'hex' => '#8a9b7a'])
-            ->has('themes', 5)
-            ->where('themes.0', ['value' => 'boheme', 'label' => 'Boho & nature'])
+            ->has('options.categories', 6)
+            ->where('options.categories.0', ['id' => frameOptionId('Birthday'), 'label' => 'Birthday'])
+            ->where('options.categories.5', ['id' => frameOptionId('Wedding'), 'label' => 'Wedding'])
+            ->has('options.colors', 10)
+            ->where('options.colors.1', ['id' => frameOptionId('Sage green'), 'label' => 'Sage green', 'hex' => '#8a9b7a'])
+            ->has('options.themes', 5)
+            ->where('options.themes.0', ['id' => frameOptionId('Boho & nature'), 'label' => 'Boho & nature'])
+            ->missing('colors')
+            ->missing('themes')
             ->where('frames.0.id', $frame->uuid)
-            ->where('frames.0.color', 'terracotta')
-            ->where('frames.0.theme', 'festif'));
+            ->where('frames.0.categories', [frameOptionId('Party'), frameOptionId('Wedding')])
+            ->where('frames.0.color', frameOptionId('Terracotta'))
+            ->where('frames.0.theme', frameOptionId('Festive & colourful')));
 });
 
 it('sets the colour and theme of a frame, the last one sent winning', function () {
     $frame = Frame::factory()->unclassified()->create();
 
-    $this->patch(route('admin.frames.update', $frame), ['color' => 'sauge'])->assertSessionHasNoErrors();
-    $this->patch(route('admin.frames.update', $frame), ['color' => 'disco']);
-    $this->patch(route('admin.frames.update', $frame), ['theme' => 'boheme']);
+    $this->patch(route('admin.frames.update', $frame), ['color' => frameOptionId('Sage green')])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.update', $frame), ['color' => frameOptionId('Neon')]);
+    $this->patch(route('admin.frames.update', $frame), ['theme' => frameOptionId('Boho & nature')]);
 
-    expect($frame->refresh()->color)->toBe(FrameColor::Disco)->and($frame->theme)->toBe(FrameTheme::Boheme);
+    expect($frame->refresh()->color->label)->toBe('Neon')->and($frame->theme->label)->toBe('Boho & nature');
 
     $this->patch(route('admin.frames.update', $frame), ['color' => null])->assertSessionHasNoErrors();
     expect($frame->refresh()->color)->toBeNull();
 });
 
 it('refuses an unknown colour or theme', function () {
-    $frame = Frame::factory()->create(['color' => 'rose', 'theme' => 'minimal']);
+    $frame = Frame::factory()->withColor('Dusty pink')->withTheme('Minimalist')->create();
 
     $this->patch(route('admin.frames.update', $frame), ['color' => 'violet'])->assertSessionHasErrors('color');
-    $this->patch(route('admin.frames.update', $frame), ['theme' => 'rock'])->assertSessionHasErrors('theme');
+    $this->patch(route('admin.frames.update', $frame), ['theme' => 999999])->assertSessionHasErrors('theme');
 
-    expect($frame->refresh()->color)->toBe(FrameColor::Rose)->and($frame->theme)->toBe(FrameTheme::Minimal);
+    expect($frame->refresh()->color->label)->toBe('Dusty pink')->and($frame->theme->label)->toBe('Minimalist');
 });
 
+it('refuses an option of another kind or one that no longer exists', function () {
+    $frame = Frame::factory()->withCategories('Wedding')->withColor('Dusty pink')->withTheme('Minimalist')->create();
+    $deleted = FrameOption::factory()->category()->create();
+    $deleted->delete();
+
+    $this->patch(route('admin.frames.update', $frame), ['color' => frameOptionId('Boho & nature')])->assertSessionHasErrors('color');
+    $this->patch(route('admin.frames.update', $frame), ['theme' => frameOptionId('Blue')])->assertSessionHasErrors('theme');
+    $this->patch(route('admin.frames.update', $frame), ['add_category' => $deleted->id])->assertSessionHasErrors('add_category');
+    $this->patch(route('admin.frames.update', $frame), ['remove_category' => frameOptionId('Neon')])->assertSessionHasErrors('remove_category');
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => [$frame->uuid], 'color' => frameOptionId('Wedding')])->assertSessionHasErrors('color');
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => [$frame->uuid], 'add_category' => $deleted->id])->assertSessionHasErrors('add_category');
+
+    $frame->refresh();
+    expect($frame->color->label)->toBe('Dusty pink')
+        ->and($frame->theme->label)->toBe('Minimalist')
+        ->and($frame->categories->pluck('label')->all())->toBe(['Wedding']);
+});
+
+it('refuses an option deleted between the validation and the save', function (string $field, string $kind, string $request) {
+    $frame = Frame::factory()->unclassified()->create();
+    $option = FrameOption::factory()->{$kind}()->create();
+    $this->app->afterResolving($request, fn () => $option->delete());
+
+    $bulk = $request === BulkUpdateFramesRequest::class;
+    $this->patch(
+        $bulk ? route('admin.frames.bulk-update') : route('admin.frames.update', $frame),
+        $bulk ? ['frames' => [$frame->uuid], $field => $option->id] : [$field => $option->id],
+    )->assertSessionHasErrors($field);
+
+    $frame->refresh();
+    expect($frame->color_id)->toBeNull()
+        ->and($frame->theme_id)->toBeNull()
+        ->and($frame->categories)->toBeEmpty();
+})->with([
+    'colour' => ['color', 'color'],
+    'theme' => ['theme', 'theme'],
+    'category' => ['add_category', 'category'],
+])->with([
+    'one frame' => UpdateFrameRequest::class,
+    'in bulk' => BulkUpdateFramesRequest::class,
+]);
+
 it('refuses to clear the colour or theme of a published frame', function () {
-    $frame = Frame::factory()->withPages()->published()->create(['name' => 'Garde', 'color' => 'rose', 'theme' => 'minimal']);
+    $frame = Frame::factory()->withPages()->published()->withColor('Dusty pink')->withTheme('Minimalist')->create(['name' => 'Garde']);
     $error = ['frame' => 'The frame “Garde” needs a category, a colour, a theme and a background page to stay in the library.'];
 
     $this->patch(route('admin.frames.update', $frame), ['color' => null])->assertSessionHasErrors($error);
     $this->patch(route('admin.frames.update', $frame), ['theme' => null])->assertSessionHasErrors($error);
 
-    expect($frame->refresh()->color)->toBe(FrameColor::Rose)->and($frame->theme)->toBe(FrameTheme::Minimal);
+    expect($frame->refresh()->color->label)->toBe('Dusty pink')->and($frame->theme->label)->toBe('Minimalist');
 });
 
 it('lets a published frame without colour or theme receive them, one at a time', function () {
-    $frame = Frame::factory()->withPages()->published()->unclassified()->create(['name' => 'Ancien', 'categories' => ['wedding']]);
+    $frame = Frame::factory()->withPages()->published()->unclassified()->withCategories('Wedding')->create(['name' => 'Ancien']);
 
     $this->patch(route('admin.frames.update', $frame), ['name' => 'Ancien renommé'])->assertSessionHasNoErrors();
-    $this->patch(route('admin.frames.update', $frame), ['color' => 'sauge'])->assertSessionHasNoErrors();
-    $this->patch(route('admin.frames.update', $frame), ['theme' => 'boheme'])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.update', $frame), ['color' => frameOptionId('Sage green')])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.update', $frame), ['theme' => frameOptionId('Boho & nature')])->assertSessionHasNoErrors();
 
     $frame->refresh();
 
     expect($frame->name)->toBe('Ancien renommé')
-        ->and($frame->color)->toBe(FrameColor::Sauge)
-        ->and($frame->theme)->toBe(FrameTheme::Boheme);
+        ->and($frame->color->label)->toBe('Sage green')
+        ->and($frame->theme->label)->toBe('Boho & nature');
 });
 
 it('changes the colour or theme of the selected frames', function () {
-    [$first, $second] = Frame::factory()->count(2)->create(['color' => 'creme', 'theme' => 'elegant']);
-    $other = Frame::factory()->create(['color' => 'creme', 'theme' => 'elegant']);
+    [$rose, $minimal, $night, $festive] = [frameOptionId('Dusty pink'), frameOptionId('Minimalist'), frameOptionId('Night & gold'), frameOptionId('Festive & colourful')];
+    [$first, $second] = Frame::factory()->count(2)->withColor('Cream & gold')->withTheme('Elegant & classic')->create();
+    $other = Frame::factory()->withColor('Cream & gold')->withTheme('Elegant & classic')->create();
     $ids = [$first->uuid, $second->uuid];
 
-    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'color' => 'rose'])->assertSessionHasNoErrors();
-    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'theme' => 'minimal'])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'color' => $rose])->assertSessionHasNoErrors();
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'theme' => $minimal])->assertSessionHasNoErrors();
 
-    expect($first->refresh()->color)->toBe(FrameColor::Rose)->and($first->theme)->toBe(FrameTheme::Minimal)
-        ->and($second->refresh()->color)->toBe(FrameColor::Rose)->and($second->theme)->toBe(FrameTheme::Minimal)
-        ->and($other->refresh()->color)->toBe(FrameColor::Creme)->and($other->theme)->toBe(FrameTheme::Elegant);
+    expect($first->refresh()->color_id)->toBe($rose)->and($first->theme_id)->toBe($minimal)
+        ->and($second->refresh()->color_id)->toBe($rose)->and($second->theme_id)->toBe($minimal)
+        ->and($other->refresh()->color->label)->toBe('Cream & gold')->and($other->theme->label)->toBe('Elegant & classic');
 
-    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'color' => 'nuit', 'hidden' => true])->assertSessionHasErrors();
-    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'color' => 'nuit', 'theme' => 'festif'])->assertSessionHasErrors();
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'color' => $night, 'hidden' => true])->assertSessionHasErrors();
+    $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'color' => $night, 'theme' => $festive])->assertSessionHasErrors();
     $this->patch(route('admin.frames.bulk-update'), ['frames' => $ids, 'color' => null])->assertSessionHasErrors();
-    expect($first->refresh()->color)->toBe(FrameColor::Rose);
+    expect($first->refresh()->color_id)->toBe($rose);
 });

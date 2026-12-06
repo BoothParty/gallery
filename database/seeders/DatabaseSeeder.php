@@ -27,6 +27,6 @@ class DatabaseSeeder extends Seeder
             'email' => 'test@example.com',
         ]);
 
-        $this->call(FrameSeeder::class);
+        $this->call([FrameOptionSeeder::class, FrameSeeder::class]);
     }
 }

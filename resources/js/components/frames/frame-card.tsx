@@ -17,8 +17,8 @@ type FrameCardProps = {
 
 export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCardProps) {
     const { colors, themes } = useFrameOptions()
-    const color = colors.find((option) => option.value === frame.color)
-    const theme = themes.find((option) => option.value === frame.theme)
+    const color = colors.find((option) => option.id === frame.color)
+    const theme = themes.find((option) => option.id === frame.theme)
 
     return (
         <div
@@ -76,7 +76,7 @@ export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCard
                 {(color || theme) && (
                     <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         {color && (
-                            <span className="inline-flex min-w-0 items-center gap-1" data-frame-color={color.value}>
+                            <span className="inline-flex min-w-0 items-center gap-1" data-frame-color={color.id} data-option-label={color.label}>
                                 <FrameColorSwatch decorative hex={color.hex} label={color.label} className="size-3.5" />
                                 <span className="truncate">{color.label}</span>
                             </span>

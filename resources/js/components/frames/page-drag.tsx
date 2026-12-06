@@ -45,7 +45,7 @@ const sameLift = (a: Lift | null, b: Lift) =>
  * The mouse sensor, also following the move that starts a drag: dnd-kit only follows the moves after it, so a quick
  * flick let go before the next move would drop the page back where it was picked up.
  */
-class FlickMouseSensor extends MouseSensor {
+export class FlickMouseSensor extends MouseSensor {
     constructor(props: SensorProps<MouseSensorOptions>) {
         let pointer: Translate | null = null
         const follow = (event: MouseEvent) => {

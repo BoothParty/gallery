@@ -1,15 +1,4 @@
-import type { ColorOption, FrameCategory, FrameChange, FrameData, FrameLayer, FramePageData, FrameVariant, SlotAssignment, ThemeOption } from "@/components/frames/types"
-
-export const CATEGORIES: FrameCategory[] = ["wedding", "birthday", "baptism", "corporate", "party", "holidays"]
-
-export const CATEGORY_LABELS: Record<FrameCategory, string> = {
-    wedding: "Wedding",
-    birthday: "Birthday",
-    baptism: "Baptism",
-    corporate: "Corporate",
-    party: "Party",
-    holidays: "Holidays",
-}
+import type { FrameChange, FrameData, FrameLayer, FrameOptions, FramePageData, FrameVariant, SlotAssignment } from "@/components/frames/types"
 
 export const VARIANTS: FrameVariant[] = ["x1", "x4"]
 
@@ -104,7 +93,7 @@ export function applyChange(frame: FrameData, change: FrameChange): FrameData {
     return {
         ...applyAssignments(frame, assignments),
         ...fields,
-        categories: added && !frame.categories.includes(added)
+        categories: added !== undefined && !frame.categories.includes(added)
             ? [...frame.categories, added]
             : frame.categories.filter((category) => category !== removed),
     }
@@ -136,7 +125,7 @@ export function coverPage(frame: FrameData): FramePageData | undefined {
 const fold = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
 
 /** Case- and accent-insensitive search on the name, the Canva title and the category, colour and theme labels. */
-export function matchesSearch(frame: FrameData, query: string, options: { colors: ColorOption[]; themes: ThemeOption[] }): boolean {
+export function matchesSearch(frame: FrameData, query: string, options: FrameOptions): boolean {
     const needle = fold(query.trim())
 
     if (needle === "") {
@@ -146,9 +135,9 @@ export function matchesSearch(frame: FrameData, query: string, options: { colors
     const haystack = [
         frame.name,
         frame.canva.title,
-        ...frame.categories.map((category) => CATEGORY_LABELS[category]),
-        options.colors.find((option) => option.value === frame.color)?.label,
-        options.themes.find((option) => option.value === frame.theme)?.label,
+        ...options.categories.filter((option) => frame.categories.includes(option.id)).map((option) => option.label),
+        options.colors.find((option) => option.id === frame.color)?.label,
+        options.themes.find((option) => option.id === frame.theme)?.label,
     ].join(" ")
 
     return fold(haystack).includes(needle)
@@ -157,4 +146,27 @@ export function matchesSearch(frame: FrameData, query: string, options: { colors
 /** "1 frame" / "3 frames". */
 export function plural(count: number, word: string): string {
     return `${count} ${word}${count > 1 ? "s" : ""}`
+}
+
+/**
+ * How many published frames go back to review when these options are removed: same rule as the server. A published
+ * frame carrying a removed value goes back when, without it, it could no longer be published, even for something
+ * else it already lacked.
+ */
+export function framesBackToReview(frames: FrameData[], kind: "category" | "color" | "theme", removedIds: number[]): number {
+    const removed = new Set(removedIds)
+
+    return frames.filter((frame) => {
+        if (frame.status !== "published") {
+            return false
+        }
+        if (kind === "category") {
+            return frame.categories.some((id) => removed.has(id))
+                && !canBePublished({ ...frame, categories: frame.categories.filter((id) => !removed.has(id)) })
+        }
+
+        const value = frame[kind]
+
+        return value !== null && removed.has(value) && !canBePublished({ ...frame, [kind]: null })
+    }).length
 }

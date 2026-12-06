@@ -1,13 +1,12 @@
 <?php
 
-use App\Enums\FrameCategory;
-use App\Enums\FrameColor;
 use App\Enums\FrameLayer;
+use App\Enums\FrameOptionKind;
 use App\Enums\FrameStatus;
-use App\Enums\FrameTheme;
 use App\Enums\FrameVariant;
 use App\Exceptions\FrameNotPublishable;
 use App\Models\Frame;
+use App\Models\FrameOption;
 use App\Models\FramePage;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -32,7 +31,7 @@ function frameWithBlankPages(int $count): array
 }
 
 it('gets a public uuid, starts pending and has no categories by default', function () {
-    $frame = Frame::create(Arr::except(Frame::factory()->raw(), ['categories', 'status']));
+    $frame = Frame::create(Arr::except(Frame::factory()->raw(), ['status']));
 
     expect(Str::isUuid($frame->uuid))->toBeTrue()
         ->and($frame->fresh()->status)->toBe(FrameStatus::Pending)
@@ -106,15 +105,16 @@ it('falls back on the full image for a page downloaded before thumbnails', funct
 });
 
 it('adds and removes a category only once', function () {
-    $frame = Frame::factory()->create(['categories' => [FrameCategory::Wedding]]);
+    [$wedding, $party] = [frameOptionId('Wedding'), frameOptionId('Party')];
+    $frame = Frame::factory()->withCategories('Wedding')->create();
 
-    $frame->addCategory(FrameCategory::Wedding);
-    $frame->addCategory(FrameCategory::Party);
-    expect($frame->fresh()->categories->all())->toBe([FrameCategory::Wedding, FrameCategory::Party]);
+    $frame->addCategory($wedding);
+    $frame->addCategory($party);
+    expect($frame->fresh()->categories->modelKeys())->toBe([$wedding, $party]);
 
-    $frame->removeCategory(FrameCategory::Wedding);
-    $frame->removeCategory(FrameCategory::Wedding);
-    expect($frame->fresh()->categories->all())->toBe([FrameCategory::Party]);
+    $frame->removeCategory($wedding);
+    $frame->removeCategory($wedding);
+    expect($frame->fresh()->categories->modelKeys())->toBe([$party]);
 });
 
 it('keeps the date a frame was first hidden', function () {
@@ -126,10 +126,64 @@ it('keeps the date a frame was first hidden', function () {
     expect($frame->fresh()->hidden_at->equalTo($hiddenAt))->toBeTrue();
 });
 
-it('casts categories to a collection of enums', function () {
-    $frame = Frame::factory()->create(['categories' => [FrameCategory::Wedding, FrameCategory::Party]]);
+it('lists its categories in the order of the options', function () {
+    $frame = Frame::factory()->withCategories('Party', 'Wedding')->create();
 
-    expect($frame->fresh()->categories->all())->toBe([FrameCategory::Wedding, FrameCategory::Party]);
+    expect($frame->categories->pluck('label')->all())->toBe(['Wedding', 'Party']);
+
+    FrameOption::find(frameOptionId('Wedding'))->update(['position' => 99]);
+
+    expect($frame->fresh()->categories->pluck('label')->all())->toBe(['Party', 'Wedding']);
+});
+
+it('lists the options of a kind in their order', function () {
+    FrameOption::factory()->theme()->create(['label' => 'Rock', 'position' => 10]);
+    FrameOption::find(frameOptionId('Boho & nature'))->update(['position' => 20]);
+
+    expect(FrameOption::ofKind(FrameOptionKind::Theme)->pluck('label')->all())
+        ->toBe(['Elegant & classic', 'Festive & colourful', 'Minimalist', 'Night & glitter', 'Rock', 'Boho & nature'])
+        ->and(FrameOption::ofKind(FrameOptionKind::Color)->first()->kind)->toBe(FrameOptionKind::Color);
+});
+
+it('makes options of each kind, a hex for colours only', function () {
+    expect(FrameOption::factory()->color()->create()->hex)->toMatch('/^#[0-9a-f]{6}$/')
+        ->and(FrameOption::factory()->category()->create())->kind->toBe(FrameOptionKind::Category)->hex->toBeNull()
+        ->and(FrameOption::factory()->theme()->create())->kind->toBe(FrameOptionKind::Theme)->hex->toBeNull();
+});
+
+it('gives a new frame one default category, colour and theme, and takes them all away when unclassified', function () {
+    $frame = Frame::factory()->create();
+    $unclassified = Frame::factory()->unclassified()->create();
+
+    expect($frame->categories)->toHaveCount(1)
+        ->and($frame->categories->first()->kind)->toBe(FrameOptionKind::Category)
+        ->and($frame->color->kind)->toBe(FrameOptionKind::Color)
+        ->and($frame->theme->kind)->toBe(FrameOptionKind::Theme)
+        ->and($unclassified->categories)->toBeEmpty()
+        ->and($unclassified->color)->toBeNull()
+        ->and($unclassified->theme)->toBeNull()
+        ->and(FrameOption::count())->toBe(21);
+});
+
+it('gives a frame options outside the defaults, with a grey swatch for a colour', function () {
+    $frame = Frame::factory()->withColor('Lilac')->withTheme('Rock')->withCategories('Garden party')->create();
+
+    expect($frame->color->hex)->toBe('#999999')
+        ->and($frame->theme->hex)->toBeNull()
+        ->and($frame->theme->kind)->toBe(FrameOptionKind::Theme)
+        ->and($frame->categories->pluck('label')->all())->toBe(['Garden party'])
+        ->and(Frame::factory()->withColor('Lilac')->create()->color_id)->toBe($frame->color_id);
+});
+
+it('loses an option deleted from the list', function () {
+    $frame = Frame::factory()->withCategories('Wedding', 'Party')->withColor('Blue')->create();
+
+    FrameOption::find(frameOptionId('Blue'))->delete();
+    FrameOption::find(frameOptionId('Party'))->delete();
+
+    $frame->refresh();
+    expect($frame->color_id)->toBeNull()
+        ->and($frame->categories->pluck('label')->all())->toBe(['Wedding']);
 });
 
 it('publishes a frame with a category and a background', function () {
@@ -142,7 +196,7 @@ it('publishes a frame with a category and a background', function () {
 });
 
 it('refuses to publish without a category', function () {
-    Frame::factory()->withPages()->create(['categories' => []])->publish();
+    Frame::factory()->withPages()->withCategories()->create()->publish();
 })->throws(FrameNotPublishable::class);
 
 it('refuses to publish with only an overlay', function () {
@@ -285,33 +339,22 @@ it('hides from clients a published frame left without a background', function ()
     expect(Frame::visibleToClients()->count())->toBe(0);
 });
 
-it('gives each colour its label and hex', function () {
-    expect(FrameColor::Sauge->hex())->toBe('#8a9b7a')
-        ->and(FrameColor::Disco->label())->toBe('Neon')
-        ->and(array_column(FrameColor::cases(), 'value'))->toBe(['creme', 'sauge', 'rose', 'terracotta', 'bleu', 'blanc', 'nuit', 'sapin', 'pop', 'disco']);
-});
-
-it('labels each theme', function () {
-    expect(FrameTheme::Boheme->label())->toBe('Boho & nature')
-        ->and(array_column(FrameTheme::cases(), 'value'))->toBe(['boheme', 'elegant', 'festif', 'minimal', 'nuit']);
-});
-
 it('needs a colour and a theme to be published', function () {
-    $frame = Frame::factory()->withPages()->unclassified()->create(['categories' => [FrameCategory::Wedding]]);
+    $frame = Frame::factory()->withPages()->unclassified()->withCategories('Wedding')->create();
 
     expect($frame->canBePublished())->toBeFalse()
         ->and(fn () => $frame->publish())->toThrow(FrameNotPublishable::class, 'needs a category, a colour, a theme and a background page before it is published.');
 
-    $frame->update(['color' => FrameColor::Rose]);
+    $frame->update(['color_id' => frameOptionId('Dusty pink')]);
     expect($frame->canBePublished())->toBeFalse();
 
-    $frame->update(['theme' => FrameTheme::Minimal]);
+    $frame->update(['theme_id' => frameOptionId('Minimalist')]);
     expect($frame->canBePublished())->toBeTrue();
 });
 
 it('keeps the colour and theme of a published frame', function () {
-    $frame = Frame::factory()->withPages()->published()->create(['color' => FrameColor::Rose, 'theme' => FrameTheme::Minimal]);
+    $frame = Frame::factory()->withPages()->published()->withColor('Dusty pink')->withTheme('Minimalist')->create();
 
     expect(fn () => DB::transaction(fn () => $frame->applyChange(['color' => null])))->toThrow(FrameNotPublishable::class, 'needs a category, a colour, a theme and a background page to stay in the library.')
-        ->and($frame->fresh()->color)->toBe(FrameColor::Rose);
+        ->and($frame->fresh()->color->label)->toBe('Dusty pink');
 });

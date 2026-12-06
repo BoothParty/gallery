@@ -9,10 +9,11 @@ import { FrameBulkBar } from "@/components/frames/frame-bulk-bar"
 import { FrameCard } from "@/components/frames/frame-card"
 import { FrameIgnoredRow, FrameReviewRow } from "@/components/frames/frame-review-row"
 import { FrameSheet } from "@/components/frames/frame-sheet"
-import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, applyChange, matchesSearch, plural } from "@/components/frames/frame-rules"
+import { ORIENTATION_LABELS, applyChange, matchesSearch, plural } from "@/components/frames/frame-rules"
 import { FrameFilterMenu } from "@/components/frames/frame-filter-menu"
+import { FrameOptionsDialog, frameOptionsTitle, type FrameOptionKind } from "@/components/frames/frame-options-dialog"
 import { segment } from "@/components/frames/frame-ui"
-import type { CanvaState, ColorOption, FrameCategory, FrameChange, FrameData, FrameOrientation, ThemeOption } from "@/components/frames/types"
+import type { CanvaState, FrameChange, FrameData, FrameOptions, FrameOrientation } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -21,7 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { onAnyFailure } from "@/lib/request-failure"
 import { cn } from "@/lib/utils"
 
-type PageProps = SidebarData & { frames: FrameData[], canva: CanvaState, colors: ColorOption[], themes: ThemeOption[] }
+type PageProps = SidebarData & { frames: FrameData[], canva: CanvaState, options: FrameOptions }
 
 type Tab = "library" | "review" | "ignored"
 
@@ -40,15 +41,24 @@ function EmptyState({ children }: { children: React.ReactNode }) {
  * Frames designed in Canva. Every change is saved as it is made: the screen
  * shows it at once, and puts the frames back if the server turns it down.
  */
-export default function FramesIndex({ frames, canva, colors, themes, ...sidebar }: PageProps) {
+export default function FramesIndex({ frames, canva, options, ...sidebar }: PageProps) {
     const { flash } = usePage<PageProps>()
-    const canvaError = (flash as { canva_error?: string }).canva_error
+    const { canva_error: canvaError, frame_options_saved: optionsSaved } = flash as {
+        canva_error?: string
+        frame_options_saved?: { kind: FrameOptionKind, requeued: number }
+    }
 
     useEffect(() => {
         if (canvaError) {
             toast.error(canvaError)
         }
     }, [canvaError])
+
+    useEffect(() => {
+        if (optionsSaved) {
+            toast(`${frameOptionsTitle(optionsSaved.kind)} saved${optionsSaved.requeued > 0 ? `, ${plural(optionsSaved.requeued, "frame")} back to review` : ""}`)
+        }
+    }, [optionsSaved])
 
     const startSync = () => router.post(route("admin.frames.sync"), {}, {
         preserveScroll: true,
@@ -78,9 +88,18 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
     const [saving, setSaving] = useState(0)
     const [tab, setTab] = useState<Tab>("library")
     const [search, setSearch] = useState("")
-    const [category, setCategory] = useState<FrameCategory | "all">("all")
-    const [color, setColor] = useState<string>("all")
-    const [theme, setTheme] = useState<string>("all")
+    const [pickedCategory, setCategory] = useState<number | "all">("all")
+    const [pickedColor, setColor] = useState<number | "all">("all")
+    const [pickedTheme, setTheme] = useState<number | "all">("all")
+    const [managing, setManaging] = useState<FrameOptionKind | null>(null)
+
+    /** Opens a list once reloaded, so the dialog starts from the list saved now rather than the one the page loaded. */
+    const manage = (kind: FrameOptionKind) => router.reload({ only: ["options", "frames"], showProgress: true, onFinish: () => setManaging(kind) })
+
+    // A filter on a value removed since falls back to "all".
+    const category = options.categories.some((option) => option.id === pickedCategory) ? pickedCategory : "all"
+    const color = options.colors.some((option) => option.id === pickedColor) ? pickedColor : "all"
+    const theme = options.themes.some((option) => option.id === pickedTheme) ? pickedTheme : "all"
     const [orientation, setOrientation] = useState<FrameOrientation | "all">("all")
     const [openId, setOpenId] = useState<string | null>(null)
     const [selection, setSelection] = useState<Set<string>>(new Set())
@@ -94,8 +113,8 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
         && (color === "all" || frame.color === color)
         && (theme === "all" || frame.theme === theme)
         && (orientation === "all" || frame.orientation === orientation)
-        && matchesSearch(frame, search, { colors, themes }),
-    ), [library, category, color, theme, orientation, search, colors, themes])
+        && matchesSearch(frame, search, options),
+    ), [library, category, color, theme, orientation, search, options])
 
     /** Sends a change, showing it on the frames it touches until the server answers. */
     const send = (
@@ -229,24 +248,27 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
                             label="Event"
                             allLabel="All events"
                             value={category}
-                            options={CATEGORIES.map((value) => ({ value, label: CATEGORY_LABELS[value] }))}
+                            options={options.categories}
                             onChange={setCategory}
+                            onManage={() => manage("category")}
                         />
                         <FrameFilterMenu
                             name="color"
                             label="Colour"
                             allLabel="All colours"
                             value={color}
-                            options={colors}
+                            options={options.colors}
                             onChange={setColor}
+                            onManage={() => manage("color")}
                         />
                         <FrameFilterMenu
                             name="theme"
                             label="Theme"
                             allLabel="All themes"
                             value={theme}
-                            options={themes}
+                            options={options.themes}
                             onChange={setTheme}
+                            onManage={() => manage("theme")}
                         />
                         <div className="inline-flex h-10 rounded-lg bg-muted p-1">
                             {([["all", "All formats"], ["portrait", ORIENTATION_LABELS.portrait], ["landscape", ORIENTATION_LABELS.landscape]] as const).map(([value, label]) => (
@@ -348,6 +370,8 @@ export default function FramesIndex({ frames, canva, colors, themes, ...sidebar 
                 onIgnore={ignore}
                 onRequeue={requeue}
             />
+
+            <FrameOptionsDialog kind={managing} onClose={() => setManaging(null)} />
 
             <Toaster position="bottom-center" />
         </AdminLayout>

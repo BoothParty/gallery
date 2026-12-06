@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\FrameOptionKind;
+use App\Models\FrameOption;
 use App\Models\Party;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\BrowserPage;
@@ -80,6 +82,19 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/**
+ * The id of the frame option with this label, such as one of the defaults
+ * the migration creates. Labels are unique only within a kind: pass the kind
+ * when the same label could exist in two lists.
+ */
+function frameOptionId(string $label, ?FrameOptionKind $kind = null): int
+{
+    return FrameOption::query()
+        ->where('label', $label)
+        ->when($kind, fn ($query) => $query->where('kind', $kind))
+        ->sole()->id;
 }
 
 /**
