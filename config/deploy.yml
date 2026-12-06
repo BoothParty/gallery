@@ -108,6 +108,9 @@ env:
     ZOHO_REDIRECT_URI: https://boothparty.fr/auth/zoho/callback
     OAUTH_ALLOWED_DOMAINS: boothparty.fr
 
+    CANVA_FOLDER_ID: FAFoc662Ts4
+    CANVA_MAX_PENDING: 10
+
   secret:
     - APP_KEY
     - DB_PASSWORD
@@ -120,6 +123,8 @@ env:
     - UMAMI_PASSWORD
     - DOCUMENSO_API_TOKEN
     - DOCUMENSO_WEBHOOK_SECRET
+    - CANVA_CLIENT_ID
+    - CANVA_CLIENT_SECRET
 
 aliases:
   shell: app exec --interactive --reuse "bash"
