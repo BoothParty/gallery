@@ -80,7 +80,7 @@ function FavoritesBar({ frames, options, hidden, onSend }: FavoritesBarProps) {
     return (
         <div
             data-favorites-bar
-            aria-hidden={!shown}
+            inert={!shown}
             className={`fixed bottom-[72px] left-1/2 z-30 flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-3.5 rounded-full bg-ink py-[7px] pr-[7px] pl-3.5 text-cream shadow-[0_12px_32px_rgba(20,18,15,0.25)] transition-[opacity,translate] duration-250 ${
                 shown ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-5 opacity-0'
             }`}

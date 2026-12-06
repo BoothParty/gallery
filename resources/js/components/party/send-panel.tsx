@@ -67,11 +67,13 @@ export default function SendPanel({ request, onChange, onClose, frames, favorite
     const [sent, setSent] = useState<{ mode: SendMode; count: number; email: string } | null>(null);
     const [failed, setFailed] = useState(false);
     const form = useForm({ comment: '', client_name: link.client_name, client_email: link.client_email });
+    const { clearErrors } = form;
 
     useEffect(() => {
         if (!open) {
             setSent(null);
             setFailed(false);
+            clearErrors();
 
             return;
         }
@@ -80,7 +82,7 @@ export default function SendPanel({ request, onChange, onClose, frames, favorite
         window.addEventListener('keydown', onKeyDown);
 
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [open, onClose]);
+    }, [open, onClose, clearErrors]);
 
     const chosen = frames.find((frame) => frame.id === request?.frameId);
     const rows = mode === 'one' ? (chosen ? [chosen] : []) : mode === 'favorites' ? favorites : [];
