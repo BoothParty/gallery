@@ -5,7 +5,16 @@ import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatShortDate } from "@/lib/datetime"
 
-export type NotionPage = { id: string, title: string, url: string, date: string | null, status: string | null }
+export type NotionPage = {
+    id: string
+    title: string
+    url: string
+    date: string | null
+    status: string | null
+    /** First name and last name of the rental's client, as far as the page holds them. */
+    client_name: string | null
+    client_email: string | null
+}
 
 type PickerProps = {
     value: NotionPage | null

@@ -91,6 +91,15 @@ class FrameLink extends Model
         $this->increment('views', 1, ['last_visited_at' => now()]);
     }
 
+    /**
+     * The address sent to the client. The page behind it comes with the
+     * client catalogue (#230), which will name the route.
+     */
+    public function publicUrl(): string
+    {
+        return url("cadres/{$this->token}");
+    }
+
     public function notionLinkTitle(): string
     {
         return "Frames for {$this->client_name}";

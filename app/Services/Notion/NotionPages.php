@@ -14,8 +14,10 @@ use Notion\Databases\Query\TextFilter;
 use Notion\Notion;
 use Notion\Pages\Page;
 use Notion\Pages\Properties\Date;
+use Notion\Pages\Properties\Email;
 use Notion\Pages\Properties\Formula;
 use Notion\Pages\Properties\MultiSelect;
+use Notion\Pages\Properties\RichTextProperty;
 use Notion\Pages\Properties\Select;
 use Notion\Pages\Properties\Status;
 use RuntimeException;
@@ -124,13 +126,20 @@ class NotionPages
         return $page;
     }
 
+    /**
+     * The title of a rental holds the client's last name, so the client is
+     * named by the first name column followed by the title.
+     */
     private function toNotionPage(Page $page): NotionPage
     {
         $properties = $page->properties()->getAll();
         $title = trim($page->title()?->toString() ?? '');
         $date = $properties[$this->property('date')] ?? null;
         $status = $properties[$this->property('status')] ?? null;
+        $firstName = $properties[$this->property('first_name')] ?? null;
+        $email = $properties[$this->property('email')] ?? null;
         $start = $date instanceof Date ? $date->start() : null;
+        $clientName = trim(($firstName instanceof RichTextProperty ? trim($firstName->toString()) : '').' '.$title);
 
         return new NotionPage(
             id: $page->id,
@@ -138,6 +147,8 @@ class NotionPages
             url: $page->url,
             date: $start === null ? null : CarbonImmutable::instance($start),
             status: $status instanceof Status ? $status->option?->name : null,
+            clientName: $clientName === '' ? null : $clientName,
+            clientEmail: $email instanceof Email ? $email->email : null,
         );
     }
 

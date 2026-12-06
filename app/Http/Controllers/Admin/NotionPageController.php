@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\ResolvesNotionPages;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\UpdateNotionPageRequest;
 use App\Models\Contract;
+use App\Models\FrameLink;
 use App\Models\Party;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
@@ -29,8 +30,13 @@ class NotionPageController extends Controller
         return $this->link($request, $contract);
     }
 
+    public function frameLink(UpdateNotionPageRequest $request, FrameLink $frameLink): RedirectResponse
+    {
+        return $this->link($request, $frameLink);
+    }
+
     /**
-     * @param  Party|Contract  $notionable
+     * @param  Party|Contract|FrameLink  $notionable
      */
     private function link(UpdateNotionPageRequest $request, Model $notionable): RedirectResponse
     {

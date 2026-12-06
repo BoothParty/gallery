@@ -57,6 +57,8 @@ return [
             'offer' => env('NOTION_PROPERTY_OFFER', 'Photobooth'),
             'prints' => env('NOTION_PROPERTY_PRINTS', 'Nombre de tirages'),
             'gallery_name' => env('NOTION_PROPERTY_GALLERY_NAME', 'Nom de la galerie'),
+            'first_name' => env('NOTION_PROPERTY_FIRST_NAME', 'Prénom'),
+            'email' => env('NOTION_PROPERTY_EMAIL', 'Mail'),
         ],
         'timeout' => (int) env('NOTION_TIMEOUT', 5),
     ],

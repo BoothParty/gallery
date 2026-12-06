@@ -17,7 +17,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar"
-import { AlbumIcon, FileSignatureIcon, FrameIcon, LayoutDashboardIcon, PartyPopperIcon, SendIcon, UsersIcon } from "lucide-react"
+import { AlbumIcon, FileSignatureIcon, FrameIcon, LayoutDashboardIcon, LinkIcon, PartyPopperIcon, SendIcon, UsersIcon } from "lucide-react"
 
 type AppSidebarProps = React.ComponentProps<typeof Sidebar> & {
   parties: {
@@ -93,6 +93,14 @@ export function AppSidebar({ parties, searchableParties, currentPartyId, ...prop
                 <Link href={route("admin.frames.index")}>
                   <FrameIcon />
                   <span>Frames</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild tooltip="Frame links">
+                <Link href={route("admin.frame-links.index")}>
+                  <LinkIcon />
+                  <span>Frame links</span>
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
