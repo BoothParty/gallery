@@ -271,6 +271,7 @@ it('keeps showing a frame unhearted in the viewer while only the favourites are 
     $link->favoriteFrames()->attach([$arche->id, $douceur->id]);
 
     $page = browserPage(fn () => visit($link->publicUrl()));
+    skipWizard($page);
 
     $page->click('[data-frames-filters] >> text=Favoris (2)')
         ->click('[aria-label="Voir Arche dorée en grand"]')
@@ -335,6 +336,7 @@ it('forgets a turned down request once the panel is closed', function () {
     $link->favoriteFrames()->attach($arche);
 
     $page = browserPage(fn () => visit($link->publicUrl()));
+    skipWizard($page);
     $page->assertPresent('[data-favorites-bar]:not([inert])');
 
     $arche->hide();
