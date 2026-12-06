@@ -153,14 +153,14 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
         return (
             <div key={variant} data-result={variant} className="flex justify-center py-1">
                 {background ? (
-                    <div className="relative w-[124px] shadow-md">
+                    <div className="relative w-[168px] shadow-md">
                         <FramePreview frame={frame} page={background} size="md" />
                         <img src={samplePhoto} alt="" className="absolute inset-0 size-full object-cover" />
                         {overlayUrl && <img src={overlayUrl} alt="" className="absolute inset-0 size-full object-cover" />}
                     </div>
                 ) : (
                     <div
-                        className="flex w-[124px] items-center justify-center rounded-sm border-[1.5px] border-dashed p-2 text-center text-xs text-destructive"
+                        className="flex w-[168px] items-center justify-center rounded-sm border-[1.5px] border-dashed p-2 text-center text-xs text-destructive"
                         style={{ aspectRatio: `${frame.width} / ${frame.height}` }}
                     >
                         No {VARIANT_LABELS[variant]} background: clients won't see this variant
@@ -191,14 +191,14 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
                                     data-page-tile={page.position}
                                     aria-pressed={lifted}
                                     aria-label={`Page ${page.position + 1}${roles ? `, ${LAYER_LABELS[roles.layer]} ${variantsLabel(roles.variants)}` : ""}`}
-                                    className="group flex w-[84px] shrink-0 flex-col gap-1.5 text-left outline-none"
+                                    className="group flex w-[168px] shrink-0 flex-col gap-1.5 text-left outline-none"
                                 >
                                     <FramePreview
                                         frame={frame}
                                         page={page}
                                         size="sm"
                                         className={cn(
-                                            "w-[84px] transition-[transform,box-shadow,opacity] duration-200 group-hover:-translate-y-0.5 group-hover:shadow-md group-focus-visible:ring-2 group-focus-visible:ring-ring group-data-dragging:opacity-35",
+                                            "w-[168px] transition-[transform,box-shadow,opacity] duration-200 group-hover:-translate-y-0.5 group-hover:shadow-md group-focus-visible:ring-2 group-focus-visible:ring-ring group-data-dragging:opacity-35",
                                             roles && "ring-2 ring-foreground",
                                             lifted && "-translate-y-1.5 -rotate-2 shadow-lg ring-2 ring-foreground",
                                         )}
