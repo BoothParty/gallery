@@ -27,6 +27,10 @@ class FrameController extends Controller
                 Frame::query()->with('pages')->latest()->latest('id')->get()
             )->resolve(),
             'canva' => $this->canvaState(),
+            'samplePhotos' => array_map(
+                fn (array $variants): array => array_map(asset(...), $variants),
+                config('frames.sample_photos'),
+            ),
         ]);
     }
 

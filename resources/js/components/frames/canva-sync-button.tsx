@@ -45,7 +45,7 @@ export function CanvaSyncButton({ canva, onSync }: CanvaSyncButtonProps) {
             </Button>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="icon" className="-ml-px rounded-l-none" aria-label="Canva sync options">
+                    <Button variant="outline" size="icon-lg" className="-ml-px rounded-l-none" aria-label="Canva sync options">
                         <ChevronDownIcon />
                     </Button>
                 </DropdownMenuTrigger>

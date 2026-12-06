@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\FrameLayer;
+use App\Enums\FrameOrientation;
 use App\Enums\FrameVariant;
 use App\Jobs\SyncCanvaFrames;
 use App\Models\CanvaConnection;
@@ -303,6 +304,23 @@ it('offers to connect Canva, then to sync once connected', function () {
         ->assertNoJavaScriptErrors();
 });
 
+it('gives the sync button and its menu the same height', function () {
+    config(['services.canva.client_id' => 'OC-test']);
+    CanvaConnection::factory()->create();
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->assertPresent('[aria-label="Canva sync options"]');
+
+    $heights = $page->script(<<<'JS'
+        () => [
+            Math.round(document.querySelector('button[data-syncing]').getBoundingClientRect().height),
+            Math.round(document.querySelector('[aria-label="Canva sync options"]').getBoundingClientRect().height),
+        ]
+    JS);
+
+    expect($heights[1])->toBe($heights[0]);
+});
+
 it('shows no Canva button when Canva is not configured', function () {
     config(['services.canva.client_id' => null]);
 
@@ -364,9 +382,28 @@ it('lays the transparent version of an overlay page over the background', functi
         ->assertAttributeContains('[data-cell="overlay:both"] img', 'src', '1-transparent.png')
         ->assertAttributeContains('[data-cell="background:both"] img', 'src', '0.png')
         ->assertAttributeDoesntContain('[data-cell="background:both"] img', 'src', 'transparent')
-        ->assertAttributeContains('[data-result="x1"] img >> nth=1', 'src', '1-transparent.png')
+        ->assertAttributeContains('[data-result="x1"] img >> nth=2', 'src', '1-transparent.png')
         ->assertAttributeContains('[data-page-tile="1"] img', 'src', '1.png')
         ->assertAttributeDoesntContain('[data-page-tile="1"] img', 'src', 'transparent');
+});
+
+it('lays the sample photos of the frame orientation between the background and the overlay', function () {
+    $frame = Frame::factory()->create(['name' => 'Photos', 'orientation' => FrameOrientation::Landscape]);
+    $background = FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => 'frames/x/0.png']);
+    $overlay = FramePage::factory()->for($frame)->create(['position' => 1, 'image_path' => 'frames/x/1.png', 'transparent_image_path' => 'frames/x/1-transparent.png']);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $background);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Quad, $background);
+    $frame->assignPage(FrameLayer::Overlay, FrameVariant::Quad, $overlay);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->click('[data-review-row="Photos"] >> text=Review')
+        ->assertAttributeContains('[data-result="x1"] img >> nth=0', 'src', '0.png')
+        ->assertAttributeContains('[data-result="x1"] img >> nth=1', 'src', 'sample-landscape-x1.png')
+        ->assertAttributeContains('[data-result="x4"] img >> nth=1', 'src', 'sample-landscape-x4.png')
+        ->assertAttributeContains('[data-result="x4"] img >> nth=2', 'src', '1-transparent.png')
+        ->assertNoJavaScriptErrors();
 });
 
 it('shows frames imported while the page was open', function () {

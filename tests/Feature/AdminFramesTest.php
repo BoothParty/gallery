@@ -38,6 +38,17 @@ it('lists every frame with its pages, newest first', function () {
             ->has('frames.1.pages', 2));
 });
 
+it('sends the sample photos of each orientation and variant from the config', function () {
+    config(['frames.sample_photos.portrait.x4' => 'images/frames/autre.png']);
+
+    $this->get(route('admin.frames.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('samplePhotos.portrait.x1', asset('images/frames/sample-portrait-x1.png'))
+            ->where('samplePhotos.portrait.x4', asset('images/frames/autre.png'))
+            ->where('samplePhotos.landscape.x1', asset('images/frames/sample-landscape-x1.png'))
+            ->where('samplePhotos.landscape.x4', asset('images/frames/sample-landscape-x4.png')));
+});
+
 it('renders an empty library', function () {
     $this->get(route('admin.frames.index'))
         ->assertInertia(fn ($page) => $page->has('frames', 0));

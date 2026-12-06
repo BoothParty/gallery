@@ -41,6 +41,9 @@ export type FrameData = {
     pages: FramePageData[]
 }
 
+/** Stand-ins for the guests' photos, by orientation and variant: transparent images the size of the frame. */
+export type SamplePhotos = Record<FrameOrientation, Record<FrameVariant, string>>
+
 /** Where the app stands with Canva, as the frames page receives it. */
 export type CanvaState = {
     /** A Canva client id is configured. */
