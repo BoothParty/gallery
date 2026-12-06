@@ -1,10 +1,12 @@
 <?php
 
 use App\Enums\FrameLayer;
+use App\Enums\FrameOptionKind;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameVariant;
 use App\Models\Frame;
 use App\Models\FrameLink;
+use App\Models\FrameOption;
 use App\Models\FramePage;
 
 /**
@@ -57,5 +59,79 @@ it('tells the client when no frame is published yet', function () {
 
     $page->assertSee('Les cadres arrivent bientôt')
         ->assertMissing('[data-frames-count]')
+        ->assertNoJavaScriptErrors();
+});
+
+/**
+ * Three frames to filter: a wedding in sage, a bohemian birthday in sage, an
+ * elegant wedding in navy. A fourth event nobody carries stays off the bar.
+ */
+function filterableFrames(): array
+{
+    $option = fn (FrameOptionKind $kind, string $label, ?string $hex = null) => FrameOption::factory()->create(['kind' => $kind, 'label' => $label, 'hex' => $hex]);
+    $wedding = $option(FrameOptionKind::Category, 'Mariage');
+    $birthday = $option(FrameOptionKind::Category, 'Anniversaire');
+    $option(FrameOptionKind::Category, 'Baptême');
+    $sage = $option(FrameOptionKind::Color, 'Vert sauge', '#8a9b7a');
+    $navy = $option(FrameOptionKind::Color, 'Bleu marine', '#1f3349');
+    $boho = $option(FrameOptionKind::Theme, 'Bohème');
+    $elegant = $option(FrameOptionKind::Theme, 'Élégant');
+
+    $make = function (string $name, $category, $color, $theme) {
+        $frame = browsableFrame($name, FrameOrientation::Portrait, [FrameVariant::Single]);
+        $frame->categories()->sync([$category->id]);
+        $frame->update(['color_id' => $color->id, 'theme_id' => $theme->id]);
+
+        return $frame;
+    };
+
+    return [
+        $make('Eucalyptus', $wedding, $sage, $boho),
+        $make('Confettis', $birthday, $sage, $boho),
+        $make('Arche dorée', $wedding, $navy, $elegant),
+    ];
+}
+
+it('filters by event, colour and theme combined, and resets', function () {
+    filterableFrames();
+    $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
+
+    $page = browserPage(fn () => visit($link->publicUrl()));
+
+    $page->assertSeeIn('[data-frames-count]', '3')
+        ->assertDontSee('Baptême')
+        ->click('[data-frames-filters] >> text=Mariage')
+        ->assertSeeIn('[data-frames-count]', '2')
+        ->assertDontSee('Confettis')
+        ->click('[data-frames-filters] >> text=Couleur')
+        ->click('[role=menuitemradio] >> text=Vert sauge')
+        ->assertSeeIn('[data-frames-count]', '1')
+        ->assertSee('Eucalyptus')
+        ->assertDontSee('Arche dorée')
+        ->click('[data-frames-filters] >> text=Ambiance')
+        ->assertPresent('[role=menu]')
+        ->click('[role=menuitemradio] >> text=Élégant')
+        ->assertSee('Aucun cadre pour ces filtres')
+        ->click('Voir tous les cadres')
+        ->assertSeeIn('[data-frames-count]', '3')
+        ->assertSee('Confettis')
+        ->assertNoJavaScriptErrors();
+});
+
+it('filters from the sheet on a phone', function () {
+    filterableFrames();
+    $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
+
+    $page = browserPage(fn () => visit($link->publicUrl()));
+
+    $page->resize(390, 844)
+        ->assertSeeIn('[data-frames-count-compact]', '3 cadres')
+        ->click('button >> text=Filtres')
+        ->click('[role=dialog] [aria-label="Vert sauge"]')
+        ->assertSeeIn('[role=dialog]', 'Voir 2 cadres')
+        ->click('Voir 2 cadres')
+        ->assertSeeIn('[data-filters-badge]', '1')
+        ->assertSeeIn('[data-frames-count-compact]', '2 cadres')
+        ->assertDontSee('Arche dorée')
         ->assertNoJavaScriptErrors();
 });
