@@ -175,7 +175,7 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                         <span className="flex-1 text-right text-xs text-muted-foreground">
                             {publishable ? "" : frame.categories.length === 0 ? "Pick at least one category." : "Pick a background page."}
                         </span>
-                        <Button disabled={!publishable} onClick={() => { onPublish(frame); onClose() }}>Publish to library</Button>
+                        <Button disabled={!publishable || saving} onClick={() => { onPublish(frame); onClose() }}>Publish to library</Button>
                     </>
                 )}
                 {frame.status === "published" && (

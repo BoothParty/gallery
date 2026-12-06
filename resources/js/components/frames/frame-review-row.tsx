@@ -11,11 +11,13 @@ type FrameReviewRowProps = {
     frame: FrameData
     onIgnore: () => void
     onReview: () => void
+    /** A change still on its way: the server would judge the frame without it. */
+    saving: boolean
     onPublish: () => void
 }
 
 /** A design found in Canva, with what it would publish and what to check first. */
-export function FrameReviewRow({ frame, onIgnore, onReview, onPublish }: FrameReviewRowProps) {
+export function FrameReviewRow({ frame, onIgnore, onReview, saving, onPublish }: FrameReviewRowProps) {
     const warning = warningFor(frame)
     const publishable = canBePublished(frame)
     // Designs can run to dozens of pages: only the used ones (backgrounds first) or the first are shown, the sheet lists them all.
@@ -74,7 +76,7 @@ export function FrameReviewRow({ frame, onIgnore, onReview, onPublish }: FrameRe
                 <Button variant="outline" onClick={onReview}>Review</Button>
                 <Button
                     data-publish
-                    disabled={!publishable}
+                    disabled={!publishable || saving}
                     title={publishable ? "Publish to library" : "Add a category and map at least one page"}
                     onClick={onPublish}
                 >

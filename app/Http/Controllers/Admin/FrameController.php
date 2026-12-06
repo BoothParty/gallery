@@ -69,11 +69,14 @@ class FrameController extends Controller
 
     /**
      * Puts the frame in the library; a frame clients could not find or see
-     * is turned down with the reason.
+     * is turned down with the reason. Judged under the same lock as a change,
+     * so a category removed meanwhile cannot slip into the library.
      */
     public function publish(Frame $frame): RedirectResponse
     {
-        $frame->publish();
+        DB::transaction(function () use ($frame) {
+            $frame->newQuery()->lockForUpdate()->findOrFail($frame->id)->publish();
+        });
 
         return to_route('admin.frames.index');
     }

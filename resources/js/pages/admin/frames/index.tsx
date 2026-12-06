@@ -52,6 +52,7 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
     const startSync = () => router.post(route("admin.frames.sync"), {}, {
         preserveScroll: true,
         onSuccess: () => toast("Sync started"),
+        ...onAnyFailure(() => toast.error("The sync could not start. Reload the page to check the Canva connection.")),
     })
 
     // While a sync runs, then while its pages download (bounded, so a failed export does not poll forever).
@@ -308,6 +309,7 @@ export default function FramesIndex({ frames, canva, ...sidebar }: PageProps) {
                             frame={frame}
                             onIgnore={() => ignore(frame)}
                             onReview={() => setOpenId(frame.id)}
+                            saving={saving > 0}
                             onPublish={() => publish(frame)}
                         />
                     ))}
