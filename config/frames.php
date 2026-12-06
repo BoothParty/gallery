@@ -16,12 +16,12 @@ return [
 
     'sample_photos' => [
         'portrait' => [
-            'x1' => 'images/frames/sample-portrait-x1.png',
-            'x4' => 'images/frames/sample-portrait-x4.png',
+            'x1' => 'images/frames/sample-portrait-x1.webp',
+            'x4' => 'images/frames/sample-portrait-x4.webp',
         ],
         'landscape' => [
-            'x1' => 'images/frames/sample-landscape-x1.png',
-            'x4' => 'images/frames/sample-landscape-x4.png',
+            'x1' => 'images/frames/sample-landscape-x1.webp',
+            'x4' => 'images/frames/sample-landscape-x4.webp',
         ],
     ],
 

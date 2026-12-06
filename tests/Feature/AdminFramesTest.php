@@ -6,6 +6,7 @@ use App\Enums\FrameStatus;
 use App\Enums\FrameVariant;
 use App\Http\Requests\BulkUpdateFramesRequest;
 use App\Http\Requests\UpdateFrameRequest;
+use App\Jobs\ComposeFramePreviews;
 use App\Jobs\SyncCanvaFrames;
 use App\Models\CanvaConnection;
 use App\Models\Frame;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     $this->actingAs(User::factory()->create());
+    Queue::fake([ComposeFramePreviews::class]);
 });
 
 it('lists every frame with its pages, newest first', function () {
@@ -50,10 +52,10 @@ it('sends the sample photos of each orientation and variant from the config', fu
 
     $this->get(route('admin.frames.index'))
         ->assertInertia(fn ($page) => $page
-            ->where('samplePhotos.portrait.x1', asset('images/frames/sample-portrait-x1.png'))
+            ->where('samplePhotos.portrait.x1', asset('images/frames/sample-portrait-x1.webp'))
             ->where('samplePhotos.portrait.x4', asset('images/frames/autre.png'))
-            ->where('samplePhotos.landscape.x1', asset('images/frames/sample-landscape-x1.png'))
-            ->where('samplePhotos.landscape.x4', asset('images/frames/sample-landscape-x4.png')));
+            ->where('samplePhotos.landscape.x1', asset('images/frames/sample-landscape-x1.webp'))
+            ->where('samplePhotos.landscape.x4', asset('images/frames/sample-landscape-x4.webp')));
 });
 
 it('renders an empty library', function () {

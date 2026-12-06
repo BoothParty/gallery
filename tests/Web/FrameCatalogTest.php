@@ -4,13 +4,20 @@ use App\Enums\FrameLayer;
 use App\Enums\FrameOptionKind;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameVariant;
+use App\Jobs\ComposeFramePreviews;
 use App\Models\Frame;
 use App\Models\FrameLink;
 use App\Models\FrameOption;
 use App\Models\FramePage;
+use Illuminate\Support\Facades\Queue;
+
+beforeEach(function () {
+    Queue::fake([ComposeFramePreviews::class]);
+});
 
 /**
- * A published frame with a downloaded background for each variant asked.
+ * A published frame with a background for each variant asked, and its images
+ * composed.
  *
  * @param  list<FrameVariant>  $variants
  */
@@ -26,6 +33,10 @@ function browsableFrame(string $name, FrameOrientation $orientation, array $vari
     foreach ($variants as $position => $variant) {
         $page = FramePage::factory()->for($frame)->downloaded("frames/{$frame->id}-{$variant->value}")->create(['position' => $position]);
         $frame->assignPage(FrameLayer::Background, $variant, $page);
+        $frame->forceFill([
+            Frame::thumbnailColumn($variant) => "frames/{$frame->uuid}/{$variant->value}-composed-thumb.webp",
+            Frame::previewColumn($variant) => "frames/{$frame->uuid}/{$variant->value}-composed.webp",
+        ])->save();
     }
 
     return $frame;
