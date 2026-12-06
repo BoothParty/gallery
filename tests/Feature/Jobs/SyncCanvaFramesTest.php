@@ -106,6 +106,19 @@ it('keeps the edit link of an unchanged design fresh, without exporting it', fun
         ->and($frame->fresh()->status)->toBe(FrameStatus::Published);
 });
 
+it('follows a design on every frame that shares it', function () {
+    $day = now()->subDay()->startOfSecond();
+    [$first, $second] = Frame::factory()->count(2)->published()->create(['canva_design_id' => 'DS', 'canva_updated_at' => $day, 'canva_synced_at' => $day]);
+    fakeCanvaFolder([canvaDesign('DS', now()->timestamp, ['title' => 'Renamed'])]);
+
+    (new SyncCanvaFrames)->handle(app(Canva::class));
+
+    Bus::assertDispatchedTimes(ExportCanvaFrame::class, 2);
+    expect([$first->fresh()->canva_title, $second->fresh()->canva_title])->toBe(['Renamed', 'Renamed'])
+        ->and([$first->fresh()->status, $second->fresh()->status])->toBe([FrameStatus::Pending, FrameStatus::Pending])
+        ->and(Frame::count())->toBe(2);
+});
+
 it('exports again a frame whose export never succeeded', function () {
     $frame = Frame::factory()->create(['canva_design_id' => 'DX', 'canva_updated_at' => now()->subDay(), 'canva_synced_at' => null]);
     fakeCanvaFolder([canvaDesign('DX', now()->subDay()->timestamp)]);

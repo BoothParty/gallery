@@ -187,8 +187,15 @@ it('drags pages with the keyboard, and puts one back with Escape without closing
         ->assertSeeIn('[data-cell="background:both"]', 'Page 1')
         ->keys('[data-page-tile="2"]', 'Enter')
         ->assertVisible('[data-drop="overlay:x1"]')
-        ->wait(0.2)
-        ->keys('[data-page-tile="2"]', ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'Enter'])
+        ->wait(0.2);
+
+    // Each arrow jumps to a target and may scroll the sheet: sent in one burst, the arrows outrun dnd-kit measuring
+    // the targets again, so each one gets the same short pause.
+    foreach (['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft'] as $arrow) {
+        $page->keys('[data-page-tile="2"]', $arrow)->wait(0.2);
+    }
+
+    $page->keys('[data-page-tile="2"]', 'Enter')
         ->assertSeeIn('[data-cell="overlay:x1"]', 'Page 3')
         ->assertSeeIn('[data-cell="background:both"]', 'Page 1')
         ->assertNoJavaScriptErrors();
@@ -208,6 +215,24 @@ it('renames and hides a library frame from its sheet', function () {
         ->click('[role=dialog] >> text=Done')
         ->assertSeeIn('[data-frame-card="Terre cuite"]', 'Hidden from clients')
         ->assertNoJavaScriptErrors();
+});
+
+it('duplicates a frame from its sheet and moves to the copy, the Canva copy waiting for a connection', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[aria-label="Edit the frame Terracotta"]')
+        ->click('[role=dialog] button >> text=Duplicate')
+        ->assertSee('Connect Canva to copy the design.')
+        ->assertPresent('[role=menuitem][data-disabled] >> text=Duplicate with the Canva design')
+        ->click('[role=menuitem] >> text=Duplicate the frame')
+        ->assertValue('[role=dialog] input[aria-label="Frame name"]', 'Terracotta (copy)')
+        ->assertSee('New Canva design · to review')
+        ->assertNoJavaScriptErrors();
+
+    $original = Frame::query()->where('name', 'Terracotta')->sole();
+    expect(Frame::query()->where('name', 'Terracotta (copy)')->sole()->canva_design_id)->toBe($original->canva_design_id);
 });
 
 it('hides selected frames in bulk, only among the cards on screen', function () {

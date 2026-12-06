@@ -22,7 +22,7 @@ it('redirects to Canva with PKCE, state and the scopes', function () {
             'client_id' => 'OC-test',
             'response_type' => 'code',
             'code_challenge_method' => 'S256',
-            'scope' => 'folder:read design:meta:read design:content:read',
+            'scope' => 'folder:read folder:write design:meta:read design:content:read design:content:write',
             'redirect_uri' => route('admin.canva.callback'),
         ])
         ->and($query['state'])->toBe(session('canva.state'))

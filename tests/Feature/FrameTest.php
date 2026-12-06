@@ -9,7 +9,6 @@ use App\Models\Frame;
 use App\Models\FrameOption;
 use App\Models\FramePage;
 use Illuminate\Database\QueryException;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -42,10 +41,12 @@ it('refuses a frame without a Canva design', function () {
     Frame::factory()->create(['canva_design_id' => null]);
 })->throws(QueryException::class);
 
-it('refuses two frames for the same Canva design', function () {
+it('lets several frames share a Canva design, each showing other pages of it', function () {
     Frame::factory()->create(['canva_design_id' => 'DAGabc']);
     Frame::factory()->create(['canva_design_id' => 'DAGabc']);
-})->throws(UniqueConstraintViolationException::class);
+
+    expect(Frame::query()->where('canva_design_id', 'DAGabc')->count())->toBe(2);
+});
 
 it('deletes pages with their frame, slots filled or not', function () {
     $frame = Frame::factory()->withPages()->create();

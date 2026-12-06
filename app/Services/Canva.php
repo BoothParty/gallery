@@ -24,7 +24,7 @@ class Canva
 
     public const string API_URL = 'https://api.canva.com/rest/v1';
 
-    public const string SCOPES = 'folder:read design:meta:read design:content:read';
+    public const string SCOPES = 'folder:read folder:write design:meta:read design:content:read design:content:write';
 
     /**
      * Whether the app has a Canva client id: without one, the frames screen
@@ -126,6 +126,22 @@ class Canva
     }
 
     /**
+     * Copy a design, every page of it, into a folder: Canva puts a copy at
+     * the top of the projects, and the sync only reads its folder. Canva
+     * names the copy itself, the API taking no title. Copying is still a
+     * preview of Canva's API.
+     *
+     * @return array<string, mixed> The copy, as the folder listing gives a design.
+     */
+    public function copyDesign(string $designId, string $folderId): array
+    {
+        $copy = $this->call('post', '/designs', ['type' => 'design', 'design_id' => $designId])['design'];
+        $this->call('post', '/folders/move', ['to_folder_id' => $folderId, 'item_id' => $copy['id']]);
+
+        return $copy;
+    }
+
+    /**
      * Start exporting a design; Canva works on it asynchronously.
      *
      * @param  array<string, mixed>  $format
@@ -169,7 +185,8 @@ class Canva
             throw new CanvaRateLimited("Canva is rate limiting {$path}.");
         }
 
-        return $response->throw()->json();
+        // A move answers 204, without a body.
+        return $response->throw()->json() ?? [];
     }
 
     /**
