@@ -94,9 +94,9 @@ class ExportCanvaFrame implements ShouldBeUniqueUntilProcessing, ShouldQueue
     }
 
     /**
-     * Pages follow Canva's by position: a page keeps its variant as long as
-     * its position still exists, and pages past the design's end go, their
-     * variant and image with them.
+     * Pages follow Canva's by position: a page keeps its slots as long as its
+     * position still exists, and pages past the design's end go, their slots
+     * emptied by the database and their image deleted.
      *
      * @param  list<string>  $urls  One per page, in page order.
      */

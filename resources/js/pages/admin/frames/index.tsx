@@ -170,7 +170,7 @@ export default function FramesIndex({ frames: initialFrames, canva, ...sidebar }
                                     {review.length} new Canva design{review.length > 1 ? "s" : ""} to review
                                 </span>
                                 <span className="text-xs text-muted-foreground">
-                                    Map their pages to the ×1 and ×4 variants and add a category before publishing them.
+                                    Pick their background and overlay pages and add a category before publishing them.
                                 </span>
                             </span>
                             <Button size="sm" onClick={() => changeTab("review")}>Review</Button>

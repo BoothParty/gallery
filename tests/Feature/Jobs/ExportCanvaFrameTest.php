@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\FrameLayer;
 use App\Enums\FrameVariant;
 use App\Jobs\DownloadCanvaFramePage;
 use App\Jobs\ExportCanvaFrame;
@@ -45,18 +46,22 @@ it('exports a landscape design on its width', function () {
         && $request['format'] === ['type' => 'png', 'width' => 1600]);
 });
 
-it('maps pages by position on success, keeping variants and dropping extra pages', function () {
+it('maps pages by position on success, keeping slots and dropping extra pages', function () {
     $frame = Frame::factory()->create();
-    FramePage::factory()->for($frame)->single()->create(['position' => 0]);
-    FramePage::factory()->for($frame)->quad()->create(['position' => 2]);
+    $first = FramePage::factory()->for($frame)->create(['position' => 0]);
+    $third = FramePage::factory()->for($frame)->create(['position' => 2]);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $first);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Quad, $third);
     $updatedAt = now()->subMinutes(5)->startOfSecond();
     Http::fake(['api.canva.com/rest/v1/exports/E1' => Http::response(['job' => ['id' => 'E1', 'status' => 'success', 'urls' => ['https://x.test/1.png', 'https://x.test/2.png']]])]);
 
     (new ExportCanvaFrame($frame, $updatedAt, 'E1', now()))->handle(app(Canva::class));
 
-    expect($frame->pages()->get()->mapWithKeys(fn (FramePage $page) => [$page->position => $page->variant])->all())
-        ->toBe([0 => FrameVariant::Single, 1 => null])
-        ->and($frame->fresh()->canva_synced_at->equalTo($updatedAt))->toBeTrue();
+    $frame->refresh();
+    expect($frame->pages()->pluck('position')->all())->toBe([0, 1])
+        ->and($frame->pageIdFor(FrameLayer::Background, FrameVariant::Single))->toBe($first->id)
+        ->and($frame->pageIdFor(FrameLayer::Background, FrameVariant::Quad))->toBeNull()
+        ->and($frame->canva_synced_at->equalTo($updatedAt))->toBeTrue();
     Bus::assertDispatchedTimes(DownloadCanvaFramePage::class, 2);
     Bus::assertDispatched(DownloadCanvaFramePage::class, fn ($job) => $job->page->position === 1
         && $job->url === 'https://x.test/2.png'

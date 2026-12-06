@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\FrameCategory;
+use App\Enums\FrameLayer;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameStatus;
 use App\Enums\FrameVariant;
@@ -85,19 +86,17 @@ class FrameFactory extends Factory
     }
 
     /**
-     * With a one-photo page and a four-photo page, both mapped.
+     * With two pages: the one-photo background, then the four-photo one.
      */
     public function withPages(): static
     {
         return $this->afterCreating(function (Frame $frame) {
-            FramePage::factory()->for($frame)->create([
-                'position' => 0,
-                'variant' => FrameVariant::Single,
-            ]);
-            FramePage::factory()->for($frame)->create([
-                'position' => 1,
-                'variant' => FrameVariant::Quad,
-            ]);
+            [$single, $quad] = FramePage::factory()->for($frame)->count(2)
+                ->sequence(['position' => 0], ['position' => 1])
+                ->create();
+
+            $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $single);
+            $frame->assignPage(FrameLayer::Background, FrameVariant::Quad, $quad);
         });
     }
 }

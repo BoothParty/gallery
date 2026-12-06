@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\FrameLayer;
 use App\Enums\FrameVariant;
 use App\Jobs\SyncCanvaFrames;
 use App\Models\CanvaConnection;
@@ -86,7 +87,25 @@ it('keeps Publish disabled for a design without category, and ignores then resto
         ->assertNoJavaScriptErrors();
 });
 
-it('maps a page to a variant in the detail sheet, freeing the previous one', function () {
+it('starts with one drop zone that makes a page the background of both variants', function () {
+    $frame = Frame::factory()->create(['name' => 'Amblot', 'categories' => []]);
+    collect(range(0, 3))->each(fn (int $position) => FramePage::factory()->for($frame)->create(['position' => $position]));
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->click('[data-review-row="Amblot"] >> text=Review')
+        ->assertSee('Drag the background page here')
+        ->drag('[data-page-tile="1"]', '[data-drop="background:both"]')
+        ->assertSeeIn('[data-cell="background:both"]', 'Page 2')
+        ->assertSeeIn('[data-cell="background:both"]', 'Background ×1 + ×4')
+        ->assertSeeIn('[data-cell="overlay:both"]', 'Optional')
+        ->assertSeeIn('[data-page-tile="1"]', 'BG ×1 ×4')
+        ->assertDontSee('Drag the background page here')
+        ->assertNoJavaScriptErrors();
+});
+
+it('splits a shared cell when a page goes to one variant, and merges it back', function () {
     $this->seed(FrameSeeder::class);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
@@ -94,13 +113,44 @@ it('maps a page to a variant in the detail sheet, freeing the previous one', fun
     $page->click('[data-tab-count=review]')
         ->click('[data-review-row="Design sans titre"] >> text=Review')
         ->assertSee('New Canva design · to review')
-        ->assertAttribute('[data-page-variant="0"] >> text="×1"', 'aria-pressed', 'true')
-        ->click('[data-page-variant="1"] >> text="×1"')
-        ->assertAttribute('[data-page-variant="1"] >> text="×1"', 'aria-pressed', 'true')
-        ->assertAttribute('[data-page-variant="0"] >> text="Ignore"', 'aria-pressed', 'true')
+        ->assertSeeIn('[data-cell="background:x1"]', 'Page 1')
+        ->assertSeeIn('[data-cell="background:x4"]', 'Page 3')
+        ->drag('[data-page-tile="0"]', '[data-layer-row="background"] [data-cell="background:x4"]')
+        ->assertSeeIn('[data-cell="background:both"]', 'Page 1')
+        ->click('[data-page-tile="1"]')
+        ->assertMissing('[data-cell="background:both"]')
+        ->assertVisible('[data-drop="background:x1"]')
+        ->click('[data-drop="overlay:both"]')
+        ->assertVisible('[data-cell="background:both"]')
+        ->assertSeeIn('[data-cell="overlay:both"]', 'Page 2')
+        ->click('[data-page-tile="2"]')
+        ->click('[data-drop="overlay:x4"]')
+        ->assertSeeIn('[data-cell="overlay:x1"]', 'Page 2')
+        ->assertSeeIn('[data-cell="overlay:x4"]', 'Page 3')
+        ->click('[data-page-tile="0"]')
+        ->click('[data-drop="overlay:x1"]')
+        ->assertSeeIn('[data-cell="background:both"]', 'Required')
+        ->assertSeeIn('[data-result="x1"]', 'No ×1 background')
+        ->click('[data-page-tile="0"]')
+        ->click('[data-drop="background:both"]')
+        ->assertSeeIn('[data-cell="background:both"]', 'Page 1')
+        ->assertSeeIn('[data-cell="overlay:x1"]', 'Optional')
         ->click('[role=dialog] [data-category-toggle=wedding]')
         ->click('Publish to library')
         ->assertSeeIn('[data-tab-count=library]', '15')
+        ->assertNoJavaScriptErrors();
+});
+
+it('removes a page dragged out of its cell', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[data-tab-count=review]')
+        ->click('[data-review-row="Design sans titre"] >> text=Review')
+        ->drag('[data-slot="background:x4"]', '[role=dialog] [data-category-toggle=wedding]')
+        ->assertSeeIn('[data-cell="background:x4"]', 'Required')
+        ->assertSeeIn('[data-cell="background:x1"]', 'Page 1')
         ->assertNoJavaScriptErrors();
 });
 
@@ -184,18 +234,12 @@ it('sizes the format filter like the search input', function () {
     expect($heights[1])->toBe($heights[0]);
 });
 
-it('shows only the mapped pages of a long design in the review tab', function () {
+it('shows only the used pages of a long design in the review tab', function () {
     $frame = Frame::factory()->create(['name' => 'Amblot', 'canva_title' => '12-12-26_Amblot']);
-    foreach (range(0, 14) as $position) {
-        FramePage::factory()->for($frame)->create([
-            'position' => $position,
-            'variant' => match ($position) {
-                3 => FrameVariant::Single,
-                7 => FrameVariant::Quad,
-                default => null,
-            },
-        ]);
-    }
+    $pages = collect(range(0, 14))->map(fn (int $position) => FramePage::factory()->for($frame)->create(['position' => $position]));
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $pages[3]);
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Quad, $pages[3]);
+    $frame->assignPage(FrameLayer::Overlay, FrameVariant::Quad, $pages[7]);
     $unmapped = Frame::factory()->create(['name' => 'Sans variante', 'canva_title' => '13-12-26_Durand']);
     FramePage::factory()->for($unmapped)->count(3)->sequence(['position' => 0], ['position' => 1], ['position' => 2])->create();
 
@@ -203,8 +247,8 @@ it('shows only the mapped pages of a long design in the review tab', function ()
 
     $page->click('[data-tab-count=review]')
         ->assertCount('[data-review-row="Amblot"] [data-review-page]', 2)
-        ->assertSeeIn('[data-review-row="Amblot"]', 'P4 → ×1')
-        ->assertSeeIn('[data-review-row="Amblot"]', 'P8 → ×4')
+        ->assertSeeIn('[data-review-row="Amblot"]', 'P4 → background ×1 ×4')
+        ->assertSeeIn('[data-review-row="Amblot"]', 'P8 → overlay ×4')
         ->assertSeeIn('[data-review-row="Amblot"]', '+13 other pages')
         ->assertCount('[data-review-row="Sans variante"] [data-review-page]', 1)
         ->assertSeeIn('[data-review-row="Sans variante"]', '+2 other pages')
@@ -214,24 +258,32 @@ it('shows only the mapped pages of a long design in the review tab', function ()
 it('lines review rows up whatever their orientation and page count', function () {
     $this->seed(FrameSeeder::class);
     $long = Frame::factory()->landscape()->create(['name' => 'Amblot']);
-    foreach (range(0, 4) as $position) {
-        FramePage::factory()->for($long)->create(['position' => $position, 'variant' => $position === 2 ? FrameVariant::Single : null]);
-    }
+    $longPages = collect(range(0, 13))->map(fn (int $position) => FramePage::factory()->for($long)->create(['position' => $position]));
+    $long->assignPage(FrameLayer::Background, FrameVariant::Single, $longPages[12]);
+    $long->assignPage(FrameLayer::Background, FrameVariant::Quad, $longPages[12]);
+    $layered = Frame::factory()->create(['name' => 'Quatre couches']);
+    $layeredPages = collect(range(0, 4))->map(fn (int $position) => FramePage::factory()->for($layered)->create(['position' => $position]));
+    $layered->assignPage(FrameLayer::Background, FrameVariant::Single, $layeredPages[0]);
+    $layered->assignPage(FrameLayer::Background, FrameVariant::Quad, $layeredPages[1]);
+    $layered->assignPage(FrameLayer::Overlay, FrameVariant::Single, $layeredPages[2]);
+    $layered->assignPage(FrameLayer::Overlay, FrameVariant::Quad, $layeredPages[3]);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
-    $page->click('[data-tab-count=review]')->assertCount('[data-review-row]', 4);
+    $page->click('[data-tab-count=review]')->assertCount('[data-review-row]', 5);
 
     $layout = $page->script(<<<'JS'
         () => ({
             heights: [...new Set([...document.querySelectorAll('[data-review-row]')].map((row) => Math.round(row.getBoundingClientRect().height)))],
             titles: [...new Set([...document.querySelectorAll('[data-review-title]')].map((title) => Math.round(title.getBoundingClientRect().left)))],
             counters: [...new Set([...document.querySelectorAll('[data-review-more]')].map((counter) => Math.round(counter.getBoundingClientRect().left)))],
+            overflowingLabels: [...document.querySelectorAll('[data-review-page] > span:last-child')].filter((label) => label.scrollHeight > label.clientHeight).length,
         })
     JS);
 
     expect($layout['heights'])->toHaveCount(1)
         ->and($layout['titles'])->toHaveCount(1)
-        ->and($layout['counters'])->toHaveCount(1);
+        ->and($layout['counters'])->toHaveCount(1)
+        ->and($layout['overflowingLabels'])->toBe(0);
 });
 
 it('offers to connect Canva, then to sync once connected', function () {
@@ -289,7 +341,7 @@ it('starts a sync and shows it running', function () {
 
 it('shows a page image once it is downloaded', function () {
     $frame = Frame::factory()->published()->create(['name' => 'Avec image']);
-    FramePage::factory()->for($frame)->single()->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0.png"]);
+    FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0.png"]);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 
@@ -319,7 +371,7 @@ it('keeps polling until a just imported frame gets its pages', function () {
     $page = browserPage(fn () => visit(route('admin.frames.index')));
     $page->click('[data-tab-count=review]')->assertSee('Tout juste importé');
 
-    FramePage::factory()->for($frame)->single()->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0-1.png"]);
+    FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0-1.png"]);
 
     $page->assertPresent('[data-review-row="'.$frame->name.'"] img');
 });

@@ -2,15 +2,14 @@
 
 namespace App\Models;
 
-use App\Enums\FrameVariant;
 use Database\Factories\FramePageFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * One page of a frame's Canva design. A page with no variant is left out of
- * what clients see.
+ * One page of a frame's Canva design. Only the pages the frame uses as a
+ * background or an overlay reach clients.
  */
 class FramePage extends Model
 {
@@ -21,18 +20,7 @@ class FramePage extends Model
     protected $fillable = [
         'position',
         'image_path',
-        'variant',
     ];
-
-    /**
-     * @return array<string, string>
-     */
-    protected function casts(): array
-    {
-        return [
-            'variant' => FrameVariant::class,
-        ];
-    }
 
     /**
      * @return BelongsTo<Frame, $this>

@@ -27,12 +27,14 @@ it('lists every frame with its pages, newest first', function () {
             ->where('frames.0.status', 'pending')
             ->where('frames.0.can_be_published', false)
             ->where('frames.0.missing_variants', ['x1', 'x4'])
-            ->where('frames.0.pages.0.variant', null)
+            ->where('frames.0.slots', ['background' => ['x1' => null, 'x4' => null], 'overlay' => ['x1' => null, 'x4' => null]])
+            ->missing('frames.0.pages.0.variant')
             ->where('frames.0.pages.0.image_url', null)
             ->where('frames.1.id', $older->uuid)
             ->where('frames.1.can_be_published', true)
             ->where('frames.1.missing_variants', [])
             ->where('frames.1.canva.edit_url', $older->canva_edit_url)
+            ->where('frames.1.slots.background.x4', $older->pages[1]->id)
             ->has('frames.1.pages', 2));
 });
 
