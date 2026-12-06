@@ -60,6 +60,18 @@ function slideHtml(frame: CatalogFrame, shown: FrameVariant): string {
     return `<div data-viewer-stage class="flex items-center justify-center gap-7 text-cream ${wide ? 'flex-row' : 'flex-col'}" style="width:${stage.width}px;height:${stage.height}px">${cells}</div>`;
 }
 
+/**
+ * PhotoSwipe ignores a close asked during its opening fade, and is left
+ * stuck open: the close waits for the fade to end.
+ */
+function closeViewer(pswp: PhotoSwipe | undefined) {
+    if (pswp?.opener.isOpening) {
+        pswp.on('openingAnimationEnd', () => pswp.close());
+    } else {
+        pswp?.close();
+    }
+}
+
 interface FrameViewerOptions {
     /** The frames the viewer goes through, in the order of the page. */
     frames: CatalogFrame[];
@@ -77,10 +89,14 @@ interface FrameViewerOptions {
  * and the keyboard go through the frames the page shows; a click beside the
  * frames, or Escape, closes. No zoom: the frame fits the screen.
  *
- * Returns the function opening a frame, and the parts React renders inside
- * the viewer.
+ * Returns the functions opening a frame and closing the viewer, and the
+ * parts React renders inside it.
  */
-export function useFrameViewer({ frames, variant, orientation, actions }: FrameViewerOptions): { open: (id: string) => void; viewer: ReactNode } {
+export function useFrameViewer({ frames, variant, orientation, actions }: FrameViewerOptions): {
+    open: (id: string) => void;
+    close: () => void;
+    viewer: ReactNode;
+} {
     const lightbox = useRef<PhotoSwipeLightbox | null>(null);
     const framesRef = useRef(frames);
     const shownRef = useRef<FrameVariant>(variant);
@@ -153,7 +169,7 @@ export function useFrameViewer({ frames, variant, orientation, actions }: FrameV
                 const cell = target.closest<HTMLElement>('[data-viewer-variant]');
 
                 if (cell === null) {
-                    pswp.close();
+                    closeViewer(pswp);
                 } else if (cell.tagName === 'BUTTON') {
                     show(cell.dataset.viewerVariant as FrameVariant);
                 }
@@ -203,6 +219,8 @@ export function useFrameViewer({ frames, variant, orientation, actions }: FrameV
         [variant],
     );
 
+    const close = useCallback(() => closeViewer(lightbox.current?.pswp), []);
+
     const frameShown = current ? shownVariant(current, shown) : shown;
     const hasBoth = current !== null && current.variants.x1 !== null && current.variants.x4 !== null;
     const viewer = current && (
@@ -239,5 +257,5 @@ export function useFrameViewer({ frames, variant, orientation, actions }: FrameV
         </>
     );
 
-    return { open, viewer };
+    return { open, close, viewer };
 }

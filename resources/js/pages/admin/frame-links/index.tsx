@@ -23,6 +23,22 @@ import {
 import { Input } from "@/components/ui/input"
 import { formatShortDate } from "@/lib/datetime"
 
+type FrameRequestRow = {
+    id: number
+    mode: "one" | "favorites" | "custom"
+    frames: string[]
+    comment: string | null
+    client_name: string
+    client_email: string
+    created_at: string | null
+}
+
+const REQUEST_MODES: Record<FrameRequestRow["mode"], string> = {
+    one: "Chosen frame",
+    favorites: "Favorites",
+    custom: "Custom frame",
+}
+
 type FrameLinkRow = {
     id: number
     client_name: string
@@ -34,11 +50,12 @@ type FrameLinkRow = {
     created_at: string | null
     public_url: string
     notion_link: NotionLinkData
+    requests: FrameRequestRow[]
 }
 
 type PageProps = SidebarData & { rows: FrameLinkRow[], notion_enabled: boolean }
 
-const buildColumns = (notionEnabled: boolean, onLinkNotion: (link: FrameLinkRow) => void) => [
+const buildColumns = (notionEnabled: boolean, onLinkNotion: (link: FrameLinkRow) => void, onShowRequests: (link: FrameLinkRow) => void) => [
     dataColumn<FrameLinkRow>("client_name", "Client", {
         cell: (link) => (
             <div className="flex flex-col">
@@ -64,6 +81,24 @@ const buildColumns = (notionEnabled: boolean, onLinkNotion: (link: FrameLinkRow)
     dataColumn<FrameLinkRow>("favorites", "Favorites", {
         cell: (link) => <span className="text-[13px] text-muted-foreground">{link.favorites === 0 ? "None" : link.favorites}</span>,
     }),
+    dataColumn<FrameLinkRow>("requests", "Requests", {
+        value: (link) => link.requests.length,
+        cell: (link) => link.requests.length === 0
+            ? <span className="text-[13px] text-muted-foreground">None</span>
+            : (
+                <Button
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0"
+                    onClick={(event) => {
+                        event.stopPropagation()
+                        onShowRequests(link)
+                    }}
+                >
+                    {link.requests.length} {link.requests.length === 1 ? "request" : "requests"}
+                </Button>
+            ),
+    }),
     dataColumn<FrameLinkRow>("created_at", "Created", { type: "datetime" }),
     dataColumn<FrameLinkRow>("public_url", "Link", { cell: (link) => <CopyButton value={link.public_url} label="Copy link" size="sm" /> }),
 ]
@@ -75,12 +110,13 @@ export default function FrameLinksIndex({ rows, notion_enabled: notionEnabled, .
     const [dialog, setDialog] = useState<DialogState>(null)
     const [notionFrameLink, setNotionFrameLink] = useState<FrameLinkRow | null>(null)
     const [newNotionPage, setNewNotionPage] = useState<NotionPage | null>(null)
+    const [requestsOf, setRequestsOf] = useState<FrameLinkRow | null>(null)
     const form = useForm({ client_name: "", client_email: "", orientation: "portrait" as FrameOrientation })
     const editedLink = dialog?.link ?? null
     const idPrefix = editedLink ? "edit-frame-link" : "create-frame-link"
     const notionPageError = (form.errors as Record<string, string>).notion_page_id
 
-    const columns = useMemo(() => buildColumns(notionEnabled, setNotionFrameLink), [notionEnabled])
+    const columns = useMemo(() => buildColumns(notionEnabled, setNotionFrameLink, setRequestsOf), [notionEnabled])
 
     const openDialog = (link: FrameLinkRow | null) => {
         form.clearErrors()
@@ -124,6 +160,7 @@ export default function FrameLinksIndex({ rows, notion_enabled: notionEnabled, .
 
     const rowActions: RowAction<FrameLinkRow>[] = [
         { label: "Edit", onClick: openDialog },
+        { label: "View requests", onClick: setRequestsOf, hidden: (link) => link.requests.length === 0 },
         ...(notionEnabled ? notionRowActions<FrameLinkRow>(setNotionFrameLink) : []),
     ]
 
@@ -223,6 +260,31 @@ export default function FrameLinksIndex({ rows, notion_enabled: notionEnabled, .
                             </Button>
                         </DialogFooter>
                     </form>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={requestsOf !== null} onOpenChange={(open) => !open && setRequestsOf(null)}>
+                <DialogContent className="max-h-[85vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>Requests from {requestsOf?.client_name}</DialogTitle>
+                        <DialogDescription>What the client sent from their frames page, newest first.</DialogDescription>
+                    </DialogHeader>
+
+                    <ul className="divide-y">
+                        {requestsOf?.requests.map((request) => (
+                            <li key={request.id} data-frame-request={request.id} className="space-y-1.5 py-3 first:pt-0 last:pb-0">
+                                <div className="flex items-baseline justify-between gap-3">
+                                    <span className="font-medium">{REQUEST_MODES[request.mode]}</span>
+                                    {request.created_at && <span className="text-xs text-muted-foreground">{formatShortDate(request.created_at)}</span>}
+                                </div>
+                                {request.frames.length > 0 && <p className="text-sm">{request.frames.join(", ")}</p>}
+                                {request.comment && <p className="text-sm whitespace-pre-line text-muted-foreground">{request.comment}</p>}
+                                <p className="text-xs text-muted-foreground">
+                                    {request.client_name} · {request.client_email}
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
                 </DialogContent>
             </Dialog>
 

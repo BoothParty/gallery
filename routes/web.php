@@ -15,6 +15,7 @@ use App\Http\Controllers\Auth\OAuthController;
 use App\Http\Controllers\ContractController;
 use App\Http\Controllers\FrameFavoriteController;
 use App\Http\Controllers\FrameLinkController;
+use App\Http\Controllers\FrameRequestController;
 use App\Http\Controllers\PartyController;
 use App\Http\Controllers\PartyDashboardController;
 use App\Http\Controllers\PartyMetadataController;
@@ -61,6 +62,9 @@ Route::middleware('throttle:frame-favorites')->group(function (): void {
     Route::put('cadres/{frameLink:token}/favoris/{frame}', [FrameFavoriteController::class, 'store'])->name('frame-links.favorites.store');
     Route::delete('cadres/{frameLink:token}/favoris/{frame}', [FrameFavoriteController::class, 'destroy'])->name('frame-links.favorites.destroy');
 });
+Route::post('cadres/{frameLink:token}/demandes', [FrameRequestController::class, 'store'])
+    ->middleware('throttle:frame-requests')
+    ->name('frame-links.requests.store');
 
 Route::prefix('{party}')->name('party.')->group(function () {
     Route::get('/', [PartyController::class, 'show'])

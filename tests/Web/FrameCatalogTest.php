@@ -278,11 +278,101 @@ it('filters on the hearts from the phone bar, and hides the favourites bar behin
     $page = browserPage(fn () => visit($link->publicUrl()));
 
     $page->resize(390, 844)
-        ->assertAttribute('[data-favorites-bar]', 'aria-hidden', 'false')
+        ->assertPresent('[data-favorites-bar]:not([inert])')
         ->click('[aria-label="Favoris (1)"]')
         ->assertSeeIn('[data-frames-count-compact]', '1 cadre')
         ->assertSeeIn('[data-filters-badge]', '1')
         ->click('button >> text=Filtres')
-        ->assertAttribute('[data-favorites-bar]', 'aria-hidden', 'true')
+        ->assertPresent('[data-favorites-bar][inert]')
         ->assertNoJavaScriptErrors();
+});
+
+it('sends the studio the frame chosen in the viewer', function () {
+    $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait, 'client_email' => 'camille@example.com']);
+    $frame = browsableFrame('Arche dorée', FrameOrientation::Portrait, [FrameVariant::Single]);
+
+    $page = browserPage(fn () => visit($link->publicUrl()));
+
+    $page->click('[aria-label="Voir Arche dorée en grand"]')
+        ->click('.pswp >> text=Choisir ce cadre')
+        ->assertPresent('[role=tab][aria-selected="true"] >> text=Ce cadre')
+        ->assertPresent("[data-send-frame=\"{$frame->uuid}\"]")
+        ->assertValue('[data-send-panel] input[type=email]', 'camille@example.com')
+        ->fill('[data-send-panel] textarea', 'Avec nos prénoms, Camille & Antoine.')
+        ->click('[data-send-panel] >> text=Envoyer ce cadre')
+        ->assertSee('Demande envoyée')
+        ->assertSee('Nous vous répondrons à camille@example.com.')
+        // The viewer fades out as the panel comes in.
+        ->assertMissing('.pswp')
+        ->assertNoJavaScriptErrors();
+
+    $request = $link->requests()->sole();
+    expect($request->mode->value)->toBe('one')
+        ->and($request->comment)->toBe('Avec nos prénoms, Camille & Antoine.')
+        ->and($request->frames->modelKeys())->toBe([$frame->id]);
+});
+
+it('forgets a turned down request once the panel is closed', function () {
+    $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
+    $arche = browsableFrame('Arche dorée', FrameOrientation::Portrait, [FrameVariant::Single]);
+    $link->favoriteFrames()->attach($arche);
+
+    $page = browserPage(fn () => visit($link->publicUrl()));
+    $page->assertPresent('[data-favorites-bar]:not([inert])');
+
+    $arche->hide();
+
+    $page->click('[data-favorites-bar] >> text=Envoyer au studio')
+        ->click('[data-send-panel] >> text=Envoyer ce cadre')
+        ->assertSeeIn('[data-send-note]', 'Un des cadres n’est plus proposé')
+        ->click('[data-send-panel] [aria-label="Fermer"]')
+        ->click('[data-favorites-bar] >> text=Envoyer au studio')
+        ->assertPresent('[role=tab][aria-selected="true"] >> text=Mes favoris (1)')
+        ->assertDontSeeIn('[data-send-note]', 'n’est plus proposé')
+        ->assertNoJavaScriptErrors();
+
+    expect($link->requests()->count())->toBe(0);
+});
+
+it('sends the favourites from their bar, and takes one out from the panel', function () {
+    $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
+    $arche = browsableFrame('Arche dorée', FrameOrientation::Portrait, [FrameVariant::Single]);
+    $douceur = browsableFrame('Douceur rose', FrameOrientation::Portrait, [FrameVariant::Single]);
+    $link->favoriteFrames()->attach([$arche->id, $douceur->id]);
+
+    $page = browserPage(fn () => visit($link->publicUrl()));
+
+    $page->click('[data-favorites-bar] >> text=Envoyer au studio')
+        ->assertPresent('[role=tab][aria-selected="true"] >> text=Mes favoris (2)')
+        ->assertDontSeeIn('[data-send-panel] [role=tablist]', 'Ce cadre')
+        ->assertSeeIn('[data-send-panel]', 'Envoyer 2 cadres')
+        ->click('[aria-label="Retirer Douceur rose"]')
+        ->assertMissing("[data-send-frame=\"{$douceur->uuid}\"]")
+        ->click('[data-send-panel] >> text=Envoyer ce cadre')
+        ->assertSee('Votre cadre est entre nos mains.')
+        ->assertNoJavaScriptErrors();
+
+    expect($link->requests()->sole()->frames->modelKeys())->toBe([$arche->id]);
+    expectEventually($page, fn () => $link->favoriteFrames()->pluck('frames.id')->all(), [$arche->id]);
+});
+
+it('waits for what is missing before sending an idea of the client’s own, and closes on Escape', function () {
+    $link = FrameLink::factory()->create(['orientation' => FrameOrientation::Portrait]);
+
+    $page = browserPage(fn () => visit($link->publicUrl()));
+
+    $page->click('text=Demander un cadre sur mesure')
+        ->assertPresent('[role=tab][aria-selected="true"] >> text=Sur mesure')
+        ->assertSeeIn('[data-send-note]', 'Décrivez votre idée de cadre.')
+        ->assertDisabled('[data-send-panel] button >> text=Envoyer ma demande')
+        ->fill('[data-send-panel] textarea', 'Bleu marine et or.')
+        ->clear('[data-send-panel] input[type=email]')
+        ->assertSeeIn('[data-send-note]', 'Indiquez un e-mail valide.')
+        ->fill('[data-send-panel] input[type=email]', 'camille@example.com')
+        ->assertEnabled('[data-send-panel] button >> text=Envoyer ma demande')
+        ->keys('[data-send-panel] textarea', 'Escape')
+        ->assertAttribute('[data-send-panel]', 'inert', '')
+        ->assertNoJavaScriptErrors();
+
+    expect($link->requests()->count())->toBe(0);
 });

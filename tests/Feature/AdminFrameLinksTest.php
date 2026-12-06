@@ -3,6 +3,7 @@
 use App\Enums\FrameOrientation;
 use App\Models\Frame;
 use App\Models\FrameLink;
+use App\Models\FrameRequest;
 use App\Models\User;
 use App\Services\Notion\NotionPage;
 use App\Services\Notion\NotionPages;
@@ -26,6 +27,8 @@ it('lists the links, newest first, with their stats and the link to send', funct
     $this->travelTo(now()->startOfSecond());
     $newer->recordVisit();
     $newer->favoriteFrames()->attach(Frame::factory()->count(2)->create());
+    $request = FrameRequest::factory()->for($newer)->create(['mode' => 'favorites', 'comment' => 'Les deux me plaisent.']);
+    $request->frames()->attach(Frame::factory()->create(['name' => 'Arche dorée']), ['position' => 0]);
 
     $this->get(route('admin.frame-links.index'))
         ->assertOk()
@@ -39,6 +42,10 @@ it('lists the links, newest first, with their stats and the link to send', funct
             ->where('rows.0.views', 1)
             ->where('rows.0.favorites', 2)
             ->where('rows.1.favorites', 0)
+            ->where('rows.0.requests.0.mode', 'favorites')
+            ->where('rows.0.requests.0.frames', ['Arche dorée'])
+            ->where('rows.0.requests.0.comment', 'Les deux me plaisent.')
+            ->where('rows.1.requests', [])
             ->where('rows.0.last_visited_at', now()->toIso8601String())
             ->where('rows.0.public_url', url('/cadres/'.$newer->token))
             ->where('rows.0.notion_link.page', null)
