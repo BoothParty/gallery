@@ -1,0 +1,83 @@
+import { Head } from '@inertiajs/react';
+import { useState } from 'react';
+
+import FramePreview, { type CatalogFrame, type FrameOrientation, type FrameVariant, type SamplePhotos } from '@/components/party/frame-preview';
+import FramesStickyBar from '@/components/party/frames-sticky-bar';
+import GalleryNotice from '@/components/party/gallery-notice';
+import PartyLayout from '@/layouts/party-layout';
+
+interface Props {
+    link: { orientation: FrameOrientation };
+    frames: CatalogFrame[];
+    samplePhotos: SamplePhotos;
+}
+
+const ORIENTATION_NAMES: Record<FrameOrientation, string> = { portrait: 'portrait', landscape: 'paysage' };
+
+/** Previews fill a 316 px tall cell: portrait frames by their height, landscape ones by their width. */
+const TILE_EDGE: Record<FrameOrientation, number> = { portrait: 262, landscape: 232 };
+
+function FrameGrid({ frames, variant, samplePhotos }: { frames: CatalogFrame[]; variant: FrameVariant; samplePhotos: SamplePhotos }) {
+    return (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))] gap-x-3 gap-y-[clamp(22px,3vw,36px)] sm:gap-x-5">
+            {frames.map((frame) => (
+                <article key={frame.id} data-frame={frame.id} className="flex flex-col gap-3">
+                    <div className="flex h-[316px] items-center justify-center rounded-[3px] bg-placeholder px-3">
+                        <FramePreview frame={frame} variant={variant} samplePhotos={samplePhotos} edge={TILE_EDGE[frame.orientation]} />
+                    </div>
+                    <h2 className="px-0.5 font-serif text-[22px] leading-tight">{frame.name}</h2>
+                </article>
+            ))}
+        </div>
+    );
+}
+
+export default function Frames({ link, frames, samplePhotos }: Props) {
+    const [variant, setVariant] = useState<FrameVariant>('x1');
+    const fitting = frames.filter((frame) => frame.orientation === link.orientation);
+    const adaptable = frames.filter((frame) => frame.orientation !== link.orientation);
+    const otherOrientation: FrameOrientation = link.orientation === 'portrait' ? 'landscape' : 'portrait';
+
+    return (
+        <PartyLayout>
+            <Head title="Le cadre de vos photos" />
+
+            <div className="relative flex flex-col items-center gap-4.5 border-b border-line px-5 pt-17 pb-9.5 text-center sm:px-10 sm:pt-24 lg:px-16 lg:pt-32 lg:pb-16">
+                <h1 className="max-w-[18ch] font-serif text-[clamp(38px,8vw,84px)] leading-[0.98] tracking-[-0.015em] text-pretty">
+                    Le cadre de vos photos
+                </h1>
+                <p className="max-w-[56ch] text-[15px] leading-relaxed text-body text-pretty">
+                    Pas de choix à faire entre une et quatre photos : ce sont vos invités qui choisissent sur la borne, au moment de
+                    la photo. Le studio personnalise ensuite le cadre avec vos prénoms, la date et vos couleurs.
+                </p>
+            </div>
+
+            {frames.length > 0 && <FramesStickyBar count={frames.length} variant={variant} onVariantChange={setVariant} />}
+
+            <main className="mx-auto flex w-full max-w-[1440px] grow flex-col gap-[clamp(16px,2.4vw,26px)] px-4 pt-[clamp(18px,3vw,34px)] pb-[clamp(48px,6vw,88px)] sm:px-8 lg:px-12">
+                {frames.length === 0 ? (
+                    <GalleryNotice heading="Les cadres arrivent bientôt">
+                        Le studio prépare encore ses modèles. Revenez sur cette page un peu plus tard.
+                    </GalleryNotice>
+                ) : (
+                    <>
+                        {fitting.length > 0 && <FrameGrid frames={fitting} variant={variant} samplePhotos={samplePhotos} />}
+
+                        {adaptable.length > 0 && (
+                            <section data-frames-adaptable className="flex flex-col gap-[clamp(16px,2.4vw,26px)]">
+                                <div className={`flex flex-col gap-1.5 ${fitting.length > 0 ? 'mt-2 border-t border-line pt-[clamp(20px,3vw,36px)]' : ''}`}>
+                                    <h2 className="font-serif text-[clamp(24px,3vw,32px)] leading-tight">Aussi adaptables à votre borne</h2>
+                                    <p className="max-w-[60ch] text-sm leading-relaxed text-body text-pretty">
+                                        Ces modèles ont été créés au format {ORIENTATION_NAMES[otherOrientation]}. Le studio les adapte au
+                                        format {ORIENTATION_NAMES[link.orientation]} de votre borne.
+                                    </p>
+                                </div>
+                                <FrameGrid frames={adaptable} variant={variant} samplePhotos={samplePhotos} />
+                            </section>
+                        )}
+                    </>
+                )}
+            </main>
+        </PartyLayout>
+    );
+}

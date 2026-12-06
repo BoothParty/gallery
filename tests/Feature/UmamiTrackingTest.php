@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\FrameLink;
 use App\Models\Party;
 use App\Models\User;
 
@@ -31,6 +32,12 @@ it('keeps the tracker off the dashboard', function () {
 
     $this->actingAs(User::factory()->create())
         ->get(route('party.dashboard.show', $party))
+        ->assertOk()
+        ->assertDontSee('umami.test');
+});
+
+it('keeps the tracker off the frames page, whose address is the client link', function () {
+    $this->get(FrameLink::factory()->create()->publicUrl())
         ->assertOk()
         ->assertDontSee('umami.test');
 });

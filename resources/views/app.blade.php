@@ -11,9 +11,11 @@
         /**
          * The host's own visits would skew every metric of their gallery, they
          * being the one who reloads it all evening, so the tracker only goes
-         * out to the guests.
+         * out to the guests. The frames page stays out: its address is the
+         * client's link, which the stats would hand to anyone reading them.
          */
         $tracksVisit = $isPartyPage
+            && data_get($page, 'component') !== 'party/frames'
             && ! data_get($page, 'props.canEdit')
             && filled(config('services.umami.script_url'))
             && filled(config('services.umami.website_id'));

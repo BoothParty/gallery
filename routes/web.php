@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\TransferController as AdminTransferController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Auth\OAuthController;
 use App\Http\Controllers\ContractController;
+use App\Http\Controllers\FrameLinkController;
 use App\Http\Controllers\PartyController;
 use App\Http\Controllers\PartyDashboardController;
 use App\Http\Controllers\PartyMetadataController;
@@ -49,6 +50,12 @@ Route::get('transfers/{party}', [PartyController::class, 'show'])
  * reason.
  */
 Route::get('contrat/{contract:uuid}', [ContractController::class, 'show'])->name('contracts.show');
+
+/**
+ * The client picks their frame here. Declared ahead of the `{party}` group
+ * for the same reason.
+ */
+Route::get('cadres/{frameLink:token}', [FrameLinkController::class, 'show'])->name('frame-links.show');
 
 Route::prefix('{party}')->name('party.')->group(function () {
     Route::get('/', [PartyController::class, 'show'])
