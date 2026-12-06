@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\FrameLayer;
+use App\Enums\FrameOptionKind;
 use App\Enums\FrameOrientation;
 use App\Enums\FrameStatus;
 use App\Enums\FrameVariant;
@@ -15,7 +16,6 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Arr;
@@ -32,11 +32,9 @@ use InvalidArgumentException;
  * @property string $canva_design_id
  * @property string $canva_title
  * @property string $canva_edit_url
- * @property int|null $color_id
- * @property int|null $theme_id
  * @property-read Collection<int, FrameOption> $categories
- * @property-read FrameOption|null $color
- * @property-read FrameOption|null $theme
+ * @property-read Collection<int, FrameOption> $colors
+ * @property-read Collection<int, FrameOption> $themes
  */
 class Frame extends Model
 {
@@ -55,8 +53,6 @@ class Frame extends Model
         'orientation',
         'width',
         'height',
-        'color_id',
-        'theme_id',
         'canva_design_id',
         'canva_title',
         'canva_edit_url',
@@ -160,29 +156,44 @@ class Frame extends Model
     }
 
     /**
-     * The events the frame suits, in the order of their list.
+     * The values of one list the frame carries, in the order of the list.
+     * They share one pivot table with the other lists, and the list is a
+     * column of the option: `sync()`, or `detach()` without ids, would reach
+     * the other lists too.
+     *
+     * @return BelongsToMany<FrameOption, $this>
+     */
+    public function options(FrameOptionKind $kind): BelongsToMany
+    {
+        return $this->belongsToMany(FrameOption::class)
+            ->where('frame_options.kind', $kind)
+            ->orderBy('frame_options.position');
+    }
+
+    /**
+     * The events the frame suits.
      *
      * @return BelongsToMany<FrameOption, $this>
      */
     public function categories(): BelongsToMany
     {
-        return $this->belongsToMany(FrameOption::class, 'frame_category', 'frame_id', 'frame_option_id')->orderBy('frame_options.position');
+        return $this->options(FrameOptionKind::Category);
     }
 
     /**
-     * @return BelongsTo<FrameOption, $this>
+     * @return BelongsToMany<FrameOption, $this>
      */
-    public function color(): BelongsTo
+    public function colors(): BelongsToMany
     {
-        return $this->belongsTo(FrameOption::class, 'color_id');
+        return $this->options(FrameOptionKind::Color);
     }
 
     /**
-     * @return BelongsTo<FrameOption, $this>
+     * @return BelongsToMany<FrameOption, $this>
      */
-    public function theme(): BelongsTo
+    public function themes(): BelongsToMany
     {
-        return $this->belongsTo(FrameOption::class, 'theme_id');
+        return $this->options(FrameOptionKind::Theme);
     }
 
     /**
@@ -216,14 +227,14 @@ class Frame extends Model
     }
 
     /**
-     * Whether clients could find the frame (a category, a colour, a theme)
-     * and see it (a background).
+     * Whether clients could find the frame (at least a category, a colour
+     * and a theme) and see it (a background).
      */
     public function canBePublished(): bool
     {
         return $this->categories->isNotEmpty()
-            && $this->color_id !== null
-            && $this->theme_id !== null
+            && $this->colors->isNotEmpty()
+            && $this->themes->isNotEmpty()
             && count($this->missingVariants()) < count(FrameVariant::cases());
     }
 
@@ -317,22 +328,22 @@ class Frame extends Model
     }
 
     /**
-     * Give the frame a category, by its option id, if it does not have it
+     * Give the frame an option of a list, by its id, if it does not have it
      * yet.
      */
-    public function addCategory(int $optionId): void
+    public function addOption(FrameOptionKind $kind, int $optionId): void
     {
-        $this->categories()->syncWithoutDetaching([$optionId]);
-        $this->unsetRelation('categories');
+        $this->options($kind)->syncWithoutDetaching([$optionId]);
+        $this->unsetRelation($kind->relation());
     }
 
     /**
-     * Take a category, by its option id, away from the frame, if it has it.
+     * Take an option of a list, by its id, away from the frame, if it has it.
      */
-    public function removeCategory(int $optionId): void
+    public function removeOption(FrameOptionKind $kind, int $optionId): void
     {
-        $this->categories()->detach($optionId);
-        $this->unsetRelation('categories');
+        $this->options($kind)->detach($optionId);
+        $this->unsetRelation($kind->relation());
     }
 
     /**
@@ -344,9 +355,10 @@ class Frame extends Model
      * colours and themes existed) is not stuck: only a regression is turned
      * down.
      *
-     * Colours, themes and categories come as option ids.
+     * Categories, colours and themes come one at a time, as option ids:
+     * `add_category`, `remove_color`…
      *
-     * @param  array{name?: string, orientation?: string, color?: int|string|null, theme?: int|string|null, add_category?: int|string, remove_category?: int|string, hidden?: bool|int|string, assignments?: list<array{layer: string, variant: string, page_id: int|null}>}  $change
+     * @param  array{name?: string, orientation?: string, add_category?: int|string, remove_category?: int|string, add_color?: int|string, remove_color?: int|string, add_theme?: int|string, remove_theme?: int|string, hidden?: bool|int|string, assignments?: list<array{layer: string, variant: string, page_id: int|null}>}  $change
      *
      * @throws FrameNotPublishable
      */
@@ -356,19 +368,14 @@ class Frame extends Model
 
         $this->update(Arr::only($change, ['name', 'orientation']));
 
-        foreach (['color', 'theme'] as $field) {
-            if (array_key_exists($field, $change)) {
-                $this->update(["{$field}_id" => $change[$field] === null ? null : (int) $change[$field]]);
-                $this->unsetRelation($field);
+        foreach (FrameOptionKind::cases() as $kind) {
+            if (isset($change["add_{$kind->value}"])) {
+                $this->addOption($kind, (int) $change["add_{$kind->value}"]);
             }
-        }
 
-        if (isset($change['add_category'])) {
-            $this->addCategory((int) $change['add_category']);
-        }
-
-        if (isset($change['remove_category'])) {
-            $this->removeCategory((int) $change['remove_category']);
+            if (isset($change["remove_{$kind->value}"])) {
+                $this->removeOption($kind, (int) $change["remove_{$kind->value}"]);
+            }
         }
 
         if (array_key_exists('hidden', $change)) {

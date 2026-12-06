@@ -19,8 +19,8 @@ class FrameResource extends JsonResource
      * with its thumbnail, and with the thumbnail of its version without
      * background only when it is an overlay: the screen never shows a page
      * larger than a thumbnail. Page image URLs are null until the Canva sync
-     * has downloaded the page. Categories, colour and theme are option ids,
-     * categories in the order of their list.
+     * has downloaded the page. Categories, colours and themes are option ids,
+     * in the order of their lists.
      *
      * @return array<string, mixed>
      */
@@ -39,9 +39,9 @@ class FrameResource extends JsonResource
             'orientation' => $this->orientation->value,
             'width' => $this->width,
             'height' => $this->height,
-            'color' => $this->color_id,
-            'theme' => $this->theme_id,
             'categories' => $this->categories->modelKeys(),
+            'colors' => $this->colors->modelKeys(),
+            'themes' => $this->themes->modelKeys(),
             'canva' => [
                 'title' => $this->canva_title,
                 'edit_url' => $this->canva_edit_url,

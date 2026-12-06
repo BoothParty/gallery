@@ -25,12 +25,10 @@ export type FrameData = {
     orientation: FrameOrientation
     width: number
     height: number
-    /** Ids of the categories in `FrameOptions`, in the order the page lists them. */
+    /** Ids of the categories, colours and themes in `FrameOptions`, each in the order the page lists them. */
     categories: number[]
-    /** The id of a colour in `FrameOptions`; null until picked. */
-    color: number | null
-    /** The id of a theme in `FrameOptions`; null until picked. */
-    theme: number | null
+    colors: number[]
+    themes: number[]
     canva: {
         title: string
         edit_url: string
@@ -42,12 +40,16 @@ export type FrameData = {
 /** One slot change as the server takes it: a page put in a layer for a variant, or that slot emptied with null. */
 export type SlotAssignment = { layer: FrameLayer; variant: FrameVariant; page_id: number | null }
 
+/** The lists of values frames carry, several of each per frame. */
+export type FrameOptionKind = "category" | "color" | "theme"
+
 /**
- * What the screen saves on one frame: the fields `UpdateFrameRequest` takes.
- * Categories go one at a time and slots one change after another, so two quick changes never undo each other.
+ * What the screen saves on one frame: the fields `UpdateFrameRequest` takes. Categories, colours and themes go one at
+ * a time (`add_color`, `remove_theme`…) and slots one change after another, so two quick changes never undo each other.
  */
-export type FrameChange = Partial<Pick<FrameData, "name" | "orientation" | "hidden" | "color" | "theme">>
-    & { add_category?: number; remove_category?: number; assignments?: SlotAssignment[] }
+export type FrameChange = Partial<Pick<FrameData, "name" | "orientation" | "hidden">>
+    & Partial<Record<`${"add" | "remove"}_${FrameOptionKind}`, number>>
+    & { assignments?: SlotAssignment[] }
 
 /** A value frames can carry (a category, a colour or a theme), as the frames page receives it. */
 export type FrameOption = { id: number; label: string }

@@ -21,8 +21,8 @@ class FrameFactory extends Factory
 {
     /**
      * Define the model's default state: a portrait design just found in
-     * Canva, waiting for review, with a colour and a theme taken among the
-     * default options (and a category, see `configure()`).
+     * Canva, waiting for review (with a category, a colour and a theme, see
+     * `configure()`).
      *
      * @return array<string, mixed>
      */
@@ -37,8 +37,6 @@ class FrameFactory extends Factory
             'orientation' => FrameOrientation::Portrait,
             'width' => 1200,
             'height' => 1800,
-            'color_id' => fn () => $this->randomDefault(FrameOptionKind::Color)->id,
-            'theme_id' => fn () => $this->randomDefault(FrameOptionKind::Theme)->id,
             'canva_design_id' => $designId,
             'canva_title' => $title,
             'canva_edit_url' => "https://www.canva.com/design/{$designId}/edit",
@@ -47,13 +45,16 @@ class FrameFactory extends Factory
     }
 
     /**
-     * A created frame gets one category taken among the default options;
-     * `withCategories()` and `unclassified()` replace it.
+     * A created frame gets one category, one colour and one theme taken among
+     * the default options; `withCategories()`, `withColors()`,
+     * `withThemes()` and `unclassified()` replace them.
      */
     public function configure(): static
     {
         return $this->afterCreating(function (Frame $frame) {
-            $frame->categories()->attach($this->randomDefault(FrameOptionKind::Category));
+            foreach (FrameOptionKind::cases() as $kind) {
+                $frame->options($kind)->attach($this->randomDefault($kind));
+            }
         });
     }
 
@@ -62,11 +63,10 @@ class FrameFactory extends Factory
      */
     public function unclassified(): static
     {
-        return $this->state(fn (array $attributes) => [
-            'color_id' => null,
-            'theme_id' => null,
-        ])->afterCreating(function (Frame $frame) {
-            $frame->categories()->detach();
+        return $this->afterCreating(function (Frame $frame) {
+            foreach (FrameOptionKind::cases() as $kind) {
+                $this->syncOptions($frame, $kind, []);
+            }
         });
     }
 
@@ -76,33 +76,48 @@ class FrameFactory extends Factory
      */
     public function withCategories(string ...$labels): static
     {
-        return $this->afterCreating(function (Frame $frame) use ($labels) {
-            $frame->categories()->sync(array_map(
-                fn (string $label) => $this->option(FrameOptionKind::Category, $label)->id,
-                $labels,
-            ));
+        return $this->withOptions(FrameOptionKind::Category, $labels);
+    }
+
+    /**
+     * In exactly these colours, by label. A colour missing from the list is
+     * created, with its default hex or a grey one.
+     */
+    public function withColors(string ...$labels): static
+    {
+        return $this->withOptions(FrameOptionKind::Color, $labels);
+    }
+
+    /**
+     * In exactly these themes, by label. A theme missing from the list is
+     * created.
+     */
+    public function withThemes(string ...$labels): static
+    {
+        return $this->withOptions(FrameOptionKind::Theme, $labels);
+    }
+
+    /**
+     * @param  list<string>  $labels
+     */
+    private function withOptions(FrameOptionKind $kind, array $labels): static
+    {
+        return $this->afterCreating(function (Frame $frame) use ($kind, $labels) {
+            $this->syncOptions($frame, $kind, array_map(fn (string $label) => $this->option($kind, $label)->id, $labels));
         });
     }
 
     /**
-     * With this colour, by label. A colour missing from the list is created,
-     * with its default hex or a grey one.
+     * Give the frame exactly these options of a list, leaving the other
+     * lists alone, which `sync()` on the relation would not.
+     *
+     * @param  list<int>  $optionIds
      */
-    public function withColor(string $label): static
+    private function syncOptions(Frame $frame, FrameOptionKind $kind, array $optionIds): void
     {
-        return $this->state(fn (array $attributes) => [
-            'color_id' => $this->option(FrameOptionKind::Color, $label)->id,
-        ]);
-    }
-
-    /**
-     * With this theme, by label. A theme missing from the list is created.
-     */
-    public function withTheme(string $label): static
-    {
-        return $this->state(fn (array $attributes) => [
-            'theme_id' => $this->option(FrameOptionKind::Theme, $label)->id,
-        ]);
+        $options = $frame->options($kind);
+        $options->detach($options->pluck('frame_options.id')->all());
+        $options->attach($optionIds);
     }
 
     /**

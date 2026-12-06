@@ -25,7 +25,7 @@ class FrameLinkController extends Controller
             $frameLink->recordVisit();
         }
 
-        $frames = fn () => Frame::query()->shownToClients()->with('categories')
+        $frames = fn () => Frame::query()->shownToClients()->with(['categories', 'colors', 'themes'])
             ->latest('published_at')->latest('id')->get()
             ->map(fn (Frame $frame): array => [
                 'id' => $frame->uuid,
@@ -34,8 +34,8 @@ class FrameLinkController extends Controller
                 'width' => $frame->width,
                 'height' => $frame->height,
                 'categories' => $frame->categories->modelKeys(),
-                'color' => $frame->color_id,
-                'theme' => $frame->theme_id,
+                'colors' => $frame->colors->modelKeys(),
+                'themes' => $frame->themes->modelKeys(),
                 'variants' => [
                     'x1' => $frame->previewUrls(FrameVariant::Single),
                     'x4' => $frame->previewUrls(FrameVariant::Quad),

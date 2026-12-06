@@ -16,14 +16,13 @@ import { GripVerticalIcon, PlusIcon, XIcon } from "lucide-react"
 import { FrameColorSwatch } from "@/components/frames/frame-color-swatch"
 import { framesBackToReview, plural } from "@/components/frames/frame-rules"
 import { FlickMouseSensor } from "@/components/frames/page-drag"
-import type { FrameData } from "@/components/frames/types"
+import type { FrameData, FrameOptionKind } from "@/components/frames/types"
 import { useFrameOptions } from "@/components/frames/use-frame-options"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 
-export type FrameOptionKind = "category" | "color" | "theme"
 
 const TEXTS: Record<FrameOptionKind, { title: string, add: string }> = {
     category: { title: "Events", add: "Add an event" },

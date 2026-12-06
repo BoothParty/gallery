@@ -24,10 +24,11 @@ class UpdateFrameRequest extends FormRequest
     }
 
     /**
-     * One category at a time and one slot change after another, rather than
-     * the whole list: two quick changes land right whatever order the server
-     * takes them in. Categories, colours and themes are option ids of their
-     * kind: one deleted meanwhile by another admin is a validation error.
+     * One category, colour or theme at a time and one slot change after
+     * another, rather than the whole list: two quick changes land right
+     * whatever order the server takes them in. Categories, colours and
+     * themes are option ids of their kind: one deleted meanwhile by another
+     * admin is a validation error.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -36,14 +37,18 @@ class UpdateFrameRequest extends FormRequest
         /** @var Frame $frame */
         $frame = $this->route('frame');
 
+        $options = [];
+
+        foreach (FrameOptionKind::cases() as $kind) {
+            $options["add_{$kind->value}"] = ['sometimes', "prohibits:remove_{$kind->value}", 'integer', $this->optionOf($kind)];
+            $options["remove_{$kind->value}"] = ['sometimes', 'integer', $this->optionOf($kind)];
+        }
+
         return [
             'name' => ['sometimes', 'required', 'string', 'max:255'],
-            'add_category' => ['sometimes', 'prohibits:remove_category', 'integer', $this->optionOf(FrameOptionKind::Category)],
-            'remove_category' => ['sometimes', 'integer', $this->optionOf(FrameOptionKind::Category)],
+            ...$options,
             'orientation' => ['sometimes', Rule::enum(FrameOrientation::class)],
             'hidden' => ['sometimes', 'boolean'],
-            'color' => ['sometimes', 'nullable', 'integer', $this->optionOf(FrameOptionKind::Color)],
-            'theme' => ['sometimes', 'nullable', 'integer', $this->optionOf(FrameOptionKind::Theme)],
             'assignments' => ['sometimes', 'list'],
             'assignments.*' => ['array:layer,variant,page_id'],
             'assignments.*.layer' => ['required', Rule::enum(FrameLayer::class)],

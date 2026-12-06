@@ -68,16 +68,18 @@ it('sends back to review the published frames that lose their colour or theme', 
     $keep = FrameOption::factory()->color()->create(['label' => 'Keep', 'hex' => '#111111', 'position' => 0]);
     $drop = FrameOption::factory()->color()->create(['label' => 'Drop', 'hex' => '#222222', 'position' => 1]);
 
-    $published = Frame::factory()->withPages()->published()->create(['color_id' => $drop->id]);
-    $pending = Frame::factory()->create(['color_id' => $drop->id]);
-    $hidden = Frame::factory()->withPages()->published()->hidden()->create(['color_id' => $drop->id]);
+    $published = Frame::factory()->withPages()->published()->withColors('Drop')->create();
+    $pending = Frame::factory()->withColors('Drop')->create();
+    $hidden = Frame::factory()->withPages()->published()->hidden()->withColors('Drop')->create();
+    $both = Frame::factory()->withPages()->published()->withColors('Drop', 'Keep')->create();
 
     saveColors([['id' => $keep->id, 'label' => 'Keep', 'hex' => '#111111']])
         ->assertSessionHas('inertia.flash_data.frame_options_saved', ['kind' => 'color', 'requeued' => 2]);
 
-    expect($published->fresh())->color_id->toBeNull()->status->toBe(FrameStatus::Pending)
-        ->and($pending->fresh())->color_id->toBeNull()->status->toBe(FrameStatus::Pending)
-        ->and($hidden->fresh())->status->toBe(FrameStatus::Pending)->hidden_at->not->toBeNull();
+    expect($published->fresh())->colors->toBeEmpty()->status->toBe(FrameStatus::Pending)
+        ->and($pending->fresh())->colors->toBeEmpty()->status->toBe(FrameStatus::Pending)
+        ->and($hidden->fresh())->status->toBe(FrameStatus::Pending)->hidden_at->not->toBeNull()
+        ->and($both->fresh())->colors->pluck('label')->all()->toBe(['Keep'])->status->toBe(FrameStatus::Published);
 });
 
 it('keeps published a frame that still has another category', function () {
@@ -225,7 +227,8 @@ it('sends back to review a published frame left without a background once it los
 it('saves all or nothing', function () {
     $keep = FrameOption::factory()->color()->create(['label' => 'Keep', 'hex' => '#111111', 'position' => 0]);
     $drop = FrameOption::factory()->color()->create(['label' => 'Drop', 'hex' => '#222222', 'position' => 1]);
-    $frame = Frame::factory()->withPages()->published()->create(['color_id' => $drop->id]);
+    $frame = Frame::factory()->withPages()->published()->withColors('Drop')->create();
+    $before = colorList();
     FrameOption::creating(fn () => throw new RuntimeException('The disk is full.'));
 
     saveColors([
@@ -233,8 +236,8 @@ it('saves all or nothing', function () {
         ['label' => 'New', 'hex' => '#333333'],
     ])->assertServerError();
 
-    expect(colorList())->toBe(['Keep', 'Drop'])
-        ->and($frame->fresh())->color_id->toBe($drop->id)->status->toBe(FrameStatus::Published);
+    expect(colorList())->toBe($before)
+        ->and($frame->fresh())->colors->modelKeys()->toBe([$drop->id])->status->toBe(FrameStatus::Published);
 });
 
 it('answers an unknown kind with a 404', function () {

@@ -304,7 +304,9 @@ it('puts the screen back when the server turns a change down', function () {
     $page = browserPage(fn () => visit(route('admin.frames.index')));
     $page->click('[data-tab-count=review]')->assertPresent('[data-review-row="Eucalyptus"]');
 
-    Frame::query()->where('name', 'Eucalyptus')->firstOrFail()->categories()->detach();
+    // Categories alone: a bare detach() would empty the colours and themes too, all three sharing one pivot.
+    $categories = Frame::query()->where('name', 'Eucalyptus')->firstOrFail()->categories();
+    $categories->detach($categories->pluck('frame_options.id')->all());
 
     $page->click('[data-review-row="Eucalyptus"] >> text=Publish')
         ->assertSee('needs a category, a colour, a theme and a background page')
@@ -579,7 +581,7 @@ it('keeps polling until a just imported frame gets its pages', function () {
     $page->assertPresent('[data-review-row="'.$frame->name.'"] img');
 });
 
-it('picks one colour and one theme in the sheet', function () {
+it('picks several colours and themes in the sheet, and takes one back', function () {
     $frame = Frame::factory()->unclassified()->withCategories('Party')->withPages()->create(['name' => 'Neuf']);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
@@ -591,20 +593,22 @@ it('picks one colour and one theme in the sheet', function () {
         ->click('[role=dialog] [data-color-option][data-option-label="Sage green"]')
         ->click('[role=dialog] [data-color-option][data-option-label="Neon"]')
         ->assertAttribute('[role=dialog] [data-color-option][data-option-label="Neon"]', 'aria-pressed', 'true')
+        ->assertAttribute('[role=dialog] [data-color-option][data-option-label="Sage green"]', 'aria-pressed', 'true')
+        ->click('[role=dialog] [data-color-option][data-option-label="Sage green"]')
         ->assertAttribute('[role=dialog] [data-color-option][data-option-label="Sage green"]', 'aria-pressed', 'false')
-        ->click('[role=dialog] [data-color-option][data-option-label="Neon"]')
-        ->assertAttribute('[role=dialog] [data-color-option][data-option-label="Neon"]', 'aria-pressed', 'true')
         ->click('[role=dialog] [data-theme-option][data-option-label="Festive & colourful"]')
+        ->click('[role=dialog] [data-theme-option][data-option-label="Boho & nature"]')
+        ->assertAttribute('[role=dialog] [data-theme-option][data-option-label="Festive & colourful"]', 'aria-pressed', 'true')
         ->assertPresent('[data-saving=false]');
 
     $frame->refresh();
 
-    expect($frame->color_id)->toBe(frameOptionId('Neon', FrameOptionKind::Color))
-        ->and($frame->theme_id)->toBe(frameOptionId('Festive & colourful', FrameOptionKind::Theme));
+    expect($frame->colors->pluck('label')->all())->toBe(['Neon'])
+        ->and($frame->themes->pluck('label')->all())->toBe(['Boho & nature', 'Festive & colourful']);
 });
 
 it('warns about a missing theme on a review row', function () {
-    Frame::factory()->withPages()->withCategories('Party')->withColor('Dusty pink')->create(['name' => 'Sans ambiance', 'theme_id' => null]);
+    Frame::factory()->withPages()->withCategories('Party')->withColors('Dusty pink')->withThemes()->create(['name' => 'Sans ambiance']);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 
@@ -614,8 +618,8 @@ it('warns about a missing theme on a review row', function () {
 });
 
 it('finds a frame by its colour or theme in the search', function () {
-    Frame::factory()->published()->withColor('Sage green')->withTheme('Festive & colourful')->create(['name' => 'Un']);
-    Frame::factory()->published()->withColor('Dusty pink')->withTheme('Boho & nature')->create(['name' => 'Deux']);
+    Frame::factory()->published()->withColors('Sage green')->withThemes('Festive & colourful')->create(['name' => 'Un']);
+    Frame::factory()->published()->withColors('Dusty pink')->withThemes('Boho & nature')->create(['name' => 'Deux']);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 
@@ -629,9 +633,9 @@ it('finds a frame by its colour or theme in the search', function () {
 });
 
 it('filters the library by colour and theme', function () {
-    Frame::factory()->published()->withCategories('Wedding')->withColor('Sage green')->withTheme('Boho & nature')->create(['name' => 'Un']);
-    Frame::factory()->published()->withCategories('Wedding')->withColor('Sage green')->withTheme('Festive & colourful')->create(['name' => 'Deux']);
-    Frame::factory()->published()->withCategories('Party')->withColor('Dusty pink')->withTheme('Boho & nature')->create(['name' => 'Trois']);
+    Frame::factory()->published()->withCategories('Wedding')->withColors('Sage green')->withThemes('Boho & nature')->create(['name' => 'Un']);
+    Frame::factory()->published()->withCategories('Wedding')->withColors('Sage green')->withThemes('Festive & colourful')->create(['name' => 'Deux']);
+    Frame::factory()->published()->withCategories('Party')->withColors('Dusty pink')->withThemes('Boho & nature')->create(['name' => 'Trois']);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 
@@ -651,8 +655,8 @@ it('filters the library by colour and theme', function () {
 });
 
 it('shows the picked value on the closed menu', function () {
-    Frame::factory()->published()->withColor('Sage green')->create(['name' => 'Un']);
-    Frame::factory()->published()->withColor('Dusty pink')->create(['name' => 'Deux']);
+    Frame::factory()->published()->withColors('Sage green')->create(['name' => 'Un']);
+    Frame::factory()->published()->withColors('Dusty pink')->create(['name' => 'Deux']);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 
@@ -672,41 +676,58 @@ it('shows the picked value on the closed menu', function () {
         ->assertNoJavaScriptErrors();
 });
 
-it('shows the colour of each frame on its card, swatch and name', function () {
-    Frame::factory()->published()->withColor('Sage green')->create(['name' => 'Sauge']);
+it('shows the colours of each frame on its card, a single one named', function () {
+    Frame::factory()->published()->withColors('Sage green')->create(['name' => 'Sauge']);
+    Frame::factory()->published()->withColors('Sage green', 'Neon')->create(['name' => 'Duo']);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 
     $page->assertPresent('[data-frame-card="Sauge"] [data-frame-color][data-option-label="Sage green"]')
         ->assertSeeIn('[data-frame-card="Sauge"] [data-frame-color][data-option-label="Sage green"]', 'Sage green')
+        ->assertPresent('[data-frame-card="Duo"] [data-frame-color][data-option-label="Neon"] [title="Neon"]')
+        ->assertPresent('[data-frame-card="Duo"] [data-frame-color][data-option-label="Sage green"] [title="Sage green"]')
+        ->assertDontSeeIn('[data-frame-card="Duo"] [data-frame-color][data-option-label="Neon"]', 'Neon')
         ->assertNoJavaScriptErrors();
 });
 
-it('sets the colour of the selected frames', function () {
-    $first = Frame::factory()->published()->withPages()->withColor('Dusty pink')->create(['name' => 'Alpha']);
-    $second = Frame::factory()->published()->withPages()->withColor('Blue')->create(['name' => 'Beta']);
+it('adds a colour to the selected frames, then takes it away', function () {
+    $first = Frame::factory()->published()->withPages()->withColors('Dusty pink')->create(['name' => 'Alpha']);
+    $second = Frame::factory()->published()->withPages()->withColors('Blue')->create(['name' => 'Beta']);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 
     $page->click('[aria-label="Select Alpha"]')
         ->click('[aria-label="Select Beta"]')
-        ->click('[data-bulk-bar] >> text=Colour')
+        ->click('[data-bulk-bar] >> text=Colours')
         ->click('[role=menuitem] >> text="Sage green"')
         ->assertPresent('[data-frame-card="Beta"] [data-frame-color][data-option-label="Sage green"]')
-        ->assertPresent('[data-frame-card="Alpha"] [data-frame-color][data-option-label="Sage green"]');
+        ->assertPresent('[data-frame-card="Alpha"] [data-frame-color][data-option-label="Sage green"]')
+        ->assertPresent('[data-frame-card="Alpha"] [data-frame-color][data-option-label="Dusty pink"]');
 
     $page->navigate(route('admin.frames.index'))
         ->assertPresent('[data-frame-card="Alpha"] [data-frame-color][data-option-label="Sage green"]')
         ->assertNoJavaScriptErrors();
 
-    $sage = frameOptionId('Sage green', FrameOptionKind::Color);
+    expect($first->refresh()->colors->pluck('label')->all())->toBe(['Sage green', 'Dusty pink'])
+        ->and($second->refresh()->colors->pluck('label')->all())->toBe(['Sage green', 'Blue']);
 
-    expect($first->refresh()->color_id)->toBe($sage)
-        ->and($second->refresh()->color_id)->toBe($sage);
+    $page->click('[aria-label="Select Alpha"]')
+        ->click('[aria-label="Select Beta"]')
+        ->click('[data-bulk-bar] >> text=Colours')
+        ->click('[role=menuitem] >> text="Sage green"')
+        ->assertMissing('[data-frame-card="Alpha"] [data-frame-color][data-option-label="Sage green"]')
+        ->assertMissing('[data-frame-card="Beta"] [data-frame-color][data-option-label="Sage green"]');
+
+    // The page serves the request while it waits.
+    for ($tries = 0; $tries < 50 && $first->refresh()->colors->contains('label', 'Sage green'); $tries++) {
+        $page->wait(0.1);
+    }
+
+    expect($first->refresh()->colors->pluck('label')->all())->toBe(['Dusty pink']);
 });
 
 it('adds, renames and removes colours from the filter menu', function () {
-    $neon = Frame::factory()->published()->withPages()->withColor('Neon')->create(['name' => 'Fluo']);
+    $neon = Frame::factory()->published()->withPages()->withColors('Neon')->create(['name' => 'Fluo']);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 

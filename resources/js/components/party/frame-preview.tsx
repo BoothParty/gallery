@@ -14,10 +14,10 @@ export interface CatalogFrame {
     orientation: FrameOrientation;
     width: number;
     height: number;
-    /** Ids of the events the frame suits. */
+    /** Ids of the events, colours and themes of the frame, each in the order of its list. */
     categories: number[];
-    color: number | null;
-    theme: number | null;
+    colors: number[];
+    themes: number[];
     /** Null for a variant the frame does not come in. */
     variants: Record<FrameVariant, FrameImages | null>;
 }

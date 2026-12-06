@@ -3,7 +3,7 @@ import { ArrowUpRightIcon } from "lucide-react"
 
 import { FrameColorButton } from "@/components/frames/frame-color-swatch"
 import { FrameLayers } from "@/components/frames/frame-layers"
-import { ORIENTATION_LABELS, canBePublished } from "@/components/frames/frame-rules"
+import { ORIENTATION_LABELS, canBePublished, toggleOption } from "@/components/frames/frame-rules"
 import { pill, segment } from "@/components/frames/frame-ui"
 import type { FrameChange, FrameData } from "@/components/frames/types"
 import { useFrameOptions } from "@/components/frames/use-frame-options"
@@ -37,17 +37,17 @@ function footerHint(frame: FrameData): string {
     if (frame.categories.length === 0) {
         return "Pick at least one category."
     }
-    if (frame.color === null) {
+    if (frame.colors.length === 0) {
         return "Pick a colour."
     }
-    if (frame.theme === null) {
+    if (frame.themes.length === 0) {
         return "Pick a theme."
     }
 
     return "Pick a background page."
 }
 
-/** Everything an admin sets on one frame: its name, the background and overlay pages of each variant, categories, colour, theme, format and visibility. */
+/** Everything an admin sets on one frame: its name, the background and overlay pages of each variant, categories, colours, themes, format and visibility. */
 export function FrameSheet(props: FrameSheetProps) {
     const { frame, onClose } = props
 
@@ -129,7 +129,7 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                                     data-category-toggle={category.id}
                                     data-option-label={category.label}
                                     aria-pressed={active}
-                                    onClick={() => onChange(active ? { remove_category: category.id } : { add_category: category.id })}
+                                    onClick={() => onChange(toggleOption(frame, "category", category.id))}
                                     className={pill(active)}
                                 >
                                     {category.label}
@@ -140,10 +140,10 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                 </section>
 
                 <section className="flex flex-col gap-3">
-                    <span className={sectionLabel}>Colour</span>
+                    <span className={sectionLabel}>Colours</span>
                     <div className="flex flex-wrap gap-1.5">
                         {colors.map((color) => {
-                            const active = frame.color === color.id
+                            const active = frame.colors.includes(color.id)
 
                             return (
                                 <FrameColorButton
@@ -153,7 +153,7 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                                     hex={color.hex}
                                     label={color.label}
                                     active={active}
-                                    onClick={() => !active && onChange({ color: color.id })}
+                                    onClick={() => onChange(toggleOption(frame, "color", color.id))}
                                 />
                             )
                         })}
@@ -161,10 +161,10 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                 </section>
 
                 <section className="flex flex-col gap-3">
-                    <span className={sectionLabel}>Theme</span>
+                    <span className={sectionLabel}>Themes</span>
                     <div className="flex flex-wrap gap-1.5">
                         {themes.map((theme) => {
-                            const active = frame.theme === theme.id
+                            const active = frame.themes.includes(theme.id)
 
                             return (
                                 <button
@@ -173,7 +173,7 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                                     data-theme-option={theme.id}
                                     data-option-label={theme.label}
                                     aria-pressed={active}
-                                    onClick={() => !active && onChange({ theme: theme.id })}
+                                    onClick={() => onChange(toggleOption(frame, "theme", theme.id))}
                                     className={pill(active)}
                                 >
                                     {theme.label}

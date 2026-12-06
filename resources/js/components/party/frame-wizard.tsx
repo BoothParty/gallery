@@ -12,13 +12,15 @@ export interface FrameAnswers {
 
 export const NO_ANSWERS: FrameAnswers = { category: null, themes: [], colors: [] };
 
-/** How well a frame suits the answers: two points for its theme, two for its colour. */
+/** How well a frame suits the answers: two points when one of its themes was picked, two when one of its colours was. */
 export function answerScore(frame: CatalogFrame, answers: FrameAnswers | null): number {
     if (answers === null) {
         return 0;
     }
 
-    return (frame.theme !== null && answers.themes.includes(frame.theme) ? 2 : 0) + (frame.color !== null && answers.colors.includes(frame.color) ? 2 : 0);
+    const picked = (ids: number[], answered: number[]) => (ids.some((id) => answered.includes(id)) ? 2 : 0);
+
+    return picked(frame.themes, answers.themes) + picked(frame.colors, answers.colors);
 }
 
 const STEPS = [
