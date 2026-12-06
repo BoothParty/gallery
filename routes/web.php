@@ -125,6 +125,7 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::post('frames/{frame}/publish', [AdminFrameController::class, 'publish'])->name('frames.publish');
     Route::post('frames/{frame}/ignore', [AdminFrameController::class, 'ignore'])->name('frames.ignore');
     Route::post('frames/{frame}/requeue', [AdminFrameController::class, 'requeue'])->name('frames.requeue');
+    Route::post('frames/{frame}/duplicate', [AdminFrameController::class, 'duplicate'])->name('frames.duplicate');
     Route::resource('frames', AdminFrameController::class)->only(['index', 'update']);
     Route::put('frame-options/{kind}', [AdminFrameOptionController::class, 'update'])->name('frame-options.update');
     Route::put('frame-links/{frame_link}/notion-page', [AdminNotionPageController::class, 'frameLink'])->name('frame-links.notion-page');

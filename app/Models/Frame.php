@@ -9,7 +9,9 @@ use App\Enums\FrameStatus;
 use App\Enums\FrameVariant;
 use App\Exceptions\FrameNotPublishable;
 use App\Jobs\ComposeFramePreviews;
+use App\Jobs\SyncCanvaFrames;
 use App\Services\SignedStorageUrl;
+use Carbon\CarbonInterface;
 use Database\Factories\FrameFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -22,6 +24,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * A photobooth frame clients can pick from. Every frame comes from a Canva
@@ -457,6 +460,105 @@ class Frame extends Model
     public function isHidden(): bool
     {
         return $this->hidden_at !== null;
+    }
+
+    /**
+     * A copy of the frame for review, on the same Canva design, to show other
+     * pages of it: the same name marked as a copy, the same categories,
+     * colours and themes, and its own copies of the pages' images, a frame
+     * deleting the images of its pages. No page is in a slot yet.
+     */
+    public function duplicate(): Frame
+    {
+        return DB::transaction(function () {
+            $copy = $this->replicateForReview();
+
+            foreach ($this->pages as $page) {
+                $copy->pages()->create([
+                    'position' => $page->position,
+                    ...array_map(
+                        fn (?string $path) => $path === null ? null : $this->copyImage($path, $copy),
+                        $page->only(['image_path', 'transparent_image_path', 'thumbnail_path', 'transparent_thumbnail_path']),
+                    ),
+                ]);
+            }
+
+            return $copy;
+        });
+    }
+
+    /**
+     * A copy of the frame for review on a copy of its Canva design, as Canva
+     * returned it: blank pages in the same slots, which the export of the new
+     * design fills in.
+     *
+     * @param  array<string, mixed>  $design
+     */
+    public function duplicateWithDesign(array $design, CarbonInterface $canvaUpdatedAt): Frame
+    {
+        return DB::transaction(function () use ($design, $canvaUpdatedAt) {
+            $copy = $this->replicateForReview();
+            $copy->update([
+                ...SyncCanvaFrames::canvaAttributes($design, $canvaUpdatedAt),
+                'canva_design_id' => $design['id'],
+                'canva_synced_at' => null,
+            ]);
+
+            $pages = $this->pages->mapWithKeys(fn (FramePage $page) => [$page->id => $copy->pages()->create(['position' => $page->position])]);
+
+            foreach (FrameLayer::cases() as $layer) {
+                foreach (FrameVariant::cases() as $variant) {
+                    $copy->setAttribute(self::slotColumn($layer, $variant), $pages->get($this->pageIdFor($layer, $variant))?->id);
+                }
+            }
+
+            // Quietly: the pages have no image to compose yet, their download asks for it.
+            $copy->saveQuietly();
+
+            return $copy;
+        });
+    }
+
+    /**
+     * The frame saved again as a new one waiting for review, with its
+     * categories, colours and themes, but no page, slot or composed image.
+     */
+    private function replicateForReview(): Frame
+    {
+        $except = ['status', 'hidden_at', 'published_at'];
+
+        foreach (FrameVariant::cases() as $variant) {
+            $except[] = self::thumbnailColumn($variant);
+            $except[] = self::previewColumn($variant);
+
+            foreach (FrameLayer::cases() as $layer) {
+                $except[] = self::slotColumn($layer, $variant);
+            }
+        }
+
+        // replicate() carries the frame's loaded relations over: the copy starts without them.
+        $copy = $this->replicate($except)->setRelations([])->fill(['name' => "{$this->name} (copy)", 'status' => FrameStatus::Pending]);
+        $copy->save();
+
+        foreach (FrameOptionKind::cases() as $kind) {
+            $copy->options($kind)->attach($this->options($kind)->pluck('frame_options.id')->all());
+        }
+
+        return $copy;
+    }
+
+    /**
+     * Copy one of the frame's images under the copy's own folder.
+     */
+    private function copyImage(string $path, Frame $copy): string
+    {
+        $target = "frames/{$copy->uuid}/".basename($path);
+
+        if (! Storage::disk('s3')->copy($path, $target)) {
+            throw new RuntimeException("S3 did not copy {$path}.");
+        }
+
+        return $target;
     }
 
     /**

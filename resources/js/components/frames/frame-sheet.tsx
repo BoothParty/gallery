@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowUpRightIcon } from "lucide-react"
+import { ArrowUpRightIcon, ChevronDownIcon, CopyIcon } from "lucide-react"
 
 import { FrameColorButton } from "@/components/frames/frame-color-swatch"
 import { FrameLayers } from "@/components/frames/frame-layers"
@@ -8,6 +8,7 @@ import { pill, segment } from "@/components/frames/frame-ui"
 import type { FrameChange, FrameData } from "@/components/frames/types"
 import { useFrameOptions } from "@/components/frames/use-frame-options"
 import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
@@ -22,6 +23,12 @@ type FrameSheetProps = {
     onPublish: (frame: FrameData) => void
     onIgnore: (frame: FrameData, message?: string) => void
     onRequeue: (frame: FrameData) => void
+    /** Copies the frame, and its Canva design too with `withCanva`. */
+    onDuplicate: (frame: FrameData, withCanva: boolean) => void
+    /** A copy on its way to the server, or to Canva. */
+    duplicating: boolean
+    /** Whether Canva can copy the design. */
+    canvaConnected: boolean
 }
 
 const EYEBROWS = {
@@ -61,7 +68,7 @@ export function FrameSheet(props: FrameSheetProps) {
     )
 }
 
-function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore, onRequeue }: FrameSheetProps & { frame: FrameData }) {
+function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore, onRequeue, onDuplicate, duplicating, canvaConnected }: FrameSheetProps & { frame: FrameData }) {
     const publishable = canBePublished(frame)
     const { categories, colors, themes } = useFrameOptions()
 
@@ -90,6 +97,25 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
                 <div className="flex items-center gap-3 pr-8">
                     <SheetDescription className="flex-1 text-xs">{EYEBROWS[frame.status]}</SheetDescription>
                     <span data-saving={saving} className="text-xs text-muted-foreground">{saving ? "Saving…" : "Saved"}</span>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button size="sm" variant="outline" disabled={duplicating}>
+                                <CopyIcon /> {duplicating ? "Duplicating…" : "Duplicate"} <ChevronDownIcon />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-72">
+                            <DropdownMenuItem className="flex-col items-start gap-0.5" onSelect={() => onDuplicate(frame, false)}>
+                                <span className="font-medium">Duplicate the frame</span>
+                                <span className="text-xs text-muted-foreground">Same Canva design, to use other pages of it.</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem className="flex-col items-start gap-0.5" disabled={!canvaConnected} onSelect={() => onDuplicate(frame, true)}>
+                                <span className="font-medium">Duplicate with the Canva design</span>
+                                <span className="text-xs text-muted-foreground">
+                                    {canvaConnected ? "Also copies the design in Canva, to edit it on its own." : "Connect Canva to copy the design."}
+                                </span>
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                     <a
                         href={frame.canva.edit_url}
                         target="_blank"

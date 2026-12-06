@@ -3,17 +3,23 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\FrameOptionKind;
+use App\Exceptions\CanvaDisconnected;
+use App\Exceptions\CanvaRateLimited;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\BulkUpdateFramesRequest;
+use App\Http\Requests\DuplicateFrameRequest;
 use App\Http\Requests\UpdateFrameRequest;
 use App\Http\Resources\FrameResource;
+use App\Jobs\ExportCanvaFrame;
 use App\Jobs\SyncCanvaFrames;
 use App\Models\CanvaConnection;
 use App\Models\Frame;
 use App\Models\FrameOption;
 use App\Services\AdminDashboardDataService;
 use App\Services\Canva;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -108,6 +114,37 @@ class FrameController extends Controller
     public function requeue(Frame $frame): RedirectResponse
     {
         $frame->requeue();
+
+        return to_route('admin.frames.index');
+    }
+
+    /**
+     * The Duplicate menu of a frame's sheet: a copy on the same Canva design,
+     * or on a copy of the design made in Canva, whose export is queued at
+     * once. The screen opens the copy. A connection made before copies
+     * existed lacks Canva's permission for them, and is told to reconnect.
+     */
+    public function duplicate(DuplicateFrameRequest $request, Frame $frame, Canva $canva): RedirectResponse
+    {
+        if (! $request->boolean('with_canva')) {
+            $copy = $frame->duplicate();
+        } else {
+            abort_if(! Canva::isConfigured() || CanvaConnection::current() === null, 409, 'Canva is not connected.');
+
+            try {
+                $design = $canva->copyDesign($frame->canva_design_id, (string) config('services.canva.folder_id'));
+            } catch (CanvaDisconnected|CanvaRateLimited|RequestException $exception) {
+                return back()->withErrors(['frame' => $exception instanceof RequestException && $exception->response->status() === 403
+                    ? 'Canva refused the copy: reconnect Canva to allow it.'
+                    : 'Canva could not copy the design. Try again in a moment.']);
+            }
+
+            $updatedAt = Carbon::createFromTimestamp($design['updated_at']);
+            $copy = $frame->duplicateWithDesign($design, $updatedAt);
+            ExportCanvaFrame::dispatch($copy, $updatedAt);
+        }
+
+        Inertia::flash('frame_duplicated', $copy->uuid);
 
         return to_route('admin.frames.index');
     }

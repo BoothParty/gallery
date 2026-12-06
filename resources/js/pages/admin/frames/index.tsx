@@ -43,9 +43,11 @@ function EmptyState({ children }: { children: React.ReactNode }) {
  */
 export default function FramesIndex({ frames, canva, options, ...sidebar }: PageProps) {
     const { flash } = usePage<PageProps>()
-    const { canva_error: canvaError, frame_options_saved: optionsSaved } = flash as {
+    const { canva_error: canvaError, frame_options_saved: optionsSaved, frame_duplicated: duplicated } = flash as {
         canva_error?: string
         frame_options_saved?: { kind: FrameOptionKind, requeued: number }
+        /** The copy just made, which the sheet moves to. */
+        frame_duplicated?: string
     }
 
     useEffect(() => {
@@ -102,6 +104,14 @@ export default function FramesIndex({ frames, canva, options, ...sidebar }: Page
     const theme = options.themes.some((option) => option.id === pickedTheme) ? pickedTheme : "all"
     const [orientation, setOrientation] = useState<FrameOrientation | "all">("all")
     const [openId, setOpenId] = useState<string | null>(null)
+    const [duplicating, setDuplicating] = useState(false)
+
+    useEffect(() => {
+        if (duplicated) {
+            setOpenId(duplicated)
+            toast("Frame duplicated")
+        }
+    }, [duplicated])
     const [selection, setSelection] = useState<Set<string>>(new Set())
 
     const library = frames.filter((frame) => frame.status === "published")
@@ -153,6 +163,15 @@ export default function FramesIndex({ frames, canva, options, ...sidebar }: Page
         (current) => ({ ...current, status: "ignored" }),
         message,
     )
+
+    /** A copy of the frame, of its Canva design too with `withCanva`; the server says which frame to open then. */
+    const duplicate = (frame: FrameData, withCanva: boolean) => router.post(route("admin.frames.duplicate", frame.id), { with_canva: withCanva }, {
+        preserveScroll: true,
+        preserveState: true,
+        onStart: () => setDuplicating(true),
+        onFinish: () => setDuplicating(false),
+        ...onAnyFailure((errors) => toast.error(Object.values(errors ?? {})[0] ?? "The frame could not be duplicated.")),
+    })
 
     const requeue = (frame: FrameData) => send(
         "post", route("admin.frames.requeue", frame.id), {}, [frame.id],
@@ -365,6 +384,9 @@ export default function FramesIndex({ frames, canva, options, ...sidebar }: Page
                 onPublish={publish}
                 onIgnore={ignore}
                 onRequeue={requeue}
+                onDuplicate={duplicate}
+                duplicating={duplicating}
+                canvaConnected={canva.enabled && canva.connected}
             />
 
             <FrameOptionsDialog kind={managing} onClose={() => setManaging(null)} />

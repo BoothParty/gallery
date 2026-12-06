@@ -217,6 +217,24 @@ it('renames and hides a library frame from its sheet', function () {
         ->assertNoJavaScriptErrors();
 });
 
+it('duplicates a frame from its sheet and moves to the copy, the Canva copy waiting for a connection', function () {
+    $this->seed(FrameSeeder::class);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[aria-label="Edit the frame Terracotta"]')
+        ->click('[role=dialog] button >> text=Duplicate')
+        ->assertSee('Connect Canva to copy the design.')
+        ->assertPresent('[role=menuitem][data-disabled] >> text=Duplicate with the Canva design')
+        ->click('[role=menuitem] >> text=Duplicate the frame')
+        ->assertValue('[role=dialog] input[aria-label="Frame name"]', 'Terracotta (copy)')
+        ->assertSee('New Canva design · to review')
+        ->assertNoJavaScriptErrors();
+
+    $original = Frame::query()->where('name', 'Terracotta')->sole();
+    expect(Frame::query()->where('name', 'Terracotta (copy)')->sole()->canva_design_id)->toBe($original->canva_design_id);
+});
+
 it('hides selected frames in bulk, only among the cards on screen', function () {
     $this->seed(FrameSeeder::class);
 
