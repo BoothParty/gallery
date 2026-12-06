@@ -32,6 +32,12 @@ class SyncCanvaFrames implements ShouldBeUnique, ShouldQueue
     public const string FLAG = 'canva-syncing';
 
     /**
+     * Seconds the flag outlives a sync a worker never finished, so the screen
+     * does not show it running forever.
+     */
+    public const int FLAG_TTL = 600;
+
+    /**
      * Name given to a design Canva lists without a title.
      */
     public const string UNTITLED = 'Untitled design';
@@ -41,6 +47,20 @@ class SyncCanvaFrames implements ShouldBeUnique, ShouldQueue
      * it, the hourly sync would never run again.
      */
     public int $uniqueFor = 3600;
+
+    /**
+     * Releases do not count, only errors such as a Canva outage: as many as
+     * the worker's --tries, which retryUntil() overrides.
+     */
+    public int $maxExceptions = 3;
+
+    /**
+     * Tell the frames screen a sync is queued or running.
+     */
+    public static function markSyncing(): void
+    {
+        Cache::put(self::FLAG, true, self::FLAG_TTL);
+    }
 
     /**
      * Rate limits release the job: keep trying for an hour rather than for a
@@ -54,13 +74,15 @@ class SyncCanvaFrames implements ShouldBeUnique, ShouldQueue
     /**
      * Past the cap of frames waiting for review, new designs wait for a later
      * sync, while known ones further down the folder are still looked at.
+     * Known frames are looked up a hundred designs at a time, the size of
+     * one page of Canva's listing.
      *
      * A disconnected Canva ends the sync until an admin connects again. A rate
      * limited sync keeps the syncing flag, as it runs again a minute later.
      */
     public function handle(Canva $canva): void
     {
-        Cache::put(self::FLAG, true, 600);
+        self::markSyncing();
         $rateLimited = false;
 
         try {
@@ -70,23 +92,31 @@ class SyncCanvaFrames implements ShouldBeUnique, ShouldQueue
 
             $room = max(0, (int) config('services.canva.max_pending') - Frame::query()->where('status', FrameStatus::Pending)->count());
 
-            foreach ($canva->folderDesigns((string) config('services.canva.folder_id')) as $design) {
-                $updatedAt = Carbon::createFromTimestamp($design['updated_at']);
-                $frame = Frame::query()->firstWhere('canva_design_id', $design['id']);
+            foreach ($canva->folderDesigns((string) config('services.canva.folder_id'))->chunk(100) as $designs) {
+                $frames = Frame::query()->whereIn('canva_design_id', $designs->pluck('id')->all())->get()->keyBy('canva_design_id');
 
-                if ($frame === null) {
-                    if ($room > 0) {
-                        $room--;
-                        ExportCanvaFrame::dispatch($this->import($design, $updatedAt), $updatedAt);
+                foreach ($designs as $design) {
+                    $updatedAt = Carbon::createFromTimestamp($design['updated_at']);
+                    $frame = $frames->get($design['id']);
+
+                    if ($frame === null) {
+                        if ($room > 0) {
+                            $room--;
+                            $frames->put($design['id'], $frame = $this->import($design, $updatedAt));
+                            ExportCanvaFrame::dispatch($frame, $updatedAt);
+                        }
+
+                        continue;
                     }
 
-                    continue;
-                }
-
-                if ($frame->status !== FrameStatus::Ignored
-                    && ($frame->canva_synced_at === null || $updatedAt->greaterThan($frame->canva_synced_at))) {
-                    $this->refresh($frame, $design, $updatedAt);
-                    ExportCanvaFrame::dispatch($frame, $updatedAt);
+                    if ($frame->status !== FrameStatus::Ignored
+                        && ($frame->canva_synced_at === null || $updatedAt->greaterThan($frame->canva_synced_at))) {
+                        $this->refresh($frame, $design, $updatedAt);
+                        ExportCanvaFrame::dispatch($frame, $updatedAt);
+                    } elseif ($frame->canva_edit_url !== $design['urls']['edit_url']) {
+                        // Canva's edit link only lasts 30 days: an unchanged design still gets the fresh one.
+                        $frame->updateQuietly(['canva_edit_url' => $design['urls']['edit_url']]);
+                    }
                 }
             }
 
@@ -103,8 +133,9 @@ class SyncCanvaFrames implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * A new design, waiting for review. Only its ratio can be told from Canva:
-     * name and categories are left to the admin.
+     * A new design, waiting for review: the model's defaults make it pending,
+     * without categories. Only its ratio can be told from Canva: name and
+     * categories are left to the admin.
      *
      * @param  array<string, mixed>  $design
      */
@@ -112,18 +143,15 @@ class SyncCanvaFrames implements ShouldBeUnique, ShouldQueue
     {
         $width = (int) ($design['thumbnail']['width'] ?? 1200);
         $height = (int) ($design['thumbnail']['height'] ?? 1800);
+        $canva = $this->canvaAttributes($design, $updatedAt);
 
         return Frame::create([
-            'name' => $design['title'] ?? self::UNTITLED,
-            'status' => FrameStatus::Pending,
+            ...$canva,
+            'name' => $canva['canva_title'],
             'orientation' => $width > $height ? FrameOrientation::Landscape : FrameOrientation::Portrait,
             'width' => $width,
             'height' => $height,
-            'categories' => [],
             'canva_design_id' => $design['id'],
-            'canva_title' => $design['title'] ?? self::UNTITLED,
-            'canva_edit_url' => $design['urls']['edit_url'],
-            'canva_updated_at' => $updatedAt,
         ]);
     }
 
@@ -138,16 +166,27 @@ class SyncCanvaFrames implements ShouldBeUnique, ShouldQueue
     {
         $changedInCanva = $frame->canva_synced_at !== null;
 
-        $frame->fill([
-            'canva_title' => $design['title'] ?? self::UNTITLED,
-            'canva_edit_url' => $design['urls']['edit_url'],
-            'canva_updated_at' => $updatedAt,
-        ]);
+        $frame->fill($this->canvaAttributes($design, $updatedAt));
 
         if ($changedInCanva && $frame->status === FrameStatus::Published) {
             $frame->status = FrameStatus::Pending;
         }
 
         $frame->save();
+    }
+
+    /**
+     * What Canva says of a design, as the frame keeps it.
+     *
+     * @param  array<string, mixed>  $design
+     * @return array{canva_title: string, canva_edit_url: string, canva_updated_at: CarbonInterface}
+     */
+    private function canvaAttributes(array $design, CarbonInterface $updatedAt): array
+    {
+        return [
+            'canva_title' => $design['title'] ?? self::UNTITLED,
+            'canva_edit_url' => $design['urls']['edit_url'],
+            'canva_updated_at' => $updatedAt,
+        ];
     }
 }

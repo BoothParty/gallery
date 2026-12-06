@@ -11,10 +11,10 @@ export type FrameSlots = Record<FrameLayer, Record<FrameVariant, number | null>>
 export type FramePageData = {
     id: number
     position: number
-    /** The page exported from Canva; null until the sync brings it. */
-    image_url: string | null
-    /** The same page without background, laid over a background when the page is an overlay. */
-    transparent_image_url: string | null
+    /** A small WebP of the page exported from Canva; null until the sync brings the page. */
+    thumbnail_url: string | null
+    /** The same without background, laid over a background; sent only for an overlay. */
+    transparent_thumbnail_url: string | null
 }
 
 /** One frame as `FrameResource` sends it. */
@@ -27,17 +27,11 @@ export type FrameData = {
     width: number
     height: number
     categories: FrameCategory[]
-    published_at: string | null
-    created_at: string | null
     canva: {
-        design_id: string
         title: string
         edit_url: string
-        updated_at: string | null
     }
     slots: FrameSlots
-    can_be_published: boolean
-    missing_variants: FrameVariant[]
     pages: FramePageData[]
 }
 

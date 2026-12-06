@@ -5,7 +5,6 @@ namespace App\Models;
 use Database\Factories\CanvaConnectionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * The app's one link to Canva: the tokens of the Canva user whose folder holds
@@ -55,13 +54,5 @@ class CanvaConnection extends Model
     public static function current(): ?self
     {
         return self::query()->latest('id')->first();
-    }
-
-    /**
-     * @return BelongsTo<User, $this>
-     */
-    public function user(): BelongsTo
-    {
-        return $this->belongsTo(User::class);
     }
 }

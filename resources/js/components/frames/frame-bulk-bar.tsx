@@ -4,6 +4,7 @@ import { CATEGORIES, CATEGORY_LABELS, ORIENTATION_LABELS, plural } from "@/compo
 import type { FrameCategory, FrameData, FrameOrientation } from "@/components/frames/types"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { cn } from "@/lib/utils"
 
 type FrameBulkBarProps = {
     /** The selected frames still on screen: every action applies to them only. */
@@ -15,6 +16,9 @@ type FrameBulkBarProps = {
 }
 
 type Coverage = "all" | "some" | "none"
+
+/** The bar's buttons, light on its dark background. */
+const onDark = "text-background hover:bg-background/10 hover:text-background"
 
 function coverage(frames: FrameData[], has: (frame: FrameData) => boolean): Coverage {
     const count = frames.filter(has).length
@@ -45,7 +49,7 @@ export function FrameBulkBar({ frames, onToggleCategory, onOrientation, onVisibi
 
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button size="sm" variant="outline" className="border-background/25 bg-transparent text-background hover:bg-background/10 hover:text-background">
+                    <Button size="sm" variant="outline" className={cn("border-background/25 bg-transparent", onDark)}>
                         Categories <ChevronDownIcon />
                     </Button>
                 </DropdownMenuTrigger>
@@ -71,7 +75,7 @@ export function FrameBulkBar({ frames, onToggleCategory, onOrientation, onVisibi
 
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button size="sm" variant="outline" className="border-background/25 bg-transparent text-background hover:bg-background/10 hover:text-background">
+                    <Button size="sm" variant="outline" className={cn("border-background/25 bg-transparent", onDark)}>
                         Format <ChevronDownIcon />
                     </Button>
                 </DropdownMenuTrigger>
@@ -85,13 +89,13 @@ export function FrameBulkBar({ frames, onToggleCategory, onOrientation, onVisibi
                 </DropdownMenuContent>
             </DropdownMenu>
 
-            <Button size="sm" variant="ghost" className="text-background hover:bg-background/10 hover:text-background" onClick={() => onVisibility(false)}>
+            <Button size="sm" variant="ghost" className={onDark} onClick={() => onVisibility(false)}>
                 Show to clients
             </Button>
-            <Button size="sm" variant="ghost" className="text-background hover:bg-background/10 hover:text-background" onClick={() => onVisibility(true)}>
+            <Button size="sm" variant="ghost" className={onDark} onClick={() => onVisibility(true)}>
                 Hide from clients
             </Button>
-            <Button size="sm" variant="ghost" className="ml-auto text-background/70 hover:bg-background/10 hover:text-background" onClick={onClear}>
+            <Button size="sm" variant="ghost" className={cn(onDark, "ml-auto text-background/70")} onClick={onClear}>
                 Clear
             </Button>
         </div>

@@ -8,7 +8,7 @@ export const CHECKER = {
     backgroundPosition: "0 0,7px 7px",
 }
 
-const SIZES = { xs: "w-14", sm: "w-20", md: "w-full", lg: "w-full max-w-[300px]" } as const
+const SIZES = { xs: "w-14", sm: "w-20", md: "w-full" } as const
 
 type FramePreviewProps = {
     frame: FrameData
@@ -23,11 +23,20 @@ type FramePreviewProps = {
 }
 
 /**
+ * The thumbnail of a page, or of its version without background with `transparent`. The server sends that version
+ * only for an overlay, so a page just dropped there shows its normal thumbnail until the server answers, as it does
+ * while that version downloads.
+ */
+export function pageImageUrl(page: FramePageData | undefined, { transparent = false } = {}): string | null {
+    return (transparent ? page?.transparent_thumbnail_url : null) ?? page?.thumbnail_url ?? null
+}
+
+/**
  * A page of a frame: its Canva export when there is one, otherwise a blank
  * sheet at the frame's ratio with its name, for pages the sync has not exported.
  */
 export function FramePreview({ frame, page, size, dimmed = false, transparent = false, className }: FramePreviewProps) {
-    const imageUrl = transparent ? page?.transparent_image_url ?? page?.image_url : page?.image_url
+    const imageUrl = pageImageUrl(page, { transparent })
 
     return (
         <div
@@ -40,7 +49,7 @@ export function FramePreview({ frame, page, size, dimmed = false, transparent = 
             style={{ aspectRatio: `${frame.width} / ${frame.height}`, ...(transparent ? CHECKER : {}) }}
         >
             {imageUrl ? (
-                <img src={imageUrl} alt="" className="size-full object-cover" />
+                <img src={imageUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
             ) : (
                 size !== "xs" && size !== "sm" && (
                     <span className="truncate px-3 font-serif text-sm text-foreground/60">{frame.name}</span>

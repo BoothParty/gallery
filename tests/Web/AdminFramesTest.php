@@ -156,6 +156,36 @@ it('removes a page dragged out of its cell', function () {
         ->assertNoJavaScriptErrors();
 });
 
+it('drags pages with the keyboard, and puts one back with Escape without closing the sheet', function () {
+    $frame = Frame::factory()->create(['name' => 'Amblot', 'categories' => []]);
+    collect(range(0, 2))->each(fn (int $position) => FramePage::factory()->for($frame)->create(['position' => $position]));
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    // dnd-kit listens for the keys of a drag from the task after the one picking the page up, which the browser may
+    // run after the test's next key: each pick-up gets a short pause.
+    $page->click('[data-tab-count=review]')
+        ->click('[data-review-row="Amblot"] >> text=Review')
+        ->keys('[data-page-tile="0"]', 'Enter')
+        ->assertSee('Drop page 1 here')
+        ->wait(0.2)
+        ->keys('[data-page-tile="0"]', 'Escape')
+        ->assertSee('Drag the background page here')
+        ->assertVisible('[role=dialog]')
+        ->keys('[data-page-tile="0"]', 'Enter')
+        ->assertSee('Drop page 1 here')
+        ->wait(0.2)
+        ->keys('[data-page-tile="0"]', 'Enter')
+        ->assertSeeIn('[data-cell="background:both"]', 'Page 1')
+        ->keys('[data-page-tile="2"]', 'Enter')
+        ->assertVisible('[data-drop="overlay:x1"]')
+        ->wait(0.2)
+        ->keys('[data-page-tile="2"]', ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'Enter'])
+        ->assertSeeIn('[data-cell="overlay:x1"]', 'Page 3')
+        ->assertSeeIn('[data-cell="background:both"]', 'Page 1')
+        ->assertNoJavaScriptErrors();
+});
+
 it('renames and hides a library frame from its sheet', function () {
     $this->seed(FrameSeeder::class);
 
@@ -461,19 +491,19 @@ it('starts a sync and shows it running', function () {
     Queue::assertPushed(SyncCanvaFrames::class);
 });
 
-it('shows a page image once it is downloaded', function () {
+it('shows the thumbnail of a page once it is downloaded', function () {
     $frame = Frame::factory()->published()->create(['name' => 'Avec image']);
-    FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => "frames/{$frame->uuid}/0.png"]);
+    FramePage::factory()->for($frame)->downloaded("frames/{$frame->uuid}/0")->create(['position' => 0]);
 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 
-    $page->assertPresent('[data-frame-card="Avec image"] img');
+    $page->assertAttributeContains('[data-frame-card="Avec image"] img', 'src', '0-thumb.webp');
 });
 
 it('lays the transparent version of an overlay page over the background', function () {
     $frame = Frame::factory()->create(['name' => 'Calque']);
-    $background = FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => 'frames/x/0.png', 'transparent_image_path' => 'frames/x/0-transparent.png']);
-    $overlay = FramePage::factory()->for($frame)->create(['position' => 1, 'image_path' => 'frames/x/1.png', 'transparent_image_path' => 'frames/x/1-transparent.png']);
+    $background = FramePage::factory()->for($frame)->downloaded('frames/x/0')->create(['position' => 0]);
+    $overlay = FramePage::factory()->for($frame)->downloaded('frames/x/1')->create(['position' => 1]);
     $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $background);
     $frame->assignPage(FrameLayer::Background, FrameVariant::Quad, $background);
     $frame->assignPage(FrameLayer::Overlay, FrameVariant::Single, $overlay);
@@ -483,11 +513,12 @@ it('lays the transparent version of an overlay page over the background', functi
 
     $page->click('[data-tab-count=review]')
         ->click('[data-review-row="Calque"] >> text=Review')
-        ->assertAttributeContains('[data-cell="overlay:both"] img', 'src', '1-transparent.png')
-        ->assertAttributeContains('[data-cell="background:both"] img', 'src', '0.png')
+        ->assertAttributeContains('[data-cell="overlay:both"] img', 'src', '1-transparent-thumb.webp')
+        ->assertAttributeContains('[data-cell="background:both"] img', 'src', '0-thumb.webp')
         ->assertAttributeDoesntContain('[data-cell="background:both"] img', 'src', 'transparent')
-        ->assertAttributeContains('[data-result="x1"] img >> nth=2', 'src', '1-transparent.png')
-        ->assertAttributeContains('[data-page-tile="1"] img', 'src', '1.png')
+        ->assertAttributeContains('[data-result="x1"] img >> nth=0', 'src', '0-thumb.webp')
+        ->assertAttributeContains('[data-result="x1"] img >> nth=2', 'src', '1-transparent-thumb.webp')
+        ->assertAttributeContains('[data-page-tile="1"] img', 'src', '1-thumb.webp')
         ->assertAttributeDoesntContain('[data-page-tile="1"] img', 'src', 'transparent');
 });
 

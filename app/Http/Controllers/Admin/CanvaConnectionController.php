@@ -68,7 +68,7 @@ class CanvaConnectionController extends Controller
 
     private function ensureConfigured(): void
     {
-        abort_if(blank(config('services.canva.client_id')), 404);
+        abort_unless(Canva::isConfigured(), 404);
     }
 
     private function backWithError(string $message): RedirectResponse

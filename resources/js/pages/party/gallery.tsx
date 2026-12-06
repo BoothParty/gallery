@@ -16,6 +16,7 @@ import usePhotoShare from '@/hooks/use-photo-share';
 import usePhotoSwipe from '@/hooks/use-photoswipe';
 import PartyLayout from '@/layouts/party-layout';
 import track from '@/lib/analytics';
+import { onAnyFailure } from '@/lib/request-failure';
 
 interface Party {
     id: number;
@@ -105,27 +106,6 @@ const HIDDEN_TOAST = 'Photo masquée pour les invités';
 const SHOWN_TOAST = 'Photo remise en ligne';
 
 const VISIBILITY_ERROR_TOAST = "La photo n'a pas pu être mise à jour";
-
-/**
- * Route every way a host request can fail to the same handler. `onError` only
- * covers validation errors: throttle (429), an expired party (403), CSRF (419)
- * or a missing picture (404) answer with a non-Inertia response, and a dropped
- * connection never answers at all. Returning false keeps Inertia from opening
- * its raw error dialog over the gallery.
- */
-function onAnyFailure(handle: () => void) {
-    return {
-        onError: handle,
-        onHttpException: () => {
-            handle();
-            return false;
-        },
-        onNetworkError: () => {
-            handle();
-            return false;
-        },
-    };
-}
 
 /** Past this many pixels of scroll, a refresh would move the grid under the reader. */
 const SILENT_REFRESH_SCROLL_LIMIT = 200;

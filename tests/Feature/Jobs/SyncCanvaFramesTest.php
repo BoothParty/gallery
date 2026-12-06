@@ -90,6 +90,20 @@ it('leaves ignored and unchanged frames alone', function () {
     expect(Frame::firstWhere('canva_design_id', 'DU')->status)->toBe(FrameStatus::Published);
 });
 
+it('keeps the edit link of an unchanged design fresh, without exporting it', function () {
+    $day = now()->subDay()->startOfSecond();
+    $frame = Frame::factory()->published()->create([
+        'canva_design_id' => 'DU', 'canva_updated_at' => $day, 'canva_synced_at' => $day, 'canva_edit_url' => 'https://www.canva.com/d/expired',
+    ]);
+    fakeCanvaFolder([canvaDesign('DU', $day->timestamp)]);
+
+    (new SyncCanvaFrames)->handle(app(Canva::class));
+
+    Bus::assertNotDispatched(ExportCanvaFrame::class);
+    expect($frame->fresh()->canva_edit_url)->toBe('https://www.canva.com/d/DU')
+        ->and($frame->fresh()->status)->toBe(FrameStatus::Published);
+});
+
 it('exports again a frame whose export never succeeded', function () {
     $frame = Frame::factory()->create(['canva_design_id' => 'DX', 'canva_updated_at' => now()->subDay(), 'canva_synced_at' => null]);
     fakeCanvaFolder([canvaDesign('DX', now()->subDay()->timestamp)]);
@@ -144,5 +158,6 @@ it('keeps retrying a rate limited sync for an hour, and never holds its lock lon
     $job = new SyncCanvaFrames;
 
     expect($job->retryUntil()->between(now()->addMinutes(59), now()->addMinutes(61)))->toBeTrue()
-        ->and($job->uniqueFor)->toBe(3600);
+        ->and($job->uniqueFor)->toBe(3600)
+        ->and($job->maxExceptions)->toBe(3);
 });

@@ -1,9 +1,9 @@
 import { CircleAlertIcon } from "lucide-react"
 
 import { FramePreview } from "@/components/frames/frame-preview"
-import { CATEGORY_LABELS, LAYERS, ORIENTATION_LABELS, VARIANT_LABELS, canBePublished, coverPage, plural, rolesOf, warningFor } from "@/components/frames/frame-rules"
+import { LAYERS, ORIENTATION_LABELS, VARIANT_LABELS, canBePublished, coverPage, plural, rolesOf, warningFor } from "@/components/frames/frame-rules"
+import { CategoryBadges } from "@/components/frames/frame-ui"
 import type { FrameData } from "@/components/frames/types"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -11,11 +11,13 @@ type FrameReviewRowProps = {
     frame: FrameData
     onIgnore: () => void
     onReview: () => void
+    /** A change still on its way: the server would judge the frame without it. */
+    saving: boolean
     onPublish: () => void
 }
 
 /** A design found in Canva, with what it would publish and what to check first. */
-export function FrameReviewRow({ frame, onIgnore, onReview, onPublish }: FrameReviewRowProps) {
+export function FrameReviewRow({ frame, onIgnore, onReview, saving, onPublish }: FrameReviewRowProps) {
     const warning = warningFor(frame)
     const publishable = canBePublished(frame)
     // Designs can run to dozens of pages: only the used ones (backgrounds first) or the first are shown, the sheet lists them all.
@@ -58,9 +60,7 @@ export function FrameReviewRow({ frame, onIgnore, onReview, onPublish }: FrameRe
                     {plural(frame.pages.length, "page")} · {frame.width} × {frame.height} px
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
-                    {frame.categories.length > 0
-                        ? frame.categories.map((category) => <Badge key={category} variant="neutral">{CATEGORY_LABELS[category]}</Badge>)
-                        : <Badge variant="warning">No category</Badge>}
+                    <CategoryBadges categories={frame.categories} />
                     <span className="text-xs text-muted-foreground">{ORIENTATION_LABELS[frame.orientation]}</span>
                 </div>
                 {warning && (
@@ -76,7 +76,7 @@ export function FrameReviewRow({ frame, onIgnore, onReview, onPublish }: FrameRe
                 <Button variant="outline" onClick={onReview}>Review</Button>
                 <Button
                     data-publish
-                    disabled={!publishable}
+                    disabled={!publishable || saving}
                     title={publishable ? "Publish to library" : "Add a category and map at least one page"}
                     onClick={onPublish}
                 >

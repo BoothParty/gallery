@@ -6,7 +6,9 @@ namespace Tests;
 
 use Pest\Browser\Api\AwaitableWebpage;
 use Pest\Browser\Api\PendingAwaitablePage;
+use Pest\Browser\Playwright\Client;
 use Pest\Browser\Playwright\Playwright;
+use RuntimeException;
 
 /**
  * A browser page whose clicks are sent to Playwright exactly once.
@@ -52,6 +54,39 @@ final class BrowserPage
         } finally {
             Playwright::setTimeout($timeout);
         }
+
+        return $this;
+    }
+
+    /**
+     * Drag the element matching one selector onto the one matching another,
+     * the way a hand does: in several moves, then a pause over the target
+     * before letting go.
+     *
+     * dnd-kit only learns what is under the pointer two renders after a
+     * move. Playwright's drag lets go right after its last move, and Firefox
+     * and WebKit handle that release before React rendered: the item lands
+     * where the pointer was a few moves earlier. The plugin exposes neither
+     * the mouse nor the page's channel, hence the bound closure.
+     */
+    public function drag(string $from, string $to): self
+    {
+        $this->page->assertPresent($from);
+        $this->page->assertPresent($to);
+
+        $page = $this->page->page();
+        $source = $page->locator($from);
+        $source->hover();
+        ['x' => $x, 'y' => $y, 'width' => $width, 'height' => $height] = $page->locator($to)->boundingBox()
+            ?? throw new RuntimeException("[{$to}] is not visible.");
+
+        $guid = (fn (): string => $this->guid)->call($page);
+        $mouse = fn (string $method, array $params = []) => iterator_to_array(Client::instance()->execute($guid, $method, $params));
+
+        $mouse('mouseDown');
+        $mouse('mouseMove', ['x' => $x + $width / 2, 'y' => $y + $height / 2, 'steps' => 12]);
+        $this->page->wait(0.2);
+        $mouse('mouseUp');
 
         return $this;
     }

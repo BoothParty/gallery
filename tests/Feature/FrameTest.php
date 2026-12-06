@@ -10,6 +10,7 @@ use App\Models\FramePage;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -52,6 +53,74 @@ it('deletes pages with their frame, slots filled or not', function () {
     $frame->delete();
 
     expect(FramePage::count())->toBe(0);
+});
+
+it('deletes the images of its pages with a frame deleted through its model', function () {
+    Storage::fake('s3');
+    $frame = Frame::factory()->create();
+    FramePage::factory()->for($frame)->create(['position' => 0, 'image_path' => 'frames/0.png', 'transparent_image_path' => 'frames/0t.png']);
+    FramePage::factory()->for($frame)->create(['position' => 1]);
+    Storage::disk('s3')->put('frames/0.png', 'png');
+    Storage::disk('s3')->put('frames/0t.png', 'png');
+
+    $frame->delete();
+
+    expect(FramePage::count())->toBe(0);
+    Storage::disk('s3')->assertMissing(['frames/0.png', 'frames/0t.png']);
+});
+
+it('deletes the images and thumbnails of a page deleted through its model', function () {
+    Storage::fake('s3');
+    $page = FramePage::factory()->downloaded('frames/0')->create();
+    $paths = ['frames/0.png', 'frames/0-transparent.png', 'frames/0-thumb.webp', 'frames/0-transparent-thumb.webp'];
+    foreach ([...$paths, 'frames/other.png'] as $path) {
+        Storage::disk('s3')->put($path, 'image');
+    }
+
+    $page->delete();
+
+    Storage::disk('s3')->assertMissing($paths);
+    Storage::disk('s3')->assertExists('frames/other.png');
+});
+
+it('has no image URL until the sync has downloaded the page', function () {
+    $page = FramePage::factory()->create();
+
+    expect($page->thumbnailUrl())->toBeNull()
+        ->and($page->transparentThumbnailUrl())->toBeNull();
+});
+
+it('falls back on the full image for a page downloaded before thumbnails', function () {
+    $page = FramePage::factory()->create(['image_path' => 'frames/0.png', 'transparent_image_path' => 'frames/0t.png']);
+
+    expect($page->thumbnailUrl())->toContain('frames/0.png')
+        ->and($page->transparentThumbnailUrl())->toContain('frames/0t.png');
+
+    $page->update(['thumbnail_path' => 'frames/0-thumb.webp', 'transparent_thumbnail_path' => 'frames/0t-thumb.webp']);
+
+    expect($page->thumbnailUrl())->toContain('frames/0-thumb.webp')
+        ->and($page->transparentThumbnailUrl())->toContain('frames/0t-thumb.webp');
+});
+
+it('adds and removes a category only once', function () {
+    $frame = Frame::factory()->create(['categories' => [FrameCategory::Wedding]]);
+
+    $frame->addCategory(FrameCategory::Wedding);
+    $frame->addCategory(FrameCategory::Party);
+    expect($frame->fresh()->categories->all())->toBe([FrameCategory::Wedding, FrameCategory::Party]);
+
+    $frame->removeCategory(FrameCategory::Wedding);
+    $frame->removeCategory(FrameCategory::Wedding);
+    expect($frame->fresh()->categories->all())->toBe([FrameCategory::Party]);
+});
+
+it('keeps the date a frame was first hidden', function () {
+    $frame = Frame::factory()->create(['hidden_at' => now()->subDay()->startOfSecond()]);
+    $hiddenAt = $frame->hidden_at;
+
+    $frame->hide();
+
+    expect($frame->fresh()->hidden_at->equalTo($hiddenAt))->toBeTrue();
 });
 
 it('casts categories to a collection of enums', function () {
