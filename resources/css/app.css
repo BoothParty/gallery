@@ -44,9 +44,10 @@ body {
 
 /**
  * PhotoSwipe runs on top of the gallery; its chrome follows the same warm
- * dark tone as the selection bar rather than its default pure black.
+ * dark tone as the selection bar rather than its default pure black. Its
+ * own stylesheet loads after this one, hence the extra weight.
  */
-.pswp {
+html .pswp {
     --pswp-bg: var(--color-shade);
     --pswp-placeholder-bg: #26231e;
 }
