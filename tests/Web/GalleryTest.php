@@ -241,8 +241,7 @@ it('loads a second batch of pictures when scrolling to the bottom', function () 
     $page->assertCount('#gallery img', 24)
         ->script('window.scrollTo(0, document.body.scrollHeight)');
 
-    $page->wait(2)
-        ->assertCount('#gallery img', 30)
+    $page->assertCount('#gallery img', 30)
         ->assertNoJavaScriptErrors();
 });
 
@@ -268,8 +267,7 @@ it('shows the loading skeletons while the next batch is fetched', function () {
 
     $page->assertPresent('[data-gallery-skeletons]');
 
-    $page->wait(2)
-        ->assertCount('#gallery img', 30)
+    $page->assertCount('#gallery img', 30)
         ->assertNotPresent('[data-gallery-skeletons]')
         ->assertNoJavaScriptErrors();
 });
@@ -427,8 +425,7 @@ it('keeps the current selection when a new batch arrives while selecting', funct
         ->assertSeeIn('[data-selection-count]', '1')
         ->script('window.scrollTo(0, document.body.scrollHeight)');
 
-    $page->wait(2)
-        ->assertCount('#gallery img', 30)
+    $page->assertCount('#gallery img', 30)
         ->assertSeeIn('[data-selection-count]', '1')
         ->assertSee('Tout sélectionner')
         ->assertNoJavaScriptErrors();
@@ -443,8 +440,7 @@ it('selects all 30 pictures, not just the first batch, after a new batch arrives
     $page->assertCount('#gallery img', 24)
         ->script('window.scrollTo(0, document.body.scrollHeight)');
 
-    $page->wait(2)
-        ->assertCount('#gallery img', 30)
+    $page->assertCount('#gallery img', 30)
         ->click('Sélectionner')
         ->click('Tout sélectionner')
         ->assertSeeIn('[data-selection-count]', '30')
@@ -460,8 +456,7 @@ it('still opens the lightbox correctly after a new batch arrives', function () {
     $page->assertCount('#gallery img', 24)
         ->script('window.scrollTo(0, document.body.scrollHeight)');
 
-    $page->wait(2)
-        ->assertCount('#gallery img', 30)
+    $page->assertCount('#gallery img', 30)
         ->click('#gallery a:first-child')
         ->assertPresent('.pswp')
         ->assertNoJavaScriptErrors();
