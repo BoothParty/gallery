@@ -314,10 +314,13 @@ jobs:
     name: Tests · Web (${{ matrix.browser }})
     runs-on: ubuntu-latest
 
+    # Chrome seul sur les PR pour un retour rapide ; les trois navigateurs sur
+    # main, avant le build de l'image, pour attraper ce qui ne casse que sous
+    # Firefox ou WebKit.
     strategy:
       fail-fast: false
       matrix:
-        browser: [chrome, firefox, safari]
+        browser: ${{ fromJSON(github.event_name == 'pull_request' && '["chrome"]' || '["chrome", "firefox", "safari"]') }}
 
     services:
       mariadb:
