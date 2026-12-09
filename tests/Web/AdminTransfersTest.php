@@ -50,8 +50,7 @@ it('confirms a copied link for a moment', function () {
 
     expect($page->script('window.copiedText'))->toBe($transfer->publicUrl());
 
-    $page->wait(2)
-        ->assertSee('Copy link')
+    $page->assertSee('Copy link')
         ->assertDontSee('Copied')
         ->assertNoJavaScriptErrors();
 });

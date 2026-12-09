@@ -314,10 +314,18 @@ jobs:
     name: Tests · Web (${{ matrix.browser }})
     runs-on: ubuntu-latest
 
+    # Chrome seul sur les PR pour un retour rapide ; les trois navigateurs sur
+    # main, avant le build de l'image, pour attraper ce qui ne casse que sous
+    # Firefox ou WebKit.
     strategy:
       fail-fast: false
       matrix:
-        browser: [chrome, firefox, safari]
+        browser: ${{ fromJSON(github.event_name == 'pull_request' && '["chrome"]' || '["chrome", "firefox", "safari"]') }}
+
+    # Le nom Playwright du navigateur du job : seul celui-ci est téléchargé,
+    # avec ses seules dépendances système.
+    env:
+      PLAYWRIGHT_BROWSER: ${{ matrix.browser == 'chrome' && 'chromium' || matrix.browser == 'safari' && 'webkit' || 'firefox' }}
 
     services:
       mariadb:
@@ -365,15 +373,15 @@ jobs:
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ hashFiles('package-lock.json') }}
+          key: playwright-${{ env.PLAYWRIGHT_BROWSER }}-${{ hashFiles('package-lock.json') }}
 
       - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps
+        run: npx playwright install --with-deps "$PLAYWRIGHT_BROWSER"
 
       - name: Install system deps only (cache hit)
         if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps
+        run: npx playwright install-deps "$PLAYWRIGHT_BROWSER"
 
       - name: Generate app key
         run: php artisan key:generate
@@ -388,8 +396,10 @@ jobs:
           DB_USERNAME: root
           DB_PASSWORD: password
 
+      # Un processus par cœur du runner : chacun a son serveur HTTP et sa base
+      # `testing_test_N`, et tous partagent le même serveur Playwright.
       - name: Run Web tests
-        run: php artisan test --compact --testsuite=Web --browser ${{ matrix.browser }}
+        run: php artisan test --compact --testsuite=Web --parallel --browser ${{ matrix.browser }}
         env:
           DB_CONNECTION: mariadb
           DB_HOST: 127.0.0.1
