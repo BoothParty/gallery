@@ -17,6 +17,7 @@ env:
   clear:
     APP_URL: https://preprod.boothparty.fr
     DB_HOST: boothparty-gallery-preprod-db
+    NIGHTWATCH_INGEST_URI: boothparty-gallery-preprod-nightwatch:2407
     AWS_ENDPOINT: http://boothparty-gallery-preprod-s3:9000
     AWS_BROWSER_ENDPOINT: https://preprod-s3.boothparty.fr
     UMAMI_SCRIPT_URL: https://preprod-umami.boothparty.fr/script.js

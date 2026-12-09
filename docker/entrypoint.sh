@@ -11,6 +11,11 @@ if [ "${RUN_MIGRATIONS}" = "true" ]; then
   php artisan storage:ensure-bucket
 fi
 
+# Kamal passe le SHA déployé : Nightwatch s'en sert pour marquer les déploiements.
+if [ -z "${NIGHTWATCH_DEPLOY}" ] && [ -n "${KAMAL_VERSION}" ]; then
+  export NIGHTWATCH_DEPLOY="${KAMAL_VERSION}"
+fi
+
 # Les caches dépendent des variables injectées par Kamal : générés au boot.
 php artisan optimize
 
