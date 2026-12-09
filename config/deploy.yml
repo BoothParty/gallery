@@ -9,10 +9,14 @@ servers:
       clear:
         # Un seul rôle joue les migrations (cf. docker/entrypoint.sh).
         RUN_MIGRATIONS: "true"
+        NIGHTWATCH_SERVER: web
   job:
     hosts:
       - 141.145.198.30
     cmd: php artisan queue:work --tries=3 --max-time=3600
+    env:
+      clear:
+        NIGHTWATCH_SERVER: job
     options:
       # L'image FrankenPHP embarque un HEALTHCHECK sur le port admin de Caddy,
       # que le worker ne démarre pas : le conteneur serait "unhealthy" en boucle.
@@ -22,6 +26,9 @@ servers:
       - 141.145.198.30
     # Lance la synchro Canva toutes les heures (routes/console.php).
     cmd: php artisan schedule:work
+    env:
+      clear:
+        NIGHTWATCH_SERVER: scheduler
     options:
       no-healthcheck: true
 
@@ -63,8 +70,13 @@ env:
     APP_DEBUG: "false"
     APP_URL: https://boothparty.fr
 
-    LOG_CHANNEL: stderr
+    LOG_CHANNEL: stack
+    LOG_STACK: stderr,nightwatch
     LOG_LEVEL: warning
+
+    # Chaque rôle envoie ses événements à l'agent Nightwatch (accessoire
+    # "nightwatch"), qui les relaie à nightwatch.laravel.com.
+    NIGHTWATCH_INGEST_URI: boothparty-gallery-nightwatch:2407
 
     # Les accessoires sont joignables sous <service>-<accessoire> sur le réseau "kamal".
     DB_CONNECTION: mysql
@@ -125,6 +137,7 @@ env:
     - DOCUMENSO_WEBHOOK_SECRET
     - CANVA_CLIENT_ID
     - CANVA_CLIENT_SECRET
+    - NIGHTWATCH_TOKEN
 
 aliases:
   shell: app exec --interactive --reuse "bash"
@@ -133,6 +146,14 @@ aliases:
 asset_path: /app/public/build
 
 accessories:
+  # Agent Laravel Nightwatch. Joignable seulement sur le réseau "kamal" : aucun
+  # port publié. Le jeton est celui de l'environnement Nightwatch visé.
+  nightwatch:
+    image: laravelphp/nightwatch-agent:v1
+    host: 141.145.198.30
+    env:
+      secret:
+        - NIGHTWATCH_TOKEN
   db:
     image: mysql:9.7.2
     host: 141.145.198.30
