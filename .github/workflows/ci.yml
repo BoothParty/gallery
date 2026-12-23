@@ -320,7 +320,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: ${{ fromJSON(github.event_name == 'pull_request' && '["chrome"]' || '["chrome", "firefox", "safari"]') }}
+        browser: [chrome, firefox, safari]
 
     # Le nom Playwright du navigateur du job : seul celui-ci est téléchargé,
     # avec ses seules dépendances système.
