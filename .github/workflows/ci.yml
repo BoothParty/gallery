@@ -8,7 +8,9 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Jamais sur main : interrompre un `kamal deploy` laisserait son verrou posé
+  # sur le serveur et bloquerait les déploiements suivants.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   lint:
@@ -444,5 +446,83 @@ jobs:
           push: true
           platforms: linux/arm64
           tags: ghcr.io/boothparty/gallery:${{ github.sha }}
+          # Kamal refuse une image dont ce label ne vaut pas le `service` de la
+          # destination : cette image ne peut donc servir qu'à la preprod.
+          labels: service=boothparty-gallery-preprod
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  deploy-preprod:
+    name: Deploy · Preprod
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # Ses secrets ne sont lisibles que depuis main (règle de l'environnement).
+    environment:
+      name: preprod
+      url: https://preprod.boothparty.fr
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+
+      # Kamal 2.13 exige kamal-proxy v0.10.5, et le serveur tourne en v0.9.2 :
+      # faire `kamal proxy reboot` avant de changer cette version.
+      - name: Install Kamal
+        run: gem install kamal --version 2.12.0 --no-document
+
+      # La clé d'hôte est figée : un serveur qui en présente une autre est refusé.
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519)
+          echo '141.145.198.30 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM6rxIHJLdpyQ9dV2kMMUST3ua5IxskprKUo24a9kDUP' > ~/.ssh/known_hosts
+
+      # Seulement les secrets de l'application : `kamal deploy` ne touche pas aux
+      # accessoires, dont les secrets n'ont pas à être confiés à la CI.
+      - name: Deploy
+        env:
+          KAMAL_REGISTRY_PASSWORD: ${{ secrets.KAMAL_REGISTRY_PASSWORD }}
+          APP_KEY: ${{ secrets.APP_KEY }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          RUSTFS_ACCESS_KEY: ${{ secrets.RUSTFS_ACCESS_KEY }}
+          RUSTFS_SECRET_KEY: ${{ secrets.RUSTFS_SECRET_KEY }}
+          NOTION_API_TOKEN: ${{ secrets.NOTION_API_TOKEN }}
+          ZOHO_CLIENT_ID: ${{ secrets.ZOHO_CLIENT_ID }}
+          ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}
+          UMAMI_USERNAME: ${{ secrets.UMAMI_USERNAME }}
+          UMAMI_PASSWORD: ${{ secrets.UMAMI_PASSWORD }}
+          DOCUMENSO_API_TOKEN: ${{ secrets.DOCUMENSO_API_TOKEN }}
+          DOCUMENSO_WEBHOOK_SECRET: ${{ secrets.DOCUMENSO_WEBHOOK_SECRET }}
+          CANVA_CLIENT_ID: ${{ secrets.CANVA_CLIENT_ID }}
+          CANVA_CLIENT_SECRET: ${{ secrets.CANVA_CLIENT_SECRET }}
+          NIGHTWATCH_TOKEN: ${{ secrets.NIGHTWATCH_TOKEN }}
+        run: |
+          # Un secret absent de GitHub arrive vide, et Kamal le déploierait tel quel.
+          missing=0
+          for name in KAMAL_REGISTRY_PASSWORD APP_KEY DB_PASSWORD \
+            RUSTFS_ACCESS_KEY RUSTFS_SECRET_KEY NOTION_API_TOKEN \
+            ZOHO_CLIENT_ID ZOHO_CLIENT_SECRET UMAMI_USERNAME UMAMI_PASSWORD \
+            DOCUMENSO_API_TOKEN DOCUMENSO_WEBHOOK_SECRET \
+            CANVA_CLIENT_ID CANVA_CLIENT_SECRET NIGHTWATCH_TOKEN; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret manquant dans l'environnement preprod : $name"
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ]
+
+          # Avec une destination, Kamal ne lit que secrets.<destination>.
+          cp .kamal/secrets .kamal/secrets.preprod
+          kamal deploy --destination preprod --skip-push --version "$GITHUB_SHA"
