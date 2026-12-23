@@ -398,9 +398,12 @@ jobs:
 
       # Un processus par cœur du runner : chacun a son serveur HTTP et sa base
       # `testing_test_N`, et tous partagent le même serveur Playwright.
+      # Le navigateur passe par l'environnement : avec `--parallel`, Pest ne
+      # transmet pas `--browser` à ses processus, qui lancent alors tous Chrome.
       - name: Run Web tests
-        run: php artisan test --compact --testsuite=Web --parallel --browser ${{ matrix.browser }}
+        run: php artisan test --compact --testsuite=Web --parallel
         env:
+          WEB_TESTS_BROWSER: ${{ matrix.browser }}
           DB_CONNECTION: mariadb
           DB_HOST: 127.0.0.1
           DB_PORT: 3306
