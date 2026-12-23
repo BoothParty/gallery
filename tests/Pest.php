@@ -42,6 +42,17 @@ pest()->extend(TestCase::class)
 
 pest()->browser()->timeout(30_000);
 
+/*
+| With `--parallel`, the plugin reads `--browser` in the parent process and
+| does not hand it over to the workers, which all fall back to Chrome. The
+| environment is inherited by the workers, so the CI picks the browser there.
+*/
+match (getenv('WEB_TESTS_BROWSER')) {
+    false, '', 'chrome' => pest()->browser()->inChrome(),
+    'firefox' => pest()->browser()->inFirefox(),
+    'safari' => pest()->browser()->inSafari(),
+};
+
 /**
  * Wraps a visited page so that its clicks are sent once, see Tests\BrowserPage.
  *

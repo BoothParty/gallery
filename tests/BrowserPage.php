@@ -76,8 +76,19 @@ final class BrowserPage
 
         $page = $this->page->page();
         $source = $page->locator($from);
+        $target = $page->locator($to);
+
+        /*
+         * The target may still be below the fold, or moving while its dialog
+         * opens. Letting go outside the viewport sends no event to the page,
+         * and the drag would never end.
+         */
+        $this->settle();
+        $target->scrollIntoViewIfNeeded();
+        $this->settle();
         $source->hover();
-        ['x' => $x, 'y' => $y, 'width' => $width, 'height' => $height] = $page->locator($to)->boundingBox()
+        $this->settle();
+        ['x' => $x, 'y' => $y, 'width' => $width, 'height' => $height] = $target->boundingBox()
             ?? throw new RuntimeException("[{$to}] is not visible.");
 
         $guid = (fn (): string => $this->guid)->call($page);
@@ -85,8 +96,48 @@ final class BrowserPage
 
         $mouse('mouseDown');
         $mouse('mouseMove', ['x' => $x + $width / 2, 'y' => $y + $height / 2, 'steps' => 12]);
-        $this->page->wait(0.2);
+        $this->settle();
         $mouse('mouseUp');
+
+        return $this;
+    }
+
+    /**
+     * Wait until a drag stopped moving things around: for ten frames in a row,
+     * and at least 200 ms, neither what dnd-kit announces nor the place of the
+     * pages and targets changed.
+     *
+     * A fixed pause is not enough: the keyboard scrolls smoothly to the next
+     * target, and a loaded runner takes its time to render.
+     */
+    public function settle(): self
+    {
+        $this->page->script(<<<'JS'
+            () => new Promise((resolve) => {
+                const start = performance.now();
+                const snapshot = () => JSON.stringify([
+                    [...document.querySelectorAll('[id^=DndLiveRegion]')].map((region) => region.textContent),
+                    [...document.querySelectorAll('[data-drop], [data-cell], [data-page-tile], [data-option-row]')].map((element) => {
+                        const { x, y } = element.getBoundingClientRect();
+                        return [Math.round(x), Math.round(y)];
+                    }),
+                ]);
+                let last = snapshot();
+                let still = 0;
+                const check = () => {
+                    const current = snapshot();
+                    still = current === last ? still + 1 : 0;
+                    last = current;
+                    const elapsed = performance.now() - start;
+                    if ((still >= 10 && elapsed >= 200) || elapsed > 5000) {
+                        resolve(true);
+                    } else {
+                        requestAnimationFrame(check);
+                    }
+                };
+                requestAnimationFrame(check);
+            })
+            JS);
 
         return $this;
     }

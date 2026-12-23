@@ -166,28 +166,28 @@ it('drags pages with the keyboard, and puts one back with Escape without closing
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 
     // dnd-kit listens for the keys of a drag from the task after the one picking the page up, which the browser may
-    // run after the test's next key: each pick-up gets a short pause.
+    // run after the test's next key: each pick-up waits for the page to settle.
     $page->click('[data-tab-count=review]')
         ->click('[data-review-row="Amblot"] >> text=Review')
         ->keys('[data-page-tile="0"]', 'Enter')
         ->assertSee('Drop page 1 here')
-        ->wait(0.2)
+        ->settle()
         ->keys('[data-page-tile="0"]', 'Escape')
         ->assertSee('Drag the background page here')
         ->assertVisible('[role=dialog]')
         ->keys('[data-page-tile="0"]', 'Enter')
         ->assertSee('Drop page 1 here')
-        ->wait(0.2)
+        ->settle()
         ->keys('[data-page-tile="0"]', 'Enter')
         ->assertSeeIn('[data-cell="background:both"]', 'Page 1')
         ->keys('[data-page-tile="2"]', 'Enter')
         ->assertVisible('[data-drop="overlay:x1"]')
-        ->wait(0.2);
+        ->settle();
 
     // Each arrow jumps to a target and may scroll the sheet: sent in one burst, the arrows outrun dnd-kit measuring
-    // the targets again, so each one gets the same short pause.
+    // the targets again, so each one waits for the scroll to end.
     foreach (['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft'] as $arrow) {
-        $page->keys('[data-page-tile="2"]', $arrow)->wait(0.2);
+        $page->keys('[data-page-tile="2"]', $arrow)->settle();
     }
 
     $page->keys('[data-page-tile="2"]', 'Enter')
