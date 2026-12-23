@@ -255,7 +255,7 @@ it('keeps the dialog and its draft on Escape during a keyboard drag, and clears 
     $page = browserPage(fn () => visit(route('admin.frames.index')));
 
     // dnd-kit listens for the keys of a drag from the task after the one picking the row up, and finds the row under
-    // the dragged one at the next render: each pick-up and each move gets a short pause.
+    // the dragged one at the next render: each pick-up and each move waits for the page to settle.
     $page->click('[data-filter=category]')
         ->click('[data-manage=category]')
         ->fill('[data-option-row="Wedding"] [aria-label^="Name of"]', '')
@@ -263,14 +263,14 @@ it('keeps the dialog and its draft on Escape during a keyboard drag, and clears 
         ->click('[role=dialog] >> text="Save"')
         ->assertSeeIn('[data-option-row=""]', 'required')
         ->keys('[aria-label="Reorder Birthday"]', 'Enter')
-        ->wait(0.2)
+        ->settle()
         ->keys('[aria-label="Reorder Birthday"]', ['ArrowUp', 'Escape'])
         ->assertVisible('[role=dialog]')
         ->assertSeeIn('[data-option-row=""]', 'required')
         ->keys('[aria-label="Reorder Birthday"]', 'Enter')
-        ->wait(0.2)
+        ->settle()
         ->keys('[aria-label="Reorder Birthday"]', 'ArrowUp')
-        ->wait(0.2)
+        ->settle()
         ->keys('[aria-label="Reorder Birthday"]', 'Enter')
         ->assertDontSeeIn('[data-option-row=""]', 'required')
         ->assertVisible('[role=dialog]')
