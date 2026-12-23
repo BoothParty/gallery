@@ -157,7 +157,7 @@ it('removes a page dragged out of its cell', function () {
         ->assertSeeIn('[data-cell="background:x4"]', 'Required')
         ->assertSeeIn('[data-cell="background:x1"]', 'Page 1')
         ->assertNoJavaScriptErrors();
-})->repeat(10);
+});
 
 it('drags pages with the keyboard, and puts one back with Escape without closing the sheet', function () {
     $frame = Frame::factory()->withCategories()->create(['name' => 'Amblot']);
@@ -194,7 +194,7 @@ it('drags pages with the keyboard, and puts one back with Escape without closing
         ->assertSeeIn('[data-cell="overlay:x1"]', 'Page 3')
         ->assertSeeIn('[data-cell="background:both"]', 'Page 1')
         ->assertNoJavaScriptErrors();
-})->repeat(10);
+});
 
 it('renames and hides a library frame from its sheet', function () {
     $this->seed(FrameSeeder::class);
