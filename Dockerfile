@@ -6,6 +6,7 @@
 FROM dunglas/frankenphp:1-php8.4 AS base
 
 # install-php-extensions est fourni par l'image FrankenPHP
+# redis est figé : la 6.4.0 réclame l'extension phpser, absente de l'image.
 RUN install-php-extensions \
       pdo_mysql \
       gd \
@@ -14,7 +15,7 @@ RUN install-php-extensions \
       bcmath \
       exif \
       pcntl \
-      redis \
+      redis-6.3.0 \
       opcache
 
 WORKDIR /app
