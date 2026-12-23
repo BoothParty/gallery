@@ -76,8 +76,19 @@ final class BrowserPage
 
         $page = $this->page->page();
         $source = $page->locator($from);
+        $target = $page->locator($to);
+
+        /*
+         * The target may still be below the fold, or moving while its dialog
+         * opens. Letting go outside the viewport sends no event to the page,
+         * and the drag would never end.
+         */
+        $this->settle();
+        $target->scrollIntoViewIfNeeded();
+        $this->settle();
         $source->hover();
-        ['x' => $x, 'y' => $y, 'width' => $width, 'height' => $height] = $page->locator($to)->boundingBox()
+        $this->settle();
+        ['x' => $x, 'y' => $y, 'width' => $width, 'height' => $height] = $target->boundingBox()
             ?? throw new RuntimeException("[{$to}] is not visible.");
 
         $guid = (fn (): string => $this->guid)->call($page);
