@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use Carbon\CarbonInterval;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\SecurityScheme;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Laravel\Passport\Passport;
 use Notion\Notion;
 use SocialiteProviders\Manager\SocialiteWasCalled;
 use SocialiteProviders\Zoho\Provider as ZohoProvider;
@@ -34,6 +36,10 @@ class AppServiceProvider extends ServiceProvider
             new HttpFactory,
             (string) config('services.notion.token'),
         ));
+
+        // Only the routes an AI client needs are declared, in routes/ai.php.
+        Passport::ignoreRoutes();
+        Passport::$deviceCodeGrantEnabled = false;
     }
 
     /**
@@ -44,6 +50,14 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(function (SocialiteWasCalled $event): void {
             $event->extendSocialite('zoho', ZohoProvider::class);
         });
+
+        /**
+         * Passport only signs AI agents in to the MCP server (routes/ai.php);
+         * the API keeps its Sanctum tokens. An agent renews its access token
+         * by itself, and asks for consent again after a month unused.
+         */
+        Passport::tokensExpireIn(CarbonInterval::day());
+        Passport::refreshTokensExpireIn(CarbonInterval::days(30));
 
         /**
          * Guests at the same event typically share one public IP (the venue's
