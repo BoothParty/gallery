@@ -18,7 +18,7 @@
     <section class="flex flex-col gap-2.5">
         <h2 class="text-[11px] font-medium tracking-[.12em] text-muted uppercase">Elle pourra</h2>
         <div class="flex flex-col rounded-md border border-line">
-            <x-oauth.scope title="Consulter les galeries" detail="Liste, adresse, nombre de photos et date d'expiration de chaque galerie.">
+            <x-oauth.scope title="Consulter les galeries" detail="Liste, adresse, nombre de photos et date d'expiration de chaque galerie, et locations de la semaine.">
                 <rect x="3" y="3" width="18" height="18" rx="2" /><polyline points="11 3 11 11 14 8 17 11 17 3" />
             </x-oauth.scope>
             <x-oauth.scope title="Créer et modifier des galeries" detail="Nouvelle galerie, nom, titre, description et date d'expiration. Facultatif." toggle="write">
