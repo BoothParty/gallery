@@ -1,6 +1,6 @@
 import { FrameColorSwatch } from "@/components/frames/frame-color-swatch"
-import { FramePreview } from "@/components/frames/frame-preview"
-import { ORIENTATION_LABELS, VARIANT_LABELS, VARIANTS, coverPage } from "@/components/frames/frame-rules"
+import { FramePreview, FrameResult } from "@/components/frames/frame-preview"
+import { ORIENTATION_LABELS, VARIANT_LABELS, VARIANTS, backgroundPage } from "@/components/frames/frame-rules"
 import { CategoryBadges } from "@/components/frames/frame-ui"
 import type { FrameData } from "@/components/frames/types"
 import { useFrameOptions } from "@/components/frames/use-frame-options"
@@ -19,6 +19,9 @@ export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCard
     const { colors, themes } = useFrameOptions()
     const frameColors = colors.filter((option) => frame.colors.includes(option.id))
     const frameThemes = themes.filter((option) => frame.themes.includes(option.id))
+    /** The variant clients see first: ×1, else ×4. */
+    const shownVariant = VARIANTS.find((variant) => backgroundPage(frame, variant))
+    const previewSize = frame.width > frame.height ? "w-[172px]" : "h-[172px] w-auto"
 
     return (
         <div
@@ -35,13 +38,11 @@ export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCard
                 className="flex h-[212px] items-center justify-center bg-muted/40 hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-ring"
             >
                 {/* Sized by its longest side, so portrait and landscape cards line up. */}
-                <FramePreview
-                    frame={frame}
-                    page={coverPage(frame)}
-                    size="md"
-                    dimmed={frame.hidden}
-                    className={frame.width > frame.height ? "w-[172px]" : "h-[172px] w-auto"}
-                />
+                {shownVariant ? (
+                    <FrameResult frame={frame} variant={shownVariant} dimmed={frame.hidden} className={previewSize} />
+                ) : (
+                    <FramePreview frame={frame} page={frame.pages[0]} size="md" dimmed={frame.hidden} className={previewSize} />
+                )}
             </button>
 
             {corner && <div className="absolute top-2.5 left-2.5">{corner}</div>}

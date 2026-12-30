@@ -95,6 +95,27 @@ it('shows the thumbnail of a page once it is downloaded', function () {
     $page->assertAttributeContains('[data-frame-card="Avec image"] img', 'src', '0-thumb.webp');
 });
 
+it('shows library cards as clients see them, with the sample photos and the overlay', function () {
+    $complete = Frame::factory()->published()->create(['name' => 'Complet']);
+    $background = FramePage::factory()->for($complete)->downloaded('frames/x/0')->create(['position' => 0]);
+    $overlay = FramePage::factory()->for($complete)->downloaded('frames/x/1')->create(['position' => 1]);
+    $complete->assignPage(FrameLayer::Background, FrameVariant::Single, $background);
+    $complete->assignPage(FrameLayer::Overlay, FrameVariant::Single, $overlay);
+
+    $quadOnly = Frame::factory()->published()->landscape()->create(['name' => 'Quatre']);
+    $quadBackground = FramePage::factory()->for($quadOnly)->downloaded('frames/y/0')->create(['position' => 0]);
+    $quadOnly->assignPage(FrameLayer::Background, FrameVariant::Quad, $quadBackground);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->assertCount('[data-frame-card="Complet"] img', 3)
+        ->assertAttributeContains('[data-frame-card="Complet"] img >> nth=0', 'src', '0-thumb.webp')
+        ->assertAttributeContains('[data-frame-card="Complet"] img >> nth=1', 'src', 'sample-portrait-x1.webp')
+        ->assertAttributeContains('[data-frame-card="Complet"] img >> nth=2', 'src', '1-transparent-thumb.webp')
+        ->assertCount('[data-frame-card="Quatre"] img', 2)
+        ->assertAttributeContains('[data-frame-card="Quatre"] img >> nth=1', 'src', 'sample-landscape-x4.webp');
+});
+
 it('lays the transparent version of an overlay page over the background', function () {
     $frame = Frame::factory()->create(['name' => 'Calque']);
     $background = FramePage::factory()->for($frame)->downloaded('frames/x/0')->create(['position' => 0]);

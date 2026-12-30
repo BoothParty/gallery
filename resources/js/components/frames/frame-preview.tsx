@@ -1,4 +1,7 @@
-import type { FrameData, FramePageData } from "@/components/frames/types"
+import { usePage } from "@inertiajs/react"
+
+import { backgroundPage } from "@/components/frames/frame-rules"
+import type { FrameData, FramePageData, FrameVariant, SamplePhotos } from "@/components/frames/types"
 import { cn } from "@/lib/utils"
 
 /** Shows through the transparent parts of a page. */
@@ -20,6 +23,8 @@ type FramePreviewProps = {
     /** The page without background, over a checkerboard; the normal export until that version is downloaded. */
     transparent?: boolean
     className?: string
+    /** Laid over the page. */
+    children?: React.ReactNode
 }
 
 /**
@@ -35,7 +40,7 @@ export function pageImageUrl(page: FramePageData | undefined, { transparent = fa
  * A page of a frame: its Canva export when there is one, otherwise a blank
  * sheet at the frame's ratio with its name, for pages the sync has not exported.
  */
-export function FramePreview({ frame, page, size, dimmed = false, transparent = false, className }: FramePreviewProps) {
+export function FramePreview({ frame, page, size, dimmed = false, transparent = false, className, children }: FramePreviewProps) {
     const imageUrl = pageImageUrl(page, { transparent })
 
     return (
@@ -55,6 +60,24 @@ export function FramePreview({ frame, page, size, dimmed = false, transparent = 
                     <span className="truncate px-3 font-serif text-sm text-foreground/60">{frame.name}</span>
                 )
             )}
+            {children}
         </div>
+    )
+}
+
+type FrameResultProps = Pick<FramePreviewProps, "frame" | "dimmed" | "className"> & { variant: FrameVariant }
+
+/** A variant as clients see it: its background, the sample photos, then its overlay. */
+export function FrameResult({ frame, variant, dimmed, className }: FrameResultProps) {
+    const { samplePhotos } = usePage<{ samplePhotos: SamplePhotos }>().props
+    const overlay = frame.pages.find((page) => page.id === frame.slots.overlay[variant])
+    // The transparent version, else the normal one until the server sends it.
+    const overlayUrl = pageImageUrl(overlay, { transparent: true })
+
+    return (
+        <FramePreview frame={frame} page={backgroundPage(frame, variant)} size="md" dimmed={dimmed} className={className}>
+            <img src={samplePhotos[frame.orientation][variant]} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
+            {overlayUrl && <img src={overlayUrl} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />}
+        </FramePreview>
     )
 }
