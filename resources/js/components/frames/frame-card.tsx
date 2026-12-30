@@ -1,6 +1,6 @@
 import { FrameColorSwatch } from "@/components/frames/frame-color-swatch"
 import { FramePreview, FrameResult } from "@/components/frames/frame-preview"
-import { ORIENTATION_LABELS, VARIANT_LABELS, VARIANTS, backgroundPage, coverPage } from "@/components/frames/frame-rules"
+import { ORIENTATION_LABELS, VARIANT_LABELS, VARIANTS, backgroundPage } from "@/components/frames/frame-rules"
 import { CategoryBadges } from "@/components/frames/frame-ui"
 import type { FrameData } from "@/components/frames/types"
 import { useFrameOptions } from "@/components/frames/use-frame-options"
@@ -41,7 +41,7 @@ export function FrameCard({ frame, onOpen, corner, selected = false }: FrameCard
                 {shownVariant ? (
                     <FrameResult frame={frame} variant={shownVariant} dimmed={frame.hidden} className={previewSize} />
                 ) : (
-                    <FramePreview frame={frame} page={coverPage(frame)} size="md" dimmed={frame.hidden} className={previewSize} />
+                    <FramePreview frame={frame} page={frame.pages[0]} size="md" dimmed={frame.hidden} className={previewSize} />
                 )}
             </button>
 
