@@ -12,10 +12,13 @@ import {
 } from "@/components/frames/frame-rules"
 import { DraggablePage, DropTarget, PageDragArea, usePageDrag, type DropKey, type Lift } from "@/components/frames/page-drag"
 import type { FrameData, FrameLayer, FrameVariant, SlotAssignment } from "@/components/frames/types"
+import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
 type FrameLayersProps = {
+    /** With every page of its design, once loaded. */
     frame: FrameData
+    pagesStatus: "loading" | "failed" | "ready"
     /** Gets the slot changes of a drop, to be saved. */
     onChange: (change: { assignments: SlotAssignment[] }) => void
 }
@@ -35,7 +38,7 @@ const variantsLabel = (variants: FrameVariant[]) => variants.map((variant) => VA
  * the background at first, then a row per layer whose cell spans ×1 and ×4 while one page serves both, with the
  * result of each variant underneath.
  */
-export function FrameLayers({ frame, onChange }: FrameLayersProps) {
+export function FrameLayers({ frame, pagesStatus, onChange }: FrameLayersProps) {
     const pageOf = (pageId: number | null) => frame.pages.find((page) => page.id === pageId)
     const started = LAYERS.some((layer) => VARIANTS.some((variant) => frame.slots[layer][variant] !== null))
 
@@ -165,7 +168,11 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
                         <span className="text-xs text-muted-foreground">{lift ? "Now pick a spot below · Esc to cancel" : "Drag a page, or click it"}</span>
                     </div>
                     <div className="flex gap-2.5 overflow-x-auto px-1 pt-2.5 pb-2.5">
-                        {frame.pages.map((page) => {
+                        {/* Not the pages known already: they would move once the others come in between. */}
+                        {pagesStatus === "loading" && Array.from({ length: Math.min(frame.pages_count, 4) }, (_, index) => (
+                            <Skeleton key={index} className="w-[168px] shrink-0 rounded-sm" style={{ aspectRatio: `${frame.width} / ${frame.height}` }} />
+                        ))}
+                        {pagesStatus !== "loading" && frame.pages.map((page) => {
                             const roles = rolesOf(frame, page.id)
                             const lifted = lift?.pageId === page.id && !lift.from
 
@@ -206,6 +213,9 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
                             )
                         })}
                     </div>
+                    {pagesStatus === "failed" && (
+                        <p role="alert" className="text-xs text-destructive">The other pages could not load. Close the frame and open it again.</p>
+                    )}
                 </section>
 
                 <section className="flex flex-col gap-2">

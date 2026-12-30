@@ -23,7 +23,7 @@ export function FrameReviewRow({ frame, onIgnore, onReview, saving, onPublish }:
     // Designs can run to dozens of pages: only the used ones (backgrounds first) or the first are shown, the sheet lists them all.
     const used = LAYERS.flatMap((layer) => frame.pages.filter((page) => rolesOf(frame, page.id)?.layer === layer))
     const shownPages = used.length > 0 ? used.slice(0, 2) : frame.pages.slice(0, 1)
-    const otherPages = frame.pages.length - shownPages.length
+    const otherPages = frame.pages_count - shownPages.length
     const landscape = frame.width > frame.height
 
     return (
@@ -57,7 +57,7 @@ export function FrameReviewRow({ frame, onIgnore, onReview, saving, onPublish }:
             <div className="flex min-w-[220px] flex-1 flex-col gap-1.5">
                 <span data-review-title className="font-medium">{frame.canva.title}</span>
                 <span className="text-xs text-muted-foreground">
-                    {plural(frame.pages.length, "page")} · {frame.width} × {frame.height} px
+                    {plural(frame.pages_count, "page")} · {frame.width} × {frame.height} px
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
                     <CategoryBadges categories={frame.categories} />

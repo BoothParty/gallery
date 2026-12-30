@@ -7,6 +7,7 @@ import { ORIENTATION_LABELS, canBePublished, toggleOption } from "@/components/f
 import { pill, segment } from "@/components/frames/frame-ui"
 import type { FrameChange, FrameData } from "@/components/frames/types"
 import { useFrameOptions } from "@/components/frames/use-frame-options"
+import { useFramePages } from "@/components/frames/use-frame-pages"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -71,6 +72,7 @@ export function FrameSheet(props: FrameSheetProps) {
 function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore, onRequeue, onDuplicate, duplicating, canvaConnected }: FrameSheetProps & { frame: FrameData }) {
     const publishable = canBePublished(frame)
     const { categories, colors, themes } = useFrameOptions()
+    const { pages, status: pagesStatus } = useFramePages(frame)
 
     // Typed freely, saved once the field is left: an empty name gives the saved one back.
     const [name, setName] = useState(frame.name)
@@ -140,7 +142,7 @@ function FrameSheetBody({ frame, onClose, onChange, saving, onPublish, onIgnore,
             </SheetHeader>
 
             <div className="flex flex-col gap-7 px-6 py-6">
-                <FrameLayers frame={frame} onChange={onChange} />
+                <FrameLayers frame={{ ...frame, pages }} pagesStatus={pagesStatus} onChange={onChange} />
 
                 <section className="flex flex-col gap-3">
                     <span className={sectionLabel}>Categories</span>

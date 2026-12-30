@@ -146,6 +146,40 @@ it('splits a shared cell when a page goes to one variant, and merges it back', f
         ->assertNoJavaScriptErrors();
 });
 
+it('loads the pages the library leaves out when a frame opens, and saves one of them', function () {
+    $frame = Frame::factory()->published()->withCategories()->create(['name' => 'Longue']);
+    $pages = collect(range(0, 5))->map(fn (int $position) => FramePage::factory()->for($frame)->create(['position' => $position]));
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $pages[3]);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+
+    $page->click('[aria-label="Edit the frame Longue"]')
+        ->assertCount('[data-page-tile]', 6)
+        ->assertSeeIn('[data-page-tile="3"]', 'BG ×1')
+        ->click('[data-page-tile="5"]')
+        ->click('[data-drop="overlay:x1"]')
+        ->assertSeeIn('[data-cell="overlay:x1"]', 'Page 6')
+        ->assertPresent('[data-saving=false]')
+        ->assertCount('[data-page-tile]', 6)
+        ->assertNoJavaScriptErrors();
+
+    expect($frame->refresh()->pageIdFor(FrameLayer::Overlay, FrameVariant::Single))->toBe($pages[5]->id);
+});
+
+it('says so when the pages of a frame cannot load', function () {
+    $frame = Frame::factory()->published()->create(['name' => 'Longue']);
+    $pages = collect(range(0, 2))->map(fn (int $position) => FramePage::factory()->for($frame)->create(['position' => $position]));
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $pages[1]);
+
+    $page = browserPage(fn () => visit(route('admin.frames.index')));
+    $page->assertPresent('[data-frame-card="Longue"]');
+    $page->script("() => { window.fetch = () => Promise.reject(new TypeError('Failed to fetch')) }");
+
+    $page->click('[aria-label="Edit the frame Longue"]')
+        ->assertSee('The other pages could not load')
+        ->assertCount('[data-page-tile]', 1);
+});
+
 it('removes a page dragged out of its cell', function () {
     $this->seed(FrameSeeder::class);
 
