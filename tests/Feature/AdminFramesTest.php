@@ -118,27 +118,80 @@ it('refuses to sync without a connection, or without Canva', function () {
     Queue::assertNothingPushed();
 });
 
-it('sends the thumbnail of every page, and of the transparent version of overlays only', function () {
+it('lists only the pages a frame uses, with the transparent version of overlays only', function () {
     $frame = Frame::factory()->create();
-    $background = FramePage::factory()->for($frame)->downloaded('frames/0')->create(['position' => 0]);
-    $overlay = FramePage::factory()->for($frame)->downloaded('frames/1')->create(['position' => 1]);
-    FramePage::factory()->for($frame)->downloaded('frames/2')->create(['position' => 2]);
-    FramePage::factory()->for($frame)->create(['position' => 3]);
+    FramePage::factory()->for($frame)->downloaded('frames/0')->create(['position' => 0]);
+    $background = FramePage::factory()->for($frame)->downloaded('frames/1')->create(['position' => 1]);
+    $overlay = FramePage::factory()->for($frame)->downloaded('frames/2')->create(['position' => 2]);
+    FramePage::factory()->for($frame)->downloaded('frames/3')->create(['position' => 3]);
     $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $background);
     $frame->assignPage(FrameLayer::Overlay, FrameVariant::Quad, $overlay);
 
     $this->get(route('admin.frames.index'))
         ->assertInertia(fn ($page) => $page
-            ->where('frames.0.pages.0.thumbnail_url', fn ($url) => str_contains($url, 'frames/0-thumb.webp'))
+            ->has('frames.0.pages', 2)
+            ->where('frames.0.pages_count', 4)
+            ->where('frames.0.pages.0.id', $background->id)
+            ->where('frames.0.pages.0.thumbnail_url', fn ($url) => str_contains($url, 'frames/1-thumb.webp'))
             ->where('frames.0.pages.0.transparent_thumbnail_url', null)
             ->missing('frames.0.pages.0.image_url')
             ->missing('frames.0.pages.0.transparent_image_url')
-            ->where('frames.0.pages.1.thumbnail_url', fn ($url) => str_contains($url, 'frames/1-thumb.webp'))
-            ->where('frames.0.pages.1.transparent_thumbnail_url', fn ($url) => str_contains($url, 'frames/1-transparent-thumb.webp'))
-            ->missing('frames.0.pages.1.transparent_image_url')
-            ->where('frames.0.pages.2.thumbnail_url', fn ($url) => str_contains($url, 'frames/2-thumb.webp'))
-            ->where('frames.0.pages.2.transparent_thumbnail_url', null)
-            ->where('frames.0.pages.3.thumbnail_url', null));
+            ->where('frames.0.pages.1.id', $overlay->id)
+            ->where('frames.0.pages.1.thumbnail_url', fn ($url) => str_contains($url, 'frames/2-thumb.webp'))
+            ->where('frames.0.pages.1.transparent_thumbnail_url', fn ($url) => str_contains($url, 'frames/2-transparent-thumb.webp'))
+            ->missing('frames.0.pages.1.transparent_image_url'));
+});
+
+it('lists the first page of a frame without background', function () {
+    $frame = Frame::factory()->create();
+    $first = FramePage::factory()->for($frame)->create(['position' => 0]);
+    FramePage::factory()->for($frame)->create(['position' => 1]);
+
+    $this->get(route('admin.frames.index'))
+        ->assertInertia(fn ($page) => $page
+            ->has('frames.0.pages', 1)
+            ->where('frames.0.pages.0.id', $first->id)
+            ->where('frames.0.pages_count', 2));
+});
+
+it('says a frame awaits its pages until all of them are downloaded, listed or not', function () {
+    $frame = Frame::factory()->create();
+    $awaiting = fn (bool $expected) => $this->get(route('admin.frames.index'))
+        ->assertInertia(fn ($page) => $page->where('frames.0.awaiting_pages', $expected));
+
+    $awaiting(true);
+
+    FramePage::factory()->for($frame)->downloaded('frames/0')->create(['position' => 0]);
+    $unlisted = FramePage::factory()->for($frame)->create(['position' => 1]);
+    $awaiting(true);
+
+    $unlisted->update(['image_path' => 'frames/1.png']);
+    $awaiting(false);
+});
+
+it('gives every page of one frame', function () {
+    $frame = Frame::factory()->create();
+    $background = FramePage::factory()->for($frame)->downloaded('frames/0')->create(['position' => 0]);
+    $overlay = FramePage::factory()->for($frame)->downloaded('frames/1')->create(['position' => 1]);
+    $unused = FramePage::factory()->for($frame)->create(['position' => 2]);
+    FramePage::factory()->create();
+    $frame->assignPage(FrameLayer::Background, FrameVariant::Single, $background);
+    $frame->assignPage(FrameLayer::Overlay, FrameVariant::Single, $overlay);
+
+    $this->getJson(route('admin.frames.pages', $frame))
+        ->assertOk()
+        ->assertJsonCount(3)
+        ->assertJsonPath('0.id', $background->id)
+        ->assertJsonPath('0.transparent_thumbnail_url', null)
+        ->assertJsonPath('1.transparent_thumbnail_url', fn ($url) => str_contains($url, 'frames/1-transparent-thumb.webp'))
+        ->assertJsonPath('2', ['id' => $unused->id, 'position' => 2, 'thumbnail_url' => null, 'transparent_thumbnail_url' => null]);
+});
+
+it('keeps the pages of a frame from guests', function () {
+    $frame = Frame::factory()->create();
+    auth()->logout();
+
+    $this->getJson(route('admin.frames.pages', $frame))->assertUnauthorized();
 });
 
 it('sends the full images in place of thumbnails not made yet', function () {

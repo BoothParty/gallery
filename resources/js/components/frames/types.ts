@@ -34,7 +34,12 @@ export type FrameData = {
         edit_url: string
     }
     slots: FrameSlots
+    /** The pages in a slot, with the first one when there is no background; the sheet loads the others. */
     pages: FramePageData[]
+    /** Every page of the design, listed in `pages` or not. */
+    pages_count: number
+    /** Some pages are still to be exported from Canva or downloaded. */
+    awaiting_pages: boolean
 }
 
 /** One slot change as the server takes it: a page put in a layer for a variant, or that slot emptied with null. */
