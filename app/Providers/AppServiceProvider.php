@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Mcp\Servers\GalleryServer;
 use Carbon\CarbonInterval;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
@@ -56,6 +57,7 @@ class AppServiceProvider extends ServiceProvider
          * the API keeps its Sanctum tokens. An agent renews its access token
          * by itself, and asks for consent again after a month unused.
          */
+        Passport::tokensCan([GalleryServer::WRITE_SCOPE => 'Create and edit galleries']);
         Passport::tokensExpireIn(CarbonInterval::day());
         Passport::refreshTokensExpireIn(CarbonInterval::days(30));
 
