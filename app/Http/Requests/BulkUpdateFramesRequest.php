@@ -41,7 +41,7 @@ class BulkUpdateFramesRequest extends FormRequest
 
         $rules = [
             'frames' => ['required', 'array'],
-            'frames.*' => ['string', 'distinct', Rule::exists('frames', 'uuid')],
+            'frames.*' => ['bail', 'uuid', 'distinct', Rule::exists('frames', 'uuid')],
         ];
 
         foreach ($changes as $field => $fieldRules) {

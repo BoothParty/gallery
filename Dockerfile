@@ -10,6 +10,7 @@ FROM dunglas/frankenphp:1-php8.4 AS base
 # l'extension est absente de l'image, et le build échouait.
 RUN install-php-extensions \
       pdo_mysql \
+      pdo_pgsql \
       gd \
       zip \
       intl \

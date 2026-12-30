@@ -4,6 +4,7 @@ namespace App\Console\Commands\User;
 
 use App\Models\User;
 use Illuminate\Console\Command;
+use Illuminate\Support\Str;
 
 use function Laravel\Prompts\search;
 use function Laravel\Prompts\text;
@@ -37,8 +38,8 @@ class GenerateUserToken extends Command
                 label: 'Search for a user',
                 options: fn (string $value) => strlen($value) > 0
                     ? User::query()
-                        ->where('name', 'like', "%{$value}%")
-                        ->orWhere('email', 'like', "%{$value}%")
+                        ->whereLike('name', "%{$value}%")
+                        ->orWhereLike('email', "%{$value}%")
                         ->limit(10)
                         ->get()
                         ->mapWithKeys(fn (User $user) => [$user->id => "{$user->name} ({$user->email})"])
@@ -51,7 +52,7 @@ class GenerateUserToken extends Command
         // Find user by ID or email
         $user = is_numeric($userIdentifier)
             ? User::find($userIdentifier)
-            : User::where('email', $userIdentifier)->first();
+            : User::where('email', Str::lower($userIdentifier))->first();
 
         if (! $user) {
             $this->components->error('User not found.');

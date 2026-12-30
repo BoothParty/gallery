@@ -78,15 +78,15 @@ jobs:
     runs-on: ubuntu-latest
 
     services:
-      mariadb:
-        image: mariadb:11
+      postgres:
+        image: postgres:17
         env:
-          MARIADB_ROOT_PASSWORD: password
-          MARIADB_DATABASE: testing
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: testing
         ports:
-          - 3306:3306
+          - 5432:5432
         options: >-
-          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-cmd="pg_isready"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=5
@@ -99,7 +99,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.4"
-          extensions: pdo, pdo_mysql
+          extensions: pdo, pdo_pgsql
           coverage: none
 
       - name: Cache Composer dependencies
@@ -124,21 +124,21 @@ jobs:
       - name: Run migrations
         run: php artisan migrate --force
         env:
-          DB_CONNECTION: mariadb
+          DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
-          DB_PORT: 3306
+          DB_PORT: 5432
           DB_DATABASE: testing
-          DB_USERNAME: root
+          DB_USERNAME: postgres
           DB_PASSWORD: password
 
       - name: Run Feature tests
         run: php artisan test --compact --testsuite=Feature
         env:
-          DB_CONNECTION: mariadb
+          DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
-          DB_PORT: 3306
+          DB_PORT: 5432
           DB_DATABASE: testing
-          DB_USERNAME: root
+          DB_USERNAME: postgres
           DB_PASSWORD: password
 
   tests-coverage:
@@ -150,15 +150,15 @@ jobs:
       pull-requests: write
 
     services:
-      mariadb:
-        image: mariadb:11
+      postgres:
+        image: postgres:17
         env:
-          MARIADB_ROOT_PASSWORD: password
-          MARIADB_DATABASE: testing
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: testing
         ports:
-          - 3306:3306
+          - 5432:5432
         options: >-
-          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-cmd="pg_isready"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=5
@@ -171,7 +171,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.4"
-          extensions: pdo, pdo_mysql
+          extensions: pdo, pdo_pgsql
           coverage: pcov
 
       - name: Cache Composer dependencies
@@ -196,21 +196,21 @@ jobs:
       - name: Run migrations
         run: php artisan migrate --force
         env:
-          DB_CONNECTION: mariadb
+          DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
-          DB_PORT: 3306
+          DB_PORT: 5432
           DB_DATABASE: testing
-          DB_USERNAME: root
+          DB_USERNAME: postgres
           DB_PASSWORD: password
 
       - name: Generate coverage report
         run: php artisan test --compact --testsuite=Unit,Feature --coverage-clover=coverage.xml --coverage-text=coverage.txt
         env:
-          DB_CONNECTION: mariadb
+          DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
-          DB_PORT: 3306
+          DB_PORT: 5432
           DB_DATABASE: testing
-          DB_USERNAME: root
+          DB_USERNAME: postgres
           DB_PASSWORD: password
 
       - name: Publish coverage summary
@@ -330,15 +330,15 @@ jobs:
       PLAYWRIGHT_BROWSER: ${{ matrix.browser == 'chrome' && 'chromium' || matrix.browser == 'safari' && 'webkit' || 'firefox' }}
 
     services:
-      mariadb:
-        image: mariadb:11
+      postgres:
+        image: postgres:17
         env:
-          MARIADB_ROOT_PASSWORD: password
-          MARIADB_DATABASE: testing
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: testing
         ports:
-          - 3306:3306
+          - 5432:5432
         options: >-
-          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-cmd="pg_isready"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=5
@@ -351,7 +351,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.4"
-          extensions: pdo, pdo_mysql
+          extensions: pdo, pdo_pgsql
           coverage: none
 
       - name: Cache Composer dependencies
@@ -391,11 +391,11 @@ jobs:
       - name: Run migrations
         run: php artisan migrate --force
         env:
-          DB_CONNECTION: mariadb
+          DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
-          DB_PORT: 3306
+          DB_PORT: 5432
           DB_DATABASE: testing
-          DB_USERNAME: root
+          DB_USERNAME: postgres
           DB_PASSWORD: password
 
       # Un processus par cœur du runner : chacun a son serveur HTTP et sa base
@@ -406,11 +406,11 @@ jobs:
         run: php artisan test --compact --testsuite=Web --parallel
         env:
           WEB_TESTS_BROWSER: ${{ matrix.browser }}
-          DB_CONNECTION: mariadb
+          DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
-          DB_PORT: 3306
+          DB_PORT: 5432
           DB_DATABASE: testing
-          DB_USERNAME: root
+          DB_USERNAME: postgres
           DB_PASSWORD: password
   image:
     name: Image · Build & push

@@ -6,6 +6,7 @@ use App\Enums\PartyActivityType;
 use App\Http\Resources\PictureResource;
 use App\Models\Party;
 use App\Models\PartyActivity;
+use Illuminate\Support\Facades\DB;
 
 class PartyDashboard
 {
@@ -62,17 +63,19 @@ class PartyDashboard
 
     /**
      * Every download is a ZIP, whatever its size: the card counts the
-     * downloads and, below, the pictures they carried.
+     * downloads and, below, the pictures they carried. PostgreSQL reads a JSON
+     * value as text, which it only sums once cast.
      *
      * @return array{total: int, pictures: int}
      */
     private function downloadStats(Party $party): array
     {
         $downloads = $party->activities()->where('type', PartyActivityType::PicturesDownloaded);
+        $pictures = $downloads->getQuery()->getGrammar()->wrap('properties->count');
 
         return [
             'total' => $downloads->clone()->count(),
-            'pictures' => (int) $downloads->sum('properties->count'),
+            'pictures' => (int) $downloads->sum(DB::raw("cast({$pictures} as decimal)")),
         ];
     }
 }
