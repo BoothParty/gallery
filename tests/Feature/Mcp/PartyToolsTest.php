@@ -5,11 +5,15 @@ use App\Mcp\Servers\GalleryServer;
 use App\Mcp\Tools\CreatePartyTool;
 use App\Mcp\Tools\GetPartyTool;
 use App\Mcp\Tools\ListPartiesTool;
+use App\Mcp\Tools\ListWeekRentalsTool;
 use App\Mcp\Tools\UpdatePartyTool;
 use App\Models\Party;
 use App\Models\User;
+use App\Services\PartySources\NotionPartySource;
+use App\Services\PartySources\PartySourceEvent;
 use Laravel\Passport\AccessToken;
 use Laravel\Passport\Passport;
+use Mockery\MockInterface;
 
 /**
  * A user whose client was allowed to create and edit.
@@ -42,7 +46,7 @@ it('serves the party tools to a client signed in with OAuth', function () {
         ->assertOk();
 
     expect($response->json('result.tools.*.name'))
-        ->toBe(['list-parties', 'get-party', 'create-party', 'update-party']);
+        ->toBe(['list-parties', 'list-week-rentals', 'get-party', 'create-party', 'update-party']);
 });
 
 it('hides the writing tools from a client allowed to read only', function (string $tool) {
@@ -165,6 +169,58 @@ it('rejects an invalid party', function (array $arguments, string $message) {
     'name already used' => [['name' => 'taken'], 'A party already uses this name.'],
     'invalid expiry' => [['name' => 'gala', 'expire_at' => 'not-a-date'], 'The expiry date must be a valid date.'],
 ]);
+
+// ── Rentals of the week ──────────────────────────────────────────────────────
+
+/**
+ * Serves one rental in place of Notion; linking it stays the real thing.
+ */
+function weekRental(string $title, ?string $galleryName = null): void
+{
+    config()->set('party.sources', ['notion' => NotionPartySource::class]);
+
+    test()->partialMock(NotionPartySource::class, fn (MockInterface $source) => $source
+        ->shouldReceive('events')
+        ->andReturn([new PartySourceEvent('page-1', $title, now()->addDay()->toImmutable(), $galleryName, 'https://www.notion.so/page1')]));
+}
+
+it('creates the gallery of a rental once, linked to its Notion page', function () {
+    weekRental('Mariage Pinel');
+
+    GalleryServer::tool(ListWeekRentalsTool::class)
+        ->assertOk()
+        ->assertStructuredContentPath('rentals.0.id', 'notion:page-1')
+        ->assertStructuredContentPath('rentals.0.party_name', null)
+        ->assertStructuredContentPath('rentals.0.suggested_name', 'mariage-pinel');
+
+    $create = fn (string $name) => GalleryServer::actingAs(writer())
+        ->tool(CreatePartyTool::class, ['name' => $name, 'rental_id' => 'notion:page-1']);
+
+    $create('mariage-pinel')->assertOk();
+    $create('mariage-pinel-bis')->assertHasErrors(['This rental already has a party, named "mariage-pinel".']);
+
+    expect(Party::query()->sole()->notionLink)
+        ->page_id->toBe('page-1')
+        ->title->toBe('Mariage Pinel');
+    GalleryServer::tool(ListWeekRentalsTool::class)->assertStructuredContentPath('rentals.0.party_name', 'mariage-pinel');
+});
+
+it('suggests the gallery name filled in Notion, made a valid subdomain', function () {
+    weekRental('Mariage Pinel', 'Élodie & Marc 2026');
+
+    GalleryServer::tool(ListWeekRentalsTool::class)
+        ->assertStructuredContentPath('rentals.0.suggested_name', 'elodie-marc-2026');
+});
+
+it('creates nothing for a rental that is not of this week', function () {
+    weekRental('Mariage Pinel');
+
+    GalleryServer::actingAs(writer())
+        ->tool(CreatePartyTool::class, ['name' => 'gala', 'rental_id' => 'notion:other'])
+        ->assertHasErrors(['No rental of this week has this id. Use list-week-rentals to find it.']);
+
+    $this->assertDatabaseEmpty('parties');
+});
 
 // ── Update ───────────────────────────────────────────────────────────────────
 

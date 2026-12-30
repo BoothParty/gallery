@@ -5,6 +5,7 @@ namespace App\Mcp\Servers;
 use App\Mcp\Tools\CreatePartyTool;
 use App\Mcp\Tools\GetPartyTool;
 use App\Mcp\Tools\ListPartiesTool;
+use App\Mcp\Tools\ListWeekRentalsTool;
 use App\Mcp\Tools\UpdatePartyTool;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
@@ -22,6 +23,8 @@ use Laravel\Mcp\Server\Tool;
     The tools that create or update parties are only listed when the user granted that right. If they are missing, tell the user to reconnect this app and allow it.
 
     Look a party up with `list-parties` before creating it, to avoid duplicates.
+
+    "This week's galleries" are those of the rentals of the coming weekend. To create them, call `list-week-rentals`, then `create-party` once for each rental whose `party_name` is null, with its `id` as `rental_id` and its `suggested_name` as `name`.
     MARKDOWN)]
 class GalleryServer extends Server
 {
@@ -36,6 +39,7 @@ class GalleryServer extends Server
      */
     protected array $tools = [
         ListPartiesTool::class,
+        ListWeekRentalsTool::class,
         GetPartyTool::class,
         CreatePartyTool::class,
         UpdatePartyTool::class,
