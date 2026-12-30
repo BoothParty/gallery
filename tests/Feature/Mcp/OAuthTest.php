@@ -9,16 +9,6 @@ use Laravel\Passport\Passport;
 
 const CLAUDE_CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
 
-beforeEach(function () {
-    $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($key, $privateKey);
-
-    config([
-        'passport.private_key' => $privateKey,
-        'passport.public_key' => openssl_pkey_get_details($key)['key'],
-    ]);
-});
-
 function registerMcpClient(string $redirectUri = CLAUDE_CALLBACK): TestResponse
 {
     return test()->postJson('/oauth/register', [

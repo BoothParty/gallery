@@ -147,3 +147,16 @@ function documensoEnvelope(array $fieldsBySigner): array
         ], $fields))->values()->all(),
     ];
 }
+
+/**
+ * The keys that sign the agents' tokens: a fresh checkout has none in storage/.
+ */
+pest()->beforeEach(function () {
+    $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    openssl_pkey_export($key, $privateKey);
+
+    config([
+        'passport.private_key' => $privateKey,
+        'passport.public_key' => openssl_pkey_get_details($key)['key'],
+    ]);
+})->in('Feature/Mcp');
