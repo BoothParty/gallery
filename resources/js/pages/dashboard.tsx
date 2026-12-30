@@ -1,6 +1,7 @@
 import { Link } from "@inertiajs/react"
 
 import { AdminLayout, type SidebarData } from "@/components/admin-layout"
+import { timeAgo } from "@/lib/datetime"
 
 type DashboardPicture = {
   id: number
@@ -20,22 +21,6 @@ type PageProps = SidebarData & {
 const placeholderStats = [
   { label: "Visiteurs", value: "86", delta: "+12 cette semaine", up: true },
 ]
-
-const relativeTime = new Intl.RelativeTimeFormat("fr-FR", { numeric: "auto" })
-
-function timeAgo(iso: string): string {
-  const minutes = Math.round((new Date(iso).getTime() - Date.now()) / 60_000)
-
-  if (minutes > -60) {
-    return relativeTime.format(minutes, "minute")
-  }
-
-  if (minutes > -24 * 60) {
-    return relativeTime.format(Math.round(minutes / 60), "hour")
-  }
-
-  return relativeTime.format(Math.round(minutes / (24 * 60)), "day")
-}
 
 const formatDate = (iso: string) =>
   new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" }).format(new Date(iso))

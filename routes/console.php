@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::job(new SyncCanvaFrames)->hourly();
+Schedule::command('passport:purge')->daily();
