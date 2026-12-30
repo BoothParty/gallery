@@ -6,6 +6,7 @@ use App\Models\Party;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 use function Laravel\Prompts\search;
 use function Laravel\Prompts\text;
@@ -84,7 +85,7 @@ class CreateParty extends Command
         if ($userIdentifier !== null) {
             $user = is_numeric($userIdentifier)
                 ? User::find($userIdentifier)
-                : User::where('email', $userIdentifier)->first();
+                : User::where('email', Str::lower($userIdentifier))->first();
 
             if (! $user) {
                 $this->components->error('User not found.');
@@ -103,8 +104,8 @@ class CreateParty extends Command
                     strlen($value) > 0,
                     fn ($items) => $items->union(
                         User::query()
-                            ->where('name', 'like', "%{$value}%")
-                            ->orWhere('email', 'like', "%{$value}%")
+                            ->whereLike('name', "%{$value}%")
+                            ->orWhereLike('email', "%{$value}%")
                             ->limit(10)
                             ->get()
                             ->mapWithKeys(fn (User $user) => [$user->id => "{$user->name} ({$user->email})"])

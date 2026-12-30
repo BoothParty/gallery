@@ -168,6 +168,14 @@ it('deletes a party from administration', function () {
     $this->assertModelMissing($party);
 });
 
+it('rejects a party name that differs from another by its case or accents only', function (string $name) {
+    Party::factory()->create(['name' => 'Soirée-Léa']);
+
+    $this->post('/admin/parties', ['name' => $name])->assertSessionHasErrors('name');
+
+    expect(Party::query()->count())->toBe(1);
+})->with(['soirée-léa', 'Soiree-Lea']);
+
 it('rejects creating a party whose name is already taken', function () {
     Party::factory()->create(['name' => 'Taken Name']);
 

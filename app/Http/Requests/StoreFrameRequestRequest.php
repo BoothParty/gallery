@@ -37,7 +37,7 @@ class StoreFrameRequestRequest extends FormRequest
                 'max:100',
                 Rule::when($this->input('mode') === FrameRequestMode::One->value, 'size:1'),
             ],
-            'frames.*' => ['string', 'distinct'],
+            'frames.*' => ['uuid', 'distinct'],
             'comment' => ['nullable', 'string', 'max:5000', 'required_if:mode,'.FrameRequestMode::Custom->value],
             'client_name' => ['required', 'string', 'max:255'],
             'client_email' => ['required', 'email', 'max:255'],

@@ -3,7 +3,7 @@ set -e
 
 # Les migrations ne tournent que sur un seul rôle (RUN_MIGRATIONS, cf. config/deploy.yml).
 if [ "${RUN_MIGRATIONS}" = "true" ]; then
-  # Au premier boot MySQL initialise son datadir pendant ~30s.
+  # Au premier boot Postgres initialise son datadir.
   echo "→ attente de ${DB_HOST}"
   until php artisan db:monitor >/dev/null 2>&1; do sleep 2; done
 

@@ -253,3 +253,11 @@ it('frames a banner centred and unzoomed on a party created without framing', fu
         ->and($party->banner_position_y)->toBe(50.0)
         ->and($party->banner_zoom)->toBe(1.0);
 });
+
+it('opens a party whatever the case of its name in the address', function () {
+    $party = Party::factory()->create(['name' => 'Marie-et-Paul']);
+
+    $this->get(route('party.gallery', 'marie-et-paul'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('party.id', $party->id));
+});

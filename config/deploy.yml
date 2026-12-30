@@ -47,7 +47,7 @@ proxy:
     interval: 3
     timeout: 90
 
-# L'entrypoint attend MySQL, migre et génère les caches avant la 1re requête.
+# L'entrypoint attend Postgres, migre et génère les caches avant la 1re requête.
 deploy_timeout: 120
 
 registry:
@@ -79,11 +79,13 @@ env:
     NIGHTWATCH_INGEST_URI: boothparty-gallery-nightwatch:2407
 
     # Les accessoires sont joignables sous <service>-<accessoire> sur le réseau "kamal".
-    DB_CONNECTION: mysql
-    DB_HOST: boothparty-gallery-db
-    DB_PORT: "3306"
+    DB_CONNECTION: pgsql
+    DB_HOST: boothparty-gallery-postgres
+    DB_PORT: "5432"
     DB_DATABASE: boothparty
     DB_USERNAME: boothparty
+    # Ancienne base, lue par `db:import-mysql` avec les mêmes identifiants.
+    MYSQL_SOURCE_HOST: boothparty-gallery-db
 
     SESSION_DRIVER: database
     CACHE_STORE: database
@@ -154,6 +156,22 @@ accessories:
     env:
       secret:
         - NIGHTWATCH_TOKEN
+  # Prévu pour accueillir aussi Umami et Documenso : une base et un utilisateur
+  # par application, l'utilisateur "postgres" ne servant qu'à l'administration.
+  postgres:
+    image: postgres:17
+    host: 141.145.198.30
+    port: "127.0.0.1:15432:5432"
+    env:
+      secret:
+        - POSTGRES_PASSWORD
+        - DB_PASSWORD
+    files:
+      - docker/pgsql/create-app-database.sh:/docker-entrypoint-initdb.d/create-app-database.sh
+    directories:
+      - data:/var/lib/postgresql/data
+  # Ancienne base, gardée le temps de `db:import-mysql`. À retirer ensuite :
+  # kamal accessory remove db
   db:
     image: mysql:9.7.2
     host: 141.145.198.30

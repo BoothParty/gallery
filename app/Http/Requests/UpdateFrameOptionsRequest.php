@@ -41,7 +41,7 @@ class UpdateFrameOptionsRequest extends FormRequest
                 ? ['required', 'string', 'regex:/^#[0-9a-f]{6}$/']
                 : ['prohibited'],
             'options.*.help' => $kind === FrameOptionKind::Category ? ['nullable', 'string', 'max:120'] : ['prohibited'],
-            'options.*.sample_frame' => $kind === FrameOptionKind::Theme ? ['nullable', 'string', Rule::exists(Frame::class, 'uuid')] : ['prohibited'],
+            'options.*.sample_frame' => $kind === FrameOptionKind::Theme ? ['bail', 'nullable', 'uuid', Rule::exists(Frame::class, 'uuid')] : ['prohibited'],
             'base' => ['present', 'list'],
             'base.*' => ['integer'],
         ];

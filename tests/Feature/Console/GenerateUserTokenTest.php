@@ -32,6 +32,15 @@ it('generates a token when passing a user email', function () {
     expect($user->tokens()->where('name', 'email-token')->exists())->toBeTrue();
 });
 
+it('finds the user whatever the case of the email passed', function () {
+    $user = User::factory()->create(['email' => 'alice@example.com']);
+
+    $this->artisan('user:generate-token', ['--user' => 'Alice@Example.com', '--name' => 'case-token'])
+        ->assertSuccessful();
+
+    expect($user->tokens()->where('name', 'case-token')->exists())->toBeTrue();
+});
+
 // ── Token name prompt ────────────────────────────────────────────────────────
 
 it('prompts for token name when --name is not provided', function () {
@@ -73,7 +82,7 @@ it('finds a user via the interactive search prompt', function () {
     $this->artisan('user:generate-token', ['--name' => 'search-token'])
         ->expectsSearch(
             'Search for a user',
-            search: 'Alice',
+            search: 'ALICE',
             answers: [$user->id => 'Alice (alice@example.com)'],
             answer: $user->id,
         )

@@ -91,6 +91,7 @@ it('turns down an incomplete request', function (array $data, string $field) {
     'two frames chosen' => [fn () => ['mode' => 'one', 'frames' => [requestableFrame()->uuid, requestableFrame()->uuid]], 'frames'],
     'a frame clients cannot see' => [fn () => ['mode' => 'one', 'frames' => [Frame::factory()->create()->uuid]], 'frames'],
     'a frame whose images are not composed yet' => [fn () => ['mode' => 'one', 'frames' => [tap(requestableFrame(), fn (Frame $frame) => $frame->forceFill([Frame::previewColumn(FrameVariant::Single) => null])->save())->uuid]], 'frames'],
+    'a frame that is not a uuid' => [['mode' => 'one', 'frames' => ['unknown']], 'frames.0'],
     'an unknown mode' => [['mode' => 'other'], 'mode'],
 ]);
 
