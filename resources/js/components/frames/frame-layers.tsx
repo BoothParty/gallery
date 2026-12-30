@@ -1,17 +1,17 @@
-import { usePage } from "@inertiajs/react"
 import { ArrowDownToLineIcon, XIcon } from "lucide-react"
 
-import { CHECKER, FramePreview, pageImageUrl } from "@/components/frames/frame-preview"
+import { CHECKER, FramePreview, FrameResult } from "@/components/frames/frame-preview"
 import {
     LAYER_LABELS,
     LAYERS,
     VARIANT_LABELS,
     VARIANTS,
+    backgroundPage,
     dropAssignments,
     rolesOf,
 } from "@/components/frames/frame-rules"
 import { DraggablePage, DropTarget, PageDragArea, usePageDrag, type DropKey, type Lift } from "@/components/frames/page-drag"
-import type { FrameData, FrameLayer, FrameVariant, SamplePhotos, SlotAssignment } from "@/components/frames/types"
+import type { FrameData, FrameLayer, FrameVariant, SlotAssignment } from "@/components/frames/types"
 import { cn } from "@/lib/utils"
 
 type FrameLayersProps = {
@@ -36,8 +36,6 @@ const variantsLabel = (variants: FrameVariant[]) => variants.map((variant) => VA
  * result of each variant underneath.
  */
 export function FrameLayers({ frame, onChange }: FrameLayersProps) {
-    const { samplePhotos } = usePage<{ samplePhotos: SamplePhotos }>().props
-
     const pageOf = (pageId: number | null) => frame.pages.find((page) => page.id === pageId)
     const started = LAYERS.some((layer) => VARIANTS.some((variant) => frame.slots[layer][variant] !== null))
 
@@ -143,32 +141,20 @@ export function FrameLayers({ frame, onChange }: FrameLayersProps) {
         )
     }
 
-    const result = (variant: FrameVariant) => {
-        const samplePhoto = samplePhotos[frame.orientation][variant]
-        const background = pageOf(frame.slots.background[variant])
-        const overlay = pageOf(frame.slots.overlay[variant])
-        // The transparent version, else the normal one until the server sends it.
-        const overlayUrl = pageImageUrl(overlay, { transparent: true })
-
-        return (
-            <div key={variant} data-result={variant} className="flex justify-center py-1">
-                {background ? (
-                    <div className="relative w-[168px] shadow-md">
-                        <FramePreview frame={frame} page={background} size="md" />
-                        <img src={samplePhoto} alt="" className="absolute inset-0 size-full object-cover" />
-                        {overlayUrl && <img src={overlayUrl} alt="" className="absolute inset-0 size-full object-cover" />}
-                    </div>
-                ) : (
-                    <div
-                        className="flex w-[168px] items-center justify-center rounded-sm border-[1.5px] border-dashed p-2 text-center text-xs text-destructive"
-                        style={{ aspectRatio: `${frame.width} / ${frame.height}` }}
-                    >
-                        No {VARIANT_LABELS[variant]} background: clients won't see this variant
-                    </div>
-                )}
-            </div>
-        )
-    }
+    const result = (variant: FrameVariant) => (
+        <div key={variant} data-result={variant} className="flex justify-center py-1">
+            {backgroundPage(frame, variant) ? (
+                <FrameResult frame={frame} variant={variant} className="w-[168px] shadow-md" />
+            ) : (
+                <div
+                    className="flex w-[168px] items-center justify-center rounded-sm border-[1.5px] border-dashed p-2 text-center text-xs text-destructive"
+                    style={{ aspectRatio: `${frame.width} / ${frame.height}` }}
+                >
+                    No {VARIANT_LABELS[variant]} background: clients won't see this variant
+                </div>
+            )}
+        </div>
+    )
 
     return (
         <PageDragArea drag={drag} ghost={(pageId) => <FramePreview frame={frame} page={pageOf(pageId)} size="md" className="rounded-none border-0" />}>
