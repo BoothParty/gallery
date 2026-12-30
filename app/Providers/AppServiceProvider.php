@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Controllers\OAuth\ConsentController;
 use App\Mcp\Servers\GalleryServer;
 use Carbon\CarbonInterval;
 use Dedoc\Scramble\Scramble;
@@ -11,8 +12,10 @@ use Dedoc\Scramble\Support\Generator\Server;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Psr7\HttpFactory;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -41,6 +44,9 @@ class AppServiceProvider extends ServiceProvider
         // Only the routes an AI client needs are declared, in routes/ai.php.
         Passport::ignoreRoutes();
         Passport::$deviceCodeGrantEnabled = false;
+        $this->app->when(ConsentController::class)
+            ->needs(StatefulGuard::class)
+            ->give(fn (): StatefulGuard => Auth::guard('web'));
     }
 
     /**
@@ -57,6 +63,7 @@ class AppServiceProvider extends ServiceProvider
          * the API keeps its Sanctum tokens. An agent renews its access token
          * by itself, and asks for consent again after a month unused.
          */
+        Passport::authorizationView('oauth.authorize');
         Passport::tokensCan([GalleryServer::WRITE_SCOPE => 'Create and edit galleries']);
         Passport::tokensExpireIn(CarbonInterval::day());
         Passport::refreshTokensExpireIn(CarbonInterval::days(30));
