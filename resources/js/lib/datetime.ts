@@ -41,3 +41,19 @@ export function withOnlineState<TRow extends { expire_at: string | null }>(rows:
         state: expiryState(row.expire_at) === "expired" ? "Expired" as const : "Online" as const,
     }))
 }
+
+/** "il y a 2 heures", to the minute, hour or day. */
+export function timeAgo(iso: string, locale = "fr-FR"): string {
+    const relativeTime = new Intl.RelativeTimeFormat(locale, { numeric: "auto" })
+    const minutes = Math.round((new Date(iso).getTime() - Date.now()) / 60_000)
+
+    if (minutes > -60) {
+        return relativeTime.format(minutes, "minute")
+    }
+
+    if (minutes > -24 * 60) {
+        return relativeTime.format(Math.round(minutes / 60), "hour")
+    }
+
+    return relativeTime.format(Math.round(minutes / (24 * 60)), "day")
+}

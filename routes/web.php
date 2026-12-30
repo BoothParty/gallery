@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\CanvaConnectionController as AdminCanvaConnectionController;
+use App\Http\Controllers\Admin\ConnectedAppController as AdminConnectedAppController;
 use App\Http\Controllers\Admin\ContractController as AdminContractController;
 use App\Http\Controllers\Admin\FrameController as AdminFrameController;
 use App\Http\Controllers\Admin\FrameLinkController as AdminFrameLinkController;
@@ -134,5 +135,6 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::get('canva/connect', [AdminCanvaConnectionController::class, 'connect'])->name('canva.connect');
     Route::get('canva/callback', [AdminCanvaConnectionController::class, 'callback'])->name('canva.callback');
     Route::delete('canva/connection', [AdminCanvaConnectionController::class, 'destroy'])->name('canva.connection.destroy');
+    Route::resource('connected-apps', AdminConnectedAppController::class)->only('destroy');
     Route::resource('users', AdminUserController::class)->only(['index', 'store', 'update', 'destroy']);
 });

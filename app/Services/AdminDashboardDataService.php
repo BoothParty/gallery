@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Enums\PartyKind;
 use App\Models\Party;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 
 class AdminDashboardDataService
 {
@@ -12,11 +14,14 @@ class AdminDashboardDataService
      */
     private const SIDEBAR_PARTIES = 10;
 
+    public function __construct(private ConnectedApps $connectedApps) {}
+
     /**
      * The sidebar's party list, its search index, and which party the page
      * lands on. Both lists come from one pass over the table, ordered by name
      * so the default party is a stable choice rather than whichever row the
-     * database happened to return first.
+     * database happened to return first. The connected apps go in the account
+     * menu, and are left out of the partial reloads that do not ask for them.
      */
     public function sidebarData(?int $currentPartyId = null): array
     {
@@ -43,6 +48,7 @@ class AdminDashboardDataService
             'currentPartyId' => $resolvedPartyId,
             'parties' => $parties,
             'searchableParties' => $searchableParties,
+            'connectedApps' => fn (): Collection => $this->connectedApps->of(Auth::user()),
         ];
     }
 }

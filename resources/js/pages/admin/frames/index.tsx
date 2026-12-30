@@ -17,7 +17,6 @@ import type { CanvaState, FrameChange, FrameData, FrameOptionKind, FrameOptions,
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import { Toaster } from "@/components/ui/sonner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { onAnyFailure } from "@/lib/request-failure"
 import { cn } from "@/lib/utils"
@@ -388,8 +387,6 @@ export default function FramesIndex({ frames, canva, options, ...sidebar }: Page
             />
 
             <FrameOptionsDialog kind={managing} onClose={() => setManaging(null)} />
-
-            <Toaster position="bottom-center" />
         </AdminLayout>
     )
 }

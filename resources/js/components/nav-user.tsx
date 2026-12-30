@@ -1,5 +1,7 @@
+import { useState } from "react"
 import { router, usePage } from "@inertiajs/react"
 
+import { ConnectedAppsDialog, type ConnectedApp } from "@/components/connected-apps-dialog"
 import {
   Avatar,
   AvatarFallback,
@@ -18,7 +20,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { ChevronsUpDownIcon, LogOutIcon } from "lucide-react"
+import { ChevronsUpDownIcon, LogOutIcon, PlugIcon } from "lucide-react"
 
 type AuthenticatedUser = {
   id: number
@@ -37,7 +39,17 @@ function initials(name: string): string {
 
 export function NavUser() {
   const { isMobile } = useSidebar()
-  const user = usePage<{ auth: { user: AuthenticatedUser | null } }>().props.auth.user
+  const { auth: { user }, connectedApps } = usePage<{
+    auth: { user: AuthenticatedUser | null }
+    connectedApps: ConnectedApp[]
+  }>().props
+  const [showingApps, setShowingApps] = useState(false)
+
+  const showApps = () => {
+    setShowingApps(true)
+    // An app may have been connected from another tab since the page loaded.
+    router.reload({ only: ["connectedApps"] })
+  }
 
   if (!user) {
     return null
@@ -80,12 +92,18 @@ export function NavUser() {
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={showApps}>
+              <PlugIcon />
+              <span className="flex-1">Connected apps</span>
+              <span className="text-xs text-muted-foreground">{connectedApps.length}</span>
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => router.post(route("logout"))}>
               <LogOutIcon />
               Log out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <ConnectedAppsDialog apps={connectedApps} open={showingApps} onOpenChange={setShowingApps} />
       </SidebarMenuItem>
     </SidebarMenu>
   )

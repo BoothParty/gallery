@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\OAuth\ConsentController;
+use App\Http\Middleware\RecordMcpTokenUse;
 use App\Mcp\Servers\GalleryServer;
 use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Facades\Mcp;
@@ -37,5 +38,5 @@ Route::prefix('oauth')->name('passport.')->group(function (): void {
  * routes are exported to openapi.json for the n8n nodes.
  */
 Mcp::web('/mcp', GalleryServer::class)
-    ->middleware(['auth:api', 'throttle:120,1'])
+    ->middleware(['auth:api', 'throttle:120,1', RecordMcpTokenUse::class])
     ->name('mcp.gallery');

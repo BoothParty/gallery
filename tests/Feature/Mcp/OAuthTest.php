@@ -45,9 +45,9 @@ function authorizeUrl(string $clientId, string $codeVerifier): string
  *
  * @return array{client_id: string, access_token: string, refresh_token: string}
  */
-function connectMcpClient(User $user, bool $canWrite = true): array
+function connectMcpClient(User $user, bool $canWrite = true, ?string $clientId = null): array
 {
-    $clientId = registerMcpClient()->assertCreated()->json('client_id');
+    $clientId ??= registerMcpClient()->assertCreated()->json('client_id');
     $codeVerifier = Str::random(64);
 
     test()->actingAs($user)->get(authorizeUrl($clientId, $codeVerifier))->assertOk();
@@ -181,6 +181,29 @@ it('asks for consent again when a client reconnects', function () {
         ->assertViewIs('oauth.authorize');
 });
 
+it('takes back the rights left out when a client reconnects', function () {
+    $user = User::factory()->create();
+    $former = connectMcpClient($user);
+    $current = connectMcpClient($user, canWrite: false, clientId: $former['client_id']);
+
+    $this->actingAs($user)->get('/admin/users')
+        ->assertInertia(fn ($page) => $page
+            ->has('connectedApps', 1)
+            ->where('connectedApps.0.can_write', false)
+        );
+    Auth::guard('web')->logout();
+
+    callMcp($former['access_token'])->assertUnauthorized();
+    $this->post('/oauth/token', [
+        'grant_type' => 'refresh_token',
+        'client_id' => $former['client_id'],
+        'refresh_token' => $former['refresh_token'],
+    ])->assertBadRequest();
+
+    Auth::forgetGuards();
+    callMcp($current['access_token'])->assertJsonPath('error.message', 'Tool [create-party] not found.');
+});
+
 it('hands out no code when the user declines', function () {
     $this->actingAs(User::factory()->create())
         ->get(authorizeUrl(registerMcpClient()->json('client_id'), Str::random(64)))
@@ -214,6 +237,65 @@ it('refuses an answer to a request that is no longer pending', function (string 
 
     $this->assertDatabaseEmpty('oauth_auth_codes');
 })->with(['post', 'delete']);
+
+// ── Connected apps ───────────────────────────────────────────────────────────
+
+it('lists the apps the user connected, and only theirs', function () {
+    $user = User::factory()->create();
+    $clientId = connectMcpClient($user, canWrite: false)['client_id'];
+    connectMcpClient(User::factory()->create());
+
+    $this->actingAs($user)->get('/admin/users')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->has('connectedApps', 1)
+            ->where('connectedApps.0.id', $clientId)
+            ->where('connectedApps.0.name', 'Claude')
+            ->where('connectedApps.0.host', 'claude.ai')
+            ->where('connectedApps.0.can_write', false)
+        );
+});
+
+it('dates the last call of a connected app', function () {
+    $this->freezeSecond();
+    $user = User::factory()->create();
+    $tokens = connectMcpClient($user);
+
+    $this->travel(2)->hours();
+    callMcp($tokens['access_token'])->assertOk();
+    $usedAt = now()->toIso8601String();
+    $this->travel(3)->hours();
+
+    $this->actingAs($user)->get('/admin/users')
+        ->assertInertia(fn ($page) => $page->where('connectedApps.0.last_used_at', $usedAt));
+});
+
+it('disconnects an app for good', function () {
+    $user = User::factory()->create();
+    $tokens = connectMcpClient($user);
+
+    $this->actingAs($user)->from('/admin/users')->delete('/admin/connected-apps/'.$tokens['client_id'])
+        ->assertRedirect('/admin/users');
+    $this->get('/admin/users')->assertInertia(fn ($page) => $page->has('connectedApps', 0));
+
+    Auth::guard('web')->logout();
+
+    callMcp($tokens['access_token'])->assertUnauthorized();
+    $this->post('/oauth/token', [
+        'grant_type' => 'refresh_token',
+        'client_id' => $tokens['client_id'],
+        'refresh_token' => $tokens['refresh_token'],
+    ])->assertBadRequest();
+});
+
+it('does not let a user disconnect the app of another', function () {
+    $tokens = connectMcpClient(User::factory()->create());
+
+    $this->actingAs(User::factory()->create())->delete('/admin/connected-apps/'.$tokens['client_id']);
+    Auth::guard('web')->logout();
+
+    callMcp($tokens['access_token'])->assertOk();
+});
 
 it('registers the known clients', function (string $redirectUri) {
     registerMcpClient($redirectUri)->assertCreated();

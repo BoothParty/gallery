@@ -2,6 +2,7 @@ import * as React from "react"
 import { ArrowUpRightIcon } from "lucide-react"
 
 import { AppSidebar } from "@/components/app-sidebar"
+import type { ConnectedApp } from "@/components/connected-apps-dialog"
 import {
     Breadcrumb,
     BreadcrumbItem,
@@ -10,6 +11,7 @@ import {
     BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
 import { Separator } from "@/components/ui/separator"
+import { Toaster } from "@/components/ui/sonner"
 import {
     SidebarInset,
     SidebarProvider,
@@ -30,6 +32,7 @@ export type SidebarData = {
     currentPartyId: number | null
     parties: SidebarParty[]
     searchableParties: SidebarParty[]
+    connectedApps: ConnectedApp[]
 }
 
 type AdminLayoutProps = React.PropsWithChildren<{
@@ -107,6 +110,7 @@ export function AdminLayout({ title, sidebar, description, actions, children }: 
                     </div>
                 </SidebarInset>
             </SidebarProvider>
+            <Toaster position="bottom-center" />
         </TooltipProvider>
     )
 }
